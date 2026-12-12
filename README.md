@@ -56,3 +56,26 @@ $$e_\phi[k] = \operatorname{sign}(I[k])\,Q[k] - \operatorname{sign}(Q[k])\,I[k],
 - **Forward Error Correction & AWGN Baseline:** Rate-$1/2$, constraint-length $K=7$ convolutional coding with octal generators $(171_8, 133_8)$ minimizes cumulative soft Euclidean branch metrics $\gamma_k^{(m)} = \sum_{j=0}^{1} \left(y_{k,j} - c_{m,j}\right)^2$, benchmarked against uncoded coherent BPSK/QPSK in AWGN:
 
 $$\text{BER}_{\text{BPSK/QPSK}} = Q\left(\sqrt{\frac{2 E_b}{N_0}}\right), \qquad Q(x) = \frac{1}{2}\operatorname{erfc}\left(\frac{x}{\sqrt{2}}\right)$$
+
+## Real-Time & Verification Invariants
+
+| Invariant | Engineering Requirement | Verification Method |
+| :--- | :--- | :--- |
+| Zero-Alloc Hot Path | Zero heap allocations during steady-state IQ sample streaming | Custom counting allocator gate across block processing tests |
+| AWGN Implementation Loss | Empirical uncoded BPSK/QPSK BER within `< 0.5 dB` of theoretical curve | Deterministic Monte Carlo simulation over `Eb/N0` from `0` to `10 dB` |
+| Carrier CFO Pull-In Bounds | Deterministic phase and frequency lock within specified `Delta f / R_s` bounds | Swept carrier frequency offset and phase-step convergence tests |
+| Timing Loop Stability | Bounded symbol timing jitter under fractional delay and clock ppm drift | Gardner and Mueller-Muller loopback convergence assertions |
+| Safety & Frame Hardening | `#![forbid(unsafe_code)]` workspace-wide and bounded frame length checks | Compiler lint gates and truncated/corrupted burst rejection tests |
+
+## Milestone Roadmap
+
+| Milestone | Planned Scope |
+| :--- | :--- |
+| `v0.1.0` — Baseband DSP & Pulse Shaping | Zero-allocation complex IQ primitives, NCO mixer, FIR/polyphase filters, and Root-Raised-Cosine shaping. |
+| `v0.2.0` — Digital Modems & Synchronization Loops | Gray-coded BPSK/QPSK/16-QAM/CSS mappers, AGC, Costas carrier loop, and Gardner/Mueller-Muller timing recovery. |
+| `v0.3.0` — Framing, Whitening & Forward Error Correction | Correlation preamble detector, CFO estimation, LFSR scrambler, CRC-32, and rate-1/2 `K=7` Viterbi FEC. |
+| `v0.4.0` — Impairment Channel & BER Benchmarks | Deterministic AWGN/Rician/CFO channel simulator, `Eb/N0` waterfall benchmarks, and WASM/CLI tools. |
+
+## License
+
+Released under the [MIT License](LICENSE).
