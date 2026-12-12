@@ -24,3 +24,18 @@ Pre-implementation functional and real-time requirements governing the `sdr-phy`
 - **No Kernel Drivers or FPGA HDL:** Hardware vendor USB/PCIe drivers and Verilog/VHDL register transfer blocks are out of scope; live radios connect via standard user-space IQ streams (`rtl_tcp`, UDP/FIFO pipes, or SigMF captures).
 - **No Upper-Layer Network Stacks:** TCP/IP routing, cryptographic key exchange, and MAC contention scheduling above burst framing belong to external consumer applications.
 - **No Dynamic Allocation or Unsafe Assembly in Kernels:** Hand-written `unsafe` inline assembly and runtime heap growth inside sample-rate callbacks are prohibited across all workspace crates.
+
+## Real-Time, Numerical & Loss Invariants (`REQ-013`..`REQ-022`)
+
+| ID | Category | Target Bound / Invariant |
+| :--- | :--- | :--- |
+| `REQ-013` | Zero-Alloc Hot Path | `0` heap allocations permitted during steady-state IQ slice processing after pipeline construction and buffer reservation. |
+| `REQ-014` | Memory Safety | Every workspace crate enforces `#![forbid(unsafe_code)]` with bounded slice indexing and saturating/checked frame length arithmetic. |
+| `REQ-015` | AWGN Implementation Loss | Uncoded coherent BPSK and QPSK empirical `Eb/N0` required for `BER = 1e-4` remains within `< 0.5 dB` of theoretical `Q(sqrt(2 Eb/N0))`. |
+| `REQ-016` | Pulse-Shaping Fidelity | Cascaded TX/RX RRC filters achieve `> 50 dB` first-sidelobe stopband attenuation and `< -40 dB` (`< 1.0%` RMS) noiseless loopback EVM. |
+| `REQ-017` | Carrier CFO Pull-In | Coarse preamble CFO estimator plus second-order Costas PLL achieves phase lock across `|Delta f / R_s| <= 0.05` within `<= 250` symbols. |
+| `REQ-018` | Timing SFO Pull-In | Gardner and Mueller-Muller timing loops converge under `+/- 200 ppm` sample clock offset and `[0, T_s)` delay within `<= 300` symbols. |
+| `REQ-019` | FEC Coding Gain | Soft-decision `K=7` Viterbi achieves `>= 4.2 dB` net coding gain at `BER = 1e-5`; concatenated `RS(255,223)` + Viterbi reaches `BER < 1e-7` at `Eb/N0 = 4.5 dB`. |
+| `REQ-020` | Streaming Throughput | Single-core baseband QPSK transceiver sustains `>= 2.4 MS/s` continuous complex `f32` throughput with `< 2 ms` SPSC block latency. |
+| `REQ-021` | Deterministic Seeding | Fixed 64-bit PRNG channel seeds reproduce identical IQ sample trajectories and bit-error counts across supported 64-bit targets. |
+| `REQ-022` | Parser Hardening | Frame synchronizer rejects corrupted length headers, bit flips, and truncated bursts in `O(N)` time with zero panics or unbounded reads. |
