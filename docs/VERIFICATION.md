@@ -22,3 +22,24 @@ Quantitative signal-processing acceptance thresholds and continuous verification
 | Soft Viterbi (`r=1/2, K=7`) | Quantized LLR QPSK AWGN (`2`..`6 dB Eb/N0`) | `BER <= 1e-5` at `Eb/N0 <= 4.8 dB` (`>= 4.2 dB` net coding gain vs. uncoded `9.6 dB`). |
 | `RS(255,223)` + Viterbi | Concatenated interleaved burst-error & AWGN channel | Zero residual byte errors up to `t = 16` corrupted bytes/frame; `BER < 1e-7` at `4.5 dB`. |
 | LDPC Layered Min-Sum | Rate-1/2 block (`N >= 648`, max `25` iterations) | `FER < 1e-4` within `<= 3.2 dB Eb/N0` with deterministic early parity termination. |
+
+## Deterministic Channel Seeding Rule
+
+- **Explicit 64-Bit PRNG Seeding:** Every stochastic channel test in `sdr-channel` (`AwgnChannel`, `RicianChannel`, `PhaseNoise`) must accept an explicit `u64` seed (canonical baseline `0x5344_525F_5048_5931`) using a portable, platform-independent PRNG (`Xoshiro256StarStar`) and deterministic Gaussian transform.
+- **Zero Non-Deterministic Entropy in Tests:** Calling OS entropy (`getrandom`, `thread_rng`, or wall-clock timestamps) inside unit, integration, or BER regression tests is strictly prohibited so failures reproduce identically across machines.
+
+## Repro-First Defect Resolution Protocol
+
+1. **Isolate Minimal Failing Stimulus:** Capture the exact IQ sample vector, frame payload, or `u64` channel seed triggering loop unlock, BER regression, or parser rejection failure.
+2. **Commit Reproduction Test First:** Land an atomic failing or regression-guarded unit test demonstrating the exact signal-processing or framing defect before modifying production code.
+3. **Commit Surgical Fix Separately:** Apply the minimal mathematical or state-machine fix in a dedicated follow-up commit and verify all theoretical margins remain intact.
+
+## Continuous Integration Quality Gates
+
+| CI Gate | Enforcement Command / Mechanism | Blocking Threshold |
+| :--- | :--- | :--- |
+| Formatting & Lints | `cargo fmt --all -- --check` & `cargo clippy --workspace --all-targets -- -D warnings` | Zero formatting diffs and zero compiler or Clippy warnings. |
+| Safe Rust Invariant | `#![forbid(unsafe_code)]` crate-root attribute scan + build check | `100%` of workspace crates compile without `unsafe` blocks. |
+| Zero-Alloc Hot Path | Custom `GlobalAlloc` counter wrapping steady-state `process` / `step` loops | Exactly `0` heap allocations and `0` deallocations after initialization. |
+| DSP & BER Suite | `cargo test --workspace --release` seeded loopback, lock, and Monte Carlo gates | `100%` pass across EVM, CFO/SFO pull-in, and `Eb/N0` implementation-loss bounds. |
+| Portable WASM Build | `cargo check -p sdr-dsp -p sdr-mod -p sdr-sync -p sdr-fec -p sdr-viz --target wasm32-unknown-unknown` | Clean cross-target compilation with zero OS-coupled dependencies in core crates. |
