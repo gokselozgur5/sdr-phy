@@ -1,0 +1,12 @@
+# Rust build outputs
+/target
+
+# Raw RF and baseband capture artifacts
+*.iq
+*.cf32
+*.cs16
+*.cu8
+*.wav
+
+# OS metadata
+.DS_Store
