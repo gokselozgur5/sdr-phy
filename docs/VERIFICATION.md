@@ -1,0 +1,24 @@
+# PHY Verification Matrix & Quality Gates
+
+Quantitative signal-processing acceptance thresholds and continuous verification protocols for `sdr-phy`.
+
+## Theoretical AWGN BER & Signal-Integrity Formulation
+
+- **Coherent BPSK / Gray QPSK Baseline:** Empirical Monte Carlo bit-error rate across $E_b/N_0 \in [0, 10]\,\text{dB}$ (minimum $10^6$ bits or $200$ bit errors per operating point) must track $P_b = Q\!\left(\sqrt{2 E_b / N_0}\right)$ within $< 0.5\,\text{dB}$ implementation loss at $P_b = 10^{-4}$.
+- **Gray 16-QAM Baseline:** Empirical BER across $E_b/N_0 \in [4, 14]\,\text{dB}$ must track $P_b \approx \frac{3}{4} Q\!\left(\sqrt{\frac{4}{5}\frac{E_b}{N_0}}\right)$ within $< 0.6\,\text{dB}$ at $P_b = 10^{-4}$.
+- **RRC Spectral & EVM Fidelity:** Cascaded transmitter/receiver Root-Raised-Cosine filters ($\alpha \in \{0.25, 0.35\}$, span $\ge 10$ symbols) must exhibit first-sidelobe stopband rejection $> 50\,\text{dB}$ and noiseless loopback $\text{EVM}_{\text{rms}} < -40\,\text{dB}$ ($< 1.0\%$).
+
+## Quantitative Subsystem Verification Matrix
+
+| Subsystem | Test Stimulus | Pass Criterion |
+| :--- | :--- | :--- |
+| RRC & Polyphase FIR | Impulse and swept-tone frequency response | Passband ripple `< 0.05 dB`, stopband attenuation `> 50 dB`, loopback `EVM < -40 dB`. |
+| Uncoded BPSK / QPSK | Seeded AWGN sweep (`0`..`10 dB Eb/N0`) | Empirical `Eb/N0` at `BER = 1e-4` within `< 0.5 dB` of theoretical `8.40 dB` (`8.90 dB` max). |
+| Uncoded Gray 16-QAM | Seeded AWGN sweep (`4`..`14 dB Eb/N0`) | Empirical `Eb/N0` at `BER = 1e-4` within `< 0.6 dB` of theoretical `12.20 dB` (`12.80 dB` max). |
+| Costas Carrier PLL | Phase step `pi/4` + CFO `|Delta f / R_s| = 0.05` at `12 dB` | Steady-state lock within `<= 250` symbols; residual RMS phase jitter `< 2.5 deg`. |
+| Gardner / M&M Timing | Fractional step `0.45 T_s` + `+/- 200 ppm` SFO at `12 dB` | Symbol timing convergence within `<= 300` symbols; residual timing RMS `< 0.04 T_s`. |
+| OFDM + Schmidl-Cox | Multipath 3-tap Rician + fractional CFO `0.35 Delta f_sc` | Packet detection rate `> 99.5%` at `10 dB SNR`; pilot equalized QPSK loss `< 0.8 dB`. |
+| LoRa CSS Demodulator | AWGN sensitivity sweep (`SF7`..`SF12`, `125 kHz` BW) | `PER < 1%` at `-7.5 dB SNR` (`SF7`) scaling monotonically to `-20.0 dB SNR` (`SF12`). |
+| Soft Viterbi (`r=1/2, K=7`) | Quantized LLR QPSK AWGN (`2`..`6 dB Eb/N0`) | `BER <= 1e-5` at `Eb/N0 <= 4.8 dB` (`>= 4.2 dB` net coding gain vs. uncoded `9.6 dB`). |
+| `RS(255,223)` + Viterbi | Concatenated interleaved burst-error & AWGN channel | Zero residual byte errors up to `t = 16` corrupted bytes/frame; `BER < 1e-7` at `4.5 dB`. |
+| LDPC Layered Min-Sum | Rate-1/2 block (`N >= 648`, max `25` iterations) | `FER < 1e-4` within `<= 3.2 dB Eb/N0` with deterministic early parity termination. |
