@@ -26,3 +26,33 @@ Architectural specification for a real-time Software-Defined Radio (SDR) physica
 - **Memory Safety:** Every workspace crate will enforce `#![forbid(unsafe_code)]` over deterministic `f32` baseband arithmetic.
 
 - **Hardware-Agnostic Core:** Baseband mechanics remain decoupled from I/O drivers so identical pipelines execute across simulated channels, capture files, and live SDR frontends.
+
+## Transceiver PHY Pipeline
+
+```mermaid
+flowchart LR
+    TXB["Payload + CRC-32"] --> SCR["LFSR Whitening"]
+    SCR --> ENC["Conv Encoder (r=1/2, K=7)"]
+    ENC --> MAP["Gray Mapper + Preamble"]
+    MAP --> TXF["RRC Interpolator"]
+    TXF --> CH["Impairment Channel (AWGN / CFO)"]
+    CH --> RXA["AGC + Matched RRC"]
+    RXA --> TIM["Timing Loop (Gardner / M&M)"]
+    TIM --> CAR["Costas Carrier PLL"]
+    CAR --> VIT["Soft Viterbi + Descrambler"]
+    VIT --> RXB["Verified Frame"]
+```
+
+## Signal Processing Formulation
+
+- **Root-Raised-Cosine (RRC) Matched Filtering:** Split Nyquist pulse shaping with roll-off $\alpha \in [0.20, 0.50]$ and symbol period $T_s$ eliminates inter-symbol interference (ISI) when cascaded across transmitter and receiver:
+
+$$|H_{\text{RRC}}(f)| = \begin{cases} \sqrt{T_s}, & |f| \le \frac{1-\alpha}{2T_s} \\ \sqrt{\frac{T_s}{2}\left[1 + \cos\left(\frac{\pi T_s}{\alpha}\left(|f| - \frac{1-\alpha}{2T_s}\right)\right)\right]}, & \frac{1-\alpha}{2T_s} < |f| \le \frac{1+\alpha}{2T_s} \\ 0, & |f| > \frac{1+\alpha}{2T_s} \end{cases}$$
+
+- **Second-Order Costas Carrier Recovery:** Decision-directed QPSK phase error detection drives a proportional-integral (PI) loop filter parameterized by damping factor $\zeta$ (nominally $\frac{1}{\sqrt{2}}$) and normalized natural frequency $\omega_n = \frac{B_L T_{\text{loop}}}{\zeta + \frac{1}{4\zeta}}$:
+
+$$e_\phi[k] = \operatorname{sign}(I[k])\,Q[k] - \operatorname{sign}(Q[k])\,I[k], \qquad K_p = \frac{4\zeta\omega_n}{1 + 2\zeta\omega_n + \omega_n^2}, \qquad K_i = \frac{4\omega_n^2}{1 + 2\zeta\omega_n + \omega_n^2}$$
+
+- **Forward Error Correction & AWGN Baseline:** Rate-$1/2$, constraint-length $K=7$ convolutional coding with octal generators $(171_8, 133_8)$ minimizes cumulative soft Euclidean branch metrics $\gamma_k^{(m)} = \sum_{j=0}^{1} \left(y_{k,j} - c_{m,j}\right)^2$, benchmarked against uncoded coherent BPSK/QPSK in AWGN:
+
+$$\text{BER}_{\text{BPSK/QPSK}} = Q\left(\sqrt{\frac{2 E_b}{N_0}}\right), \qquad Q(x) = \frac{1}{2}\operatorname{erfc}\left(\frac{x}{\sqrt{2}}\right)$$
