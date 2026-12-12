@@ -39,3 +39,46 @@ flowchart TD
 - **Single-Owner Math Primitives:** Complex arithmetic, window functions, FIR/polyphase delay lines, Radix-2/4 FFT kernels, and SPSC ring buffers live exclusively in `sdr-dsp`.
 - **Separation of Symbol vs. Bit Domains:** `sdr-mod`, `sdr-sync`, and `sdr-ofdm` operate strictly on `Iq32` samples and soft `f32`/`i8` LLRs; frame headers, scrambling, CRCs, and error-correcting codes belong exclusively to `sdr-fec` and `sdr-proto`.
 - **I/O Isolation:** File descriptors, TCP sockets, CLI argument parsing, and GPU canvas bindings remain confined to `sdr-cli` and `sdr-viz` so core DSP crates compile cleanly for headless and `wasm32` targets.
+
+## Locked Streaming Rust Contracts
+
+All baseband processing blocks operate on caller-owned slices with pre-allocated internal state and return explicit counts or `PhyError` values:
+
+```rust
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Iq32 { pub re: f32, pub im: f32 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhyError {
+    BufferTooSmall { required: usize, provided: usize },
+    InvalidParameter(&'static str),
+    CrcMismatch { expected: u32, computed: u32 },
+    UncorrectableFrame,
+}
+
+pub trait DspBlock {
+    type In: Copy;
+    type Out: Copy;
+    fn process(&mut self, input: &[Self::In], output: &mut [Self::Out]) -> Result<usize, PhyError>;
+    fn reset(&mut self);
+}
+
+pub trait ConstellationMapper {
+    fn bits_per_symbol(&self) -> usize;
+    fn map_bits(&self, bits: &[u8], symbols: &mut [Iq32]) -> Result<usize, PhyError>;
+    fn demap_llr(&self, symbols: &[Iq32], noise_var: f32, llrs: &mut [f32]) -> Result<usize, PhyError>;
+}
+
+pub trait SyncLoop {
+    fn step(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<(usize, f32), PhyError>;
+    fn is_locked(&self) -> bool;
+    fn loop_error(&self) -> f32;
+    fn reset(&mut self);
+}
+
+pub trait FecCodec {
+    fn encode(&mut self, payload: &[u8], encoded: &mut [u8]) -> Result<usize, PhyError>;
+    fn decode_soft(&mut self, llrs: &[f32], decoded: &mut [u8]) -> Result<usize, PhyError>;
+}
+```
