@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 use sdr_sync::gardner::GardnerTiming;
 
 fn alternating_pulses<const N: usize>(delay: f64) -> [Iq32; N] {
@@ -67,4 +67,34 @@ fn every_input_split_preserves_symbols_count_and_timing() {
             assert_eq!(chunked.fractional_phase(), whole.fractional_phase());
         }
     }
+}
+
+#[test]
+fn short_output_leaves_pending_center_and_output_untouched() {
+    let input = alternating_pulses::<17>(0.3);
+    let mut recovery = GardnerTiming::new(0.125, 1.0).unwrap();
+    let mut prefix = [Iq32::default(); 1];
+    assert_eq!(recovery.process(&input[..5], &mut prefix).unwrap(), 1);
+    let mut reference = recovery.clone();
+    let mut expected = [Iq32::default(); 12];
+    let required = reference.process(&input[5..], &mut expected).unwrap();
+
+    let sentinel = Iq32 { re: 2.0, im: -2.0 };
+    let mut output = [sentinel; 12];
+    let provided = required - 1;
+    assert_eq!(
+        recovery.process(&input[5..], &mut output[..provided]),
+        Err(PhyError::BufferTooSmall { required, provided })
+    );
+    assert_eq!(output, [sentinel; 12]);
+    assert_eq!(recovery.timing_error(), 0.0);
+    assert_eq!(recovery.fractional_phase(), 0.125);
+
+    assert_eq!(
+        recovery.process(&input[5..], &mut output[..required]),
+        Ok(required)
+    );
+    assert_eq!(output[..required], expected[..required]);
+    assert_eq!(recovery.timing_error(), reference.timing_error());
+    assert_eq!(recovery.fractional_phase(), reference.fractional_phase());
 }
