@@ -79,9 +79,9 @@ impl MuellerMullerTiming {
     /// with an unknown delay in the interval [0, one symbol).
     ///
     /// Count input sample 1 as the raw first estimate and use its observation
-    /// to prime the detector. For the next symbol, start with cursor zero
-    /// and interpolate at `1 + 2 * (cursor + fractional_phase())`, initially
-    /// sample 2. Advance the cursor by the return value of [Self::push]
+    /// to prime the detector, discarding the advance from that observation.
+    /// For the next symbol, start with cursor zero and interpolate at
+    /// `1 + 2 * (cursor + fractional_phase())`, initially sample 2. Advance the cursor by the return value of [Self::push]
     /// after each interpolated observation. Keep the same sample origin.
     pub fn centered_acquisition(
         proportional_gain: f64,
