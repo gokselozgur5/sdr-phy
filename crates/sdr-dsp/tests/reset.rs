@@ -157,3 +157,23 @@ fn decimator_stream_matches_strided_convolution() {
         "decimator",
     );
 }
+
+#[test]
+fn interpolator_stream_matches_zero_stuffed_convolution() {
+    let input = input();
+    for factor in [3, 8] {
+        let mut expanded = vec![Iq32::default(); input.len() * factor];
+        for (slot, &sample) in expanded.iter_mut().step_by(factor).zip(&input) {
+            *slot = sample;
+        }
+        let expected: Vec<_> = (0..expanded.len())
+            .map(|index| (index / factor, convolve(&expanded, index)))
+            .collect();
+        check_stream(
+            || sdr_dsp::Interpolator::new(&TAPS, factor).unwrap(),
+            &input,
+            &expected,
+            &format!("interpolator factor {factor}"),
+        );
+    }
+}
