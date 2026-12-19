@@ -1,9 +1,9 @@
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 // Two cascaded [-0.25, 0, 0.5, 0, -0.25] stages, with zero taps omitted.
 const TAPS: [f32; 5] = [0.0625, -0.25, 0.375, -0.25, 0.0625];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct BandEdge {
     history: [Iq32; 9],
 }
@@ -48,6 +48,7 @@ mod tests {
 /// Centered Gardner timing at two input samples per symbol.
 /// Count raw sample 1 as the uncorrected anchor. The first report is sample 2
 /// (the midpoint of [1, 3]), emitted at sample 8 after consuming 4.5 symbols.
+#[derive(Clone)]
 pub struct GardnerAcquisition {
     timing: crate::gardner::GardnerTiming,
     filter: BandEdge,
@@ -88,5 +89,42 @@ impl GardnerAcquisition {
         let fraction = self.timing.fractional_phase();
         self.timing.push(filtered)?;
         Some((index - GROUP_DELAY - FARROW_DELAY) as f64 + fraction)
+    }
+}
+
+impl DspBlock for GardnerAcquisition {
+    type In = Iq32;
+    type Out = f64;
+
+    /// Consumes all input on success. A short buffer leaves state and output untouched.
+    fn process(&mut self, input: &[Iq32], output: &mut [f64]) -> Result<usize, PhyError> {
+        // Centers cannot be closer than 1.5 samples.
+        if output.len() < input.len() - input.len() / 3 {
+            let mut preview = self.clone();
+            let required = input
+                .iter()
+                .filter_map(|&sample| preview.push(sample))
+                .count();
+            if output.len() < required {
+                return Err(PhyError::BufferTooSmall {
+                    required,
+                    provided: output.len(),
+                });
+            }
+        }
+
+        let mut written = 0;
+        for position in input.iter().filter_map(|&sample| self.push(sample)) {
+            output[written] = position;
+            written += 1;
+        }
+        Ok(written)
+    }
+
+    /// Restores the input origin and clears the filter and tracking history.
+    fn reset(&mut self) {
+        self.timing.reset();
+        self.filter = BandEdge::default();
+        self.input_index = 0;
     }
 }
