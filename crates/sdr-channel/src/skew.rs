@@ -19,12 +19,31 @@ fn interpolate(anchor: Iq32, samples: &[Iq32], (whole, fraction): (usize, f64)) 
 }
 
 /// A deterministic sample-clock resampler for offline IQ streams.
+///
+/// Output time starts at the first input sample. Each output advances by
+/// `1_000_000 / (1_000_000 + ppm)` input sample periods, so positive ppm
+/// produces a faster output clock. Zero ppm copies the input samples exactly.
+///
+/// Processing emits every output whose time is at or before the last supplied
+/// input sample, including that sample if its time aligns exactly. Fractional
+/// times use linear interpolation. Pass consecutive, non-overlapping input
+/// chunks. An empty input leaves the stream unchanged.
+///
+/// A short output slice returns [`PhyError::BufferTooSmall`] without consuming
+/// input or writing output. On success only the returned prefix is written.
+/// Reset restores the initial timing with the same drift.
 pub struct SampleSkew {
     clock: SampleClock,
     previous: Option<Iq32>,
 }
 
 impl SampleSkew {
+    /// Creates a resampler with the given signed drift in parts per million.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PhyError::InvalidParameter`] for drift at or below -1,000,000 ppm.
+    /// Processing can also return this error if the output count exceeds `usize`.
     pub fn new(ppm: i32) -> Result<Self, PhyError> {
         Ok(Self {
             clock: SampleClock::new(ppm)?,
