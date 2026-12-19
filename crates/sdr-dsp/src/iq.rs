@@ -28,3 +28,18 @@ impl Mul for Iq32 {
         }
     }
 }
+
+impl Iq32 {
+    /// Returns the complex conjugate of this sample.
+    pub fn conj(self) -> Self {
+        Self {
+            re: self.re,
+            im: -self.im,
+        }
+    }
+
+    /// Returns the squared magnitude of this sample.
+    pub fn norm_sqr(self) -> f32 {
+        self.re * self.re + self.im * self.im
+    }
+}
