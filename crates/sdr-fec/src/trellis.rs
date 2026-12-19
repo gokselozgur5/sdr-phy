@@ -1,3 +1,5 @@
+use sdr_dsp::PhyError;
+
 use crate::conv::generator_bits;
 
 /// Number of states in the constraint-length-seven trellis.
@@ -32,6 +34,27 @@ impl ViterbiTrellis {
     /// Returns costs relative to the lowest reachable cost.
     pub fn metrics(&self) -> &[Option<u16>; TRELLIS_STATES] {
         &self.metrics
+    }
+
+    /// Advances one step per consecutive pair of soft samples.
+    ///
+    /// Returns the number of survivor rows written. Errors leave the metrics
+    /// and output untouched. Any unused output rows are left untouched.
+    pub fn advance(&mut self, soft: &[i8], output: &mut [SurvivorRow]) -> Result<usize, PhyError> {
+        let (pairs, remainder) = soft.as_chunks::<2>();
+        if !remainder.is_empty() {
+            return Err(PhyError::InvalidParameter("soft input length"));
+        }
+        if output.len() < pairs.len() {
+            return Err(PhyError::BufferTooSmall {
+                required: pairs.len(),
+                provided: output.len(),
+            });
+        }
+        for (&pair, row) in pairs.iter().zip(output) {
+            *row = self.step(pair);
+        }
+        Ok(pairs.len())
     }
 
     /// Advances one input bit from a soft pair in generator order.
