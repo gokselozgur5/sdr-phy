@@ -98,3 +98,42 @@ fn short_output_leaves_pending_center_and_output_untouched() {
     assert_eq!(recovery.timing_error(), reference.timing_error());
     assert_eq!(recovery.fractional_phase(), reference.fractional_phase());
 }
+
+#[test]
+fn reset_restores_startup_delay_and_silence_keeps_nominal_timing() {
+    let mut recovery = GardnerTiming::new(0.375, 1.0).unwrap();
+    let input = alternating_pulses::<17>(0.3);
+    for sample in input {
+        recovery.push(sample);
+    }
+    assert_ne!(recovery.timing_error(), 0.0);
+
+    recovery.reset();
+    assert_eq!(recovery.timing_error(), 0.0);
+    assert_eq!(recovery.fractional_phase(), 0.375);
+    let silence = Iq32::default();
+    assert_eq!(recovery.process(&[silence; 3], &mut []), Ok(0));
+    assert_eq!(recovery.push(silence), Some(silence));
+    for _ in 0..8 {
+        assert_eq!(recovery.push(silence), None);
+        assert_eq!(recovery.push(silence), Some(silence));
+        assert_eq!(recovery.timing_error(), 0.0);
+        assert_eq!(recovery.fractional_phase(), 0.375);
+    }
+}
+
+#[test]
+fn rejects_invalid_initial_phase_and_gain() {
+    for fraction in [-0.1, 1.0, f32::INFINITY, f32::NAN] {
+        assert!(matches!(
+            GardnerTiming::new(fraction, 1.0),
+            Err(PhyError::InvalidParameter("initial_fraction"))
+        ));
+    }
+    for gain in [-1.0, 0.0, f32::INFINITY, f32::NAN] {
+        assert!(matches!(
+            GardnerTiming::new(0.0, gain),
+            Err(PhyError::InvalidParameter("gain"))
+        ));
+    }
+}
