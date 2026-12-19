@@ -46,3 +46,31 @@ fn single_symbol_preserves_gain_and_flushes_both_filters() -> Result<(), PhyErro
     );
     Ok(())
 }
+
+fn distance_squared(a: Iq32, b: Iq32) -> f64 {
+    (f64::from(a.re) - f64::from(b.re)).powi(2) + (f64::from(a.im) - f64::from(b.im)).powi(2)
+}
+
+fn evm_db(reference: &[Iq32], received: &[Iq32]) -> f64 {
+    assert_eq!(reference.len(), received.len());
+    let mut error_energy = 0.0;
+    let mut reference_energy = 0.0;
+    for (index, (&sent, &actual)) in reference.iter().zip(received).enumerate() {
+        let error = distance_squared(sent, actual);
+        assert!(
+            error.is_finite(),
+            "symbol {index}, input {sent:?}, output {actual:?}"
+        );
+        error_energy += error;
+        reference_energy += distance_squared(sent, Iq32::default());
+    }
+    10.0 * (error_energy / reference_energy).log10()
+}
+
+#[test]
+fn evm_matches_known_complex_error() {
+    let reference = [Iq32 { re: 0.0, im: 1.0 }];
+    assert_eq!(evm_db(&reference, &reference), f64::NEG_INFINITY);
+    let received = [Iq32 { re: 0.5, im: 1.0 }];
+    assert!((evm_db(&reference, &received) - 20.0 * 0.5_f64.log10()).abs() < 1e-12);
+}
