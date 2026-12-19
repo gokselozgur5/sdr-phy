@@ -41,3 +41,36 @@ fn silence_uses_bounded_gain_and_recovers() {
     assert!(output.iter().all(|sample| sample.re.is_finite()));
     assert!((output[63].re - 1.0).abs() < 1e-6);
 }
+
+#[test]
+fn short_output_preserves_stream_position_and_destination() {
+    use sdr_dsp::PhyError;
+
+    let mut gain = RmsGain::new(1.0, [0.01, 10.0], 0.25).unwrap();
+    let mut reference = RmsGain::new(1.0, [0.01, 10.0], 0.25).unwrap();
+    let prefix = Iq32 { re: 0.5, im: 0.0 };
+    let input = [Iq32 { re: 2.0, im: 1.0 }; 2];
+    let mut short = [prefix];
+    let mut actual = [prefix; 3];
+    let mut expected = [prefix; 2];
+
+    assert_eq!(gain.apply(prefix), reference.apply(prefix));
+    assert_eq!(
+        gain.process(&input, &mut short),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(short, [prefix]);
+    assert_eq!(gain.process(&[], &mut actual).unwrap(), 0);
+    assert_eq!(actual, [prefix; 3]);
+    assert_eq!(gain.process(&input, &mut actual).unwrap(), 2);
+    reference.process(&input, &mut expected).unwrap();
+    assert_eq!(actual[..2], expected);
+    assert_eq!(actual[2], prefix);
+
+    gain.reset();
+    let mut fresh = RmsGain::new(1.0, [0.01, 10.0], 0.25).unwrap();
+    assert_eq!(gain.apply(prefix), fresh.apply(prefix));
+}
