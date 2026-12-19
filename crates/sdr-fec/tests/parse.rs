@@ -125,3 +125,32 @@ fn reset_discards_an_incomplete_frame() {
     );
     assert_eq!(&output, b"de\xa5");
 }
+
+#[test]
+fn accepts_maximum_wire_length_at_exact_capacity() {
+    let payload = vec![0x3c; usize::from(u16::MAX)];
+    let mut encoded = vec![0; payload.len() + 8];
+    let frame_len = encode_frame(&payload, &mut encoded).unwrap();
+    let mut workspace = vec![0; frame_len];
+    let mut output = vec![0; payload.len()];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+
+    assert_eq!(parser.feed(&encoded[..4], &mut output), (4, Ok(None)));
+    assert_eq!(
+        parser.feed(&encoded[4..], &mut output),
+        (frame_len - 4, Ok(Some(payload.len())))
+    );
+    assert_eq!(output, payload);
+}
+
+#[test]
+fn rejects_workspace_smaller_than_an_empty_frame() {
+    let mut workspace = [0; 7];
+    assert!(matches!(
+        FrameParser::new(&mut workspace),
+        Err(PhyError::BufferTooSmall {
+            required: 8,
+            provided: 7
+        })
+    ));
+}
