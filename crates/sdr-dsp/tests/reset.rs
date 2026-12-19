@@ -27,7 +27,8 @@ fn check_chunks(
     expected: &[(usize, Iq32)],
     chunks: &[usize],
     context: &str,
-) {
+) -> Vec<Iq32> {
+    let mut produced = Vec::with_capacity(expected.len());
     let mut start = 0;
     for &len in chunks {
         let end = start + len;
@@ -49,9 +50,11 @@ fn check_chunks(
             [SENTINEL; 3],
             "{context}, input range {start}..{end}"
         );
+        produced.extend_from_slice(&output[..expected.len()]);
         start = end;
     }
     assert_eq!(start, input.len(), "{context}");
+    produced
 }
 
 fn check_stream<B: DspBlock<In = Iq32, Out = Iq32>>(
@@ -60,7 +63,7 @@ fn check_stream<B: DspBlock<In = Iq32, Out = Iq32>>(
     expected: &[(usize, Iq32)],
     name: &str,
 ) {
-    check_chunks(
+    let fresh = check_chunks(
         &mut make(),
         input,
         expected,
@@ -68,7 +71,7 @@ fn check_stream<B: DspBlock<In = Iq32, Out = Iq32>>(
         &format!("{name} fresh"),
     );
 
-    check_chunks(
+    let chunked = check_chunks(
         &mut make(),
         input,
         expected,
@@ -79,7 +82,7 @@ fn check_stream<B: DspBlock<In = Iq32, Out = Iq32>>(
     // Two inputs leave filter history and an incomplete decimation group.
     let mut restarted = make();
     let prefix = &input[..2];
-    check_chunks(
+    let _ = check_chunks(
         &mut restarted,
         prefix,
         expected,
@@ -87,13 +90,22 @@ fn check_stream<B: DspBlock<In = Iq32, Out = Iq32>>(
         &format!("{name} before reset"),
     );
     restarted.reset();
-    check_chunks(
+    let reset = check_chunks(
         &mut restarted,
         input,
         expected,
         &[input.len()],
         &format!("{name} after reset"),
     );
+    for (mode, output) in [("chunked", chunked), ("after reset", reset)] {
+        for (index, (&actual, &baseline)) in output.iter().zip(&fresh).enumerate() {
+            let (input_index, _) = expected[index];
+            assert_eq!(
+                actual, baseline,
+                "{name} {mode}, input index {input_index}, output index {index}"
+            );
+        }
+    }
 }
 
 #[test]
