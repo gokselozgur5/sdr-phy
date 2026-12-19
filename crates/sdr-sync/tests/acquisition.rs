@@ -1,5 +1,8 @@
 use sdr_dsp::{DspBlock, Iq32, PhyError};
-use sdr_sync::{acquisition::GardnerAcquisition, mueller::MuellerMullerTiming};
+use sdr_sync::{
+    acquisition::{GardnerAcquisition, LinearSymbolClock},
+    mueller::MuellerMullerTiming,
+};
 
 #[test]
 fn gardner_reports_original_sample_positions_after_warmup() {
@@ -109,4 +112,47 @@ fn gardner_handoff_counts_reported_centers() {
     let tracking_gain = f64::from(0.1_f32) + f64::from(0.01_f32);
     assert!((early_handoff[2] - (6.0 + 2.0 * tracking_gain * error)).abs() < 1e-12);
     assert!((later_handoff[2] - (6.0 + error)).abs() < 1e-12);
+}
+
+#[test]
+fn linear_clock_recovers_constant_sample_rates() {
+    for period in [1.9996, 2.0, 2.0004] {
+        let mut clock = LinearSymbolClock::default();
+        let center = |symbol: usize| 0.75 + symbol as f64 * period;
+        for symbol in 1..=128 {
+            clock.push(center(symbol)).unwrap();
+            assert!((clock.position_at(symbol).unwrap() - center(symbol)).abs() < 1e-10);
+        }
+        assert!((clock.position_at(1).unwrap() - center(1)).abs() < 1e-10);
+    }
+}
+
+#[test]
+fn linear_clock_matches_batch_regression_for_each_noisy_prefix() {
+    let positions = [2.12, 3.94, 6.07, 8.23, 9.89, 12.04, 13.97];
+    let mut clock = LinearSymbolClock::default();
+    for (index, &position) in positions.iter().enumerate() {
+        clock.push(position).unwrap();
+        let prefix = &positions[..=index];
+        if prefix.len() == 1 {
+            assert_eq!(clock.position_at(1), Some(position));
+            continue;
+        }
+        let n = prefix.len() as f64;
+        let (sum_x, sum_xx, sum_xy) =
+            prefix
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0, 0.0), |(sx, sxx, sxy), (i, y)| {
+                    let x = (i + 1) as f64;
+                    (sx + x, sxx + x * x, sxy + x * y)
+                });
+        let sum_y: f64 = prefix.iter().sum();
+        let slope = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x * sum_x);
+        let intercept = (sum_y - slope * sum_x) / n;
+        for symbol in 1..=prefix.len() {
+            let expected = intercept + slope * symbol as f64;
+            assert!((clock.position_at(symbol).unwrap() - expected).abs() < 1e-12);
+        }
+    }
 }
