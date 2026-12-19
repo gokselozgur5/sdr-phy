@@ -2,6 +2,8 @@
 
 mod block;
 mod iq;
+mod nco;
 
 pub use block::{DspBlock, PhyError};
 pub use iq::Iq32;
+pub use nco::NcoMixer;
