@@ -113,6 +113,7 @@ const PHASE_STEP: f64 = std::f64::consts::FRAC_PI_4;
 fn track_burst(
     cycles: f64,
     gains: sdr_sync::carrier::CostasGains,
+    step_index: usize,
 ) -> impl Iterator<Item = (usize, f64, bool)> {
     use sdr_sync::carrier::{CostasLoop, Psk};
 
@@ -121,7 +122,8 @@ fn track_burst(
     let coarse = coarse_frequency(&received_preamble(&mut noise, frequency));
     let mut pll = CostasLoop::new(Psk::Bpsk, gains);
     (PREAMBLE..).map(move |index| {
-        let phase = index as f64 * frequency + PHASE_STEP;
+        let phase_step = if index >= step_index { PHASE_STEP } else { 0.0 };
+        let phase = index as f64 * frequency + phase_step;
         let symbol = if index % 2 == 0 { 1.0 } else { -1.0 };
         let (re, im) = components(noise.sample(symbol, phase));
         let correction = index as f64 * coarse;
@@ -140,7 +142,7 @@ fn tracking_starts_with_the_full_phase_step_at_zero_cfo() -> Result<(), sdr_dsp:
     // Even at zero injected CFO, the noisy preamble perturbs its estimate.
     let coarse = coarse_frequency(&received_preamble(&mut Noise(SEED), 0.0));
     let gains = sdr_sync::carrier::CostasGains::new(0.05, 0.0005, 0.1)?;
-    let (tick, error, inverted) = track_burst(0.0, gains).next().unwrap();
+    let (tick, error, inverted) = track_burst(0.0, gains, PREAMBLE).next().unwrap();
     let phase = PHASE_STEP - PREAMBLE as f64 * coarse;
     let recovered = error + if inverted { TAU / 2.0 } else { 0.0 };
     assert_eq!(tick, PREAMBLE + 1);
@@ -163,7 +165,7 @@ fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
         let mut branch = None;
         let mut squared_error = 0.0;
         for (tick, error, inverted) in
-            track_burst(cycles, gains).take(WARMUP + JITTER_SYMBOLS - PREAMBLE)
+            track_burst(cycles, gains, PREAMBLE).take(WARMUP + JITTER_SYMBOLS - PREAMBLE)
         {
             let case = || format!("CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, symbol {tick}");
             assert!(error.is_finite(), "{}: nonfinite residual", case());
