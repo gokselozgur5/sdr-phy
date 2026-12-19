@@ -416,6 +416,10 @@ fn secondary_linear_symbol_clock_mueller_muller_positive_clock_drift_seed_42fe(
 
 #[derive(Debug)]
 struct RawTimingMetrics {
+    peak_absolute_error: f64,
+    first_sample_violation: Option<(usize, f64)>,
+    peak_long_window_rms: f64,
+    first_long_window_violation: Option<(usize, f64)>,
     acquisition_symbols: Option<usize>,
     steady_rms: f64,
     first_excursion: Option<(usize, f64)>,
@@ -426,12 +430,19 @@ struct RawTimingMetrics {
 }
 
 fn raw_timing_metrics(errors: &[f64], detector_delay: usize) -> RawTimingMetrics {
-    let steady = &errors[DEADLINE..];
+    const MAX_ABSOLUTE_ERROR: f64 = 0.125;
+    const LONG_WINDOW: usize = SYMBOLS / 4;
+
+    let steady = errors.get(DEADLINE..).unwrap_or_default();
+    let acquisition_start = errors
+        .windows(LOCK_WINDOW)
+        .position(|window| rms(window) < MAX_RMS);
     let mut metrics = RawTimingMetrics {
-        acquisition_symbols: errors
-            .windows(LOCK_WINDOW)
-            .position(|window| rms(window) < MAX_RMS)
-            .map(|start| start + LOCK_WINDOW + detector_delay),
+        peak_absolute_error: 0.0,
+        first_sample_violation: None,
+        peak_long_window_rms: 0.0,
+        first_long_window_violation: None,
+        acquisition_symbols: acquisition_start.map(|start| start + LOCK_WINDOW + detector_delay),
         steady_rms: rms(steady),
         first_excursion: errors
             .iter()
@@ -444,6 +455,25 @@ fn raw_timing_metrics(errors: &[f64], detector_delay: usize) -> RawTimingMetrics
         late_window_count: 0,
         failing_late_window_count: 0,
     };
+    if let Some(start) = acquisition_start {
+        let acquired = &errors[start..];
+        for (index, &error) in (start..).zip(acquired) {
+            let magnitude = finite_or_infinity(error.abs());
+            metrics.peak_absolute_error = metrics.peak_absolute_error.max(magnitude);
+            if magnitude >= MAX_ABSOLUTE_ERROR {
+                metrics.first_sample_violation.get_or_insert((index, error));
+            }
+        }
+        for (end, window) in (start + LONG_WINDOW - 1..).zip(acquired.windows(LONG_WINDOW)) {
+            let value = finite_or_infinity(rms(window));
+            metrics.peak_long_window_rms = metrics.peak_long_window_rms.max(value);
+            if value >= MAX_RMS {
+                metrics
+                    .first_long_window_violation
+                    .get_or_insert((end, value));
+            }
+        }
+    }
     for (start, window) in steady.windows(LOCK_WINDOW).enumerate() {
         let value = rms(window);
         let value = if value.is_finite() {
@@ -464,12 +494,22 @@ fn raw_timing_metrics(errors: &[f64], detector_delay: usize) -> RawTimingMetrics
     metrics
 }
 
+fn finite_or_infinity(value: f64) -> f64 {
+    if value.is_finite() {
+        value
+    } else {
+        f64::INFINITY
+    }
+}
+
 impl RawTimingMetrics {
     fn meets_requirements(&self) -> bool {
         self.acquisition_symbols
             .is_some_and(|count| count <= DEADLINE)
             && self.steady_rms < MAX_RMS
             && self.first_excursion.is_none()
+            && self.first_sample_violation.is_none()
+            && self.first_long_window_violation.is_none()
     }
 }
 
