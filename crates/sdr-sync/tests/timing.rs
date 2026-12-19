@@ -448,8 +448,7 @@ fn raw_timing_metrics(errors: &[f64], detector_delay: usize) -> RawTimingMetrics
             .iter()
             .copied()
             .enumerate()
-            .skip(1)
-            .find(|(_, error)| !error.is_finite() || error.abs() >= 0.5),
+            .find(|(index, error)| !error.is_finite() || (*index != 0 && error.abs() >= 0.5)),
         peak_late_window_rms: 0.0,
         first_failing_late_window: None,
         late_window_count: 0,
@@ -724,4 +723,27 @@ fn raw_timing_long_window_limit_is_strict_at_both_ends() {
         );
         assert_eq!(metrics.peak_long_window_rms, MAX_RMS);
     }
+}
+
+#[test]
+fn raw_timing_handles_nonfinite_data_and_missing_lock() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[0] = f64::NAN;
+    let invalid_anchor = raw_timing_metrics(&errors, 1);
+    assert_eq!(
+        invalid_anchor.first_excursion.map(|(index, _)| index),
+        Some(0)
+    );
+    assert!(!invalid_anchor.meets_requirements());
+
+    errors[0] = 0.45;
+    errors[SYMBOLS - 1] = f64::NAN;
+    let invalid_tail = raw_timing_metrics(&errors, 1);
+    assert_eq!(invalid_tail.peak_absolute_error, f64::INFINITY);
+    assert_eq!(invalid_tail.peak_long_window_rms, f64::INFINITY);
+    assert!(!invalid_tail.meets_requirements());
+
+    let incomplete = raw_timing_metrics(&errors[..LOCK_WINDOW - 1], 1);
+    assert_eq!(incomplete.acquisition_symbols, None);
+    assert!(!incomplete.meets_requirements());
 }
