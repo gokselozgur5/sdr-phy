@@ -21,14 +21,15 @@ fn bpsk_matches_literal_constellation() {
 #[test]
 fn qpsk_matches_literal_gray_constellation() {
     assert_eq!(Psk::Qpsk.bits_per_symbol(), 2);
+    let amplitude = 70_710_678.0 / 100_000_000.0;
     check_constellation(
         Psk::Qpsk,
         &[0, 0, 0, 1, 1, 1, 1, 0],
         [
-            (0.707_106_77, 0.707_106_77),
-            (0.707_106_77, -0.707_106_77),
-            (-0.707_106_77, -0.707_106_77),
-            (-0.707_106_77, 0.707_106_77),
+            (amplitude, amplitude),
+            (amplitude, -amplitude),
+            (-amplitude, -amplitude),
+            (-amplitude, amplitude),
         ],
     );
 }
