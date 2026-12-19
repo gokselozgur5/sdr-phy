@@ -41,3 +41,42 @@ fn recovers_signed_offsets_and_wraps_aliased_offsets() {
         );
     }
 }
+
+#[test]
+fn rejects_low_power_and_incoherent_periods() {
+    let first = [iq(1.0, 0.0); 2];
+    for low in [[iq(0.0, 0.0); 2], [iq(0.01, 0.0); 2]] {
+        assert_eq!(
+            estimate_coarse_frequency(&first, &low, 0.1, 0.5),
+            Err(CoarseFrequencyError::InsufficientPower)
+        );
+    }
+    let incoherent = [iq(1.0, 0.0), iq(-0.9, 0.0)];
+    assert_eq!(
+        estimate_coarse_frequency(&first, &incoherent, 0.1, 0.5),
+        Err(CoarseFrequencyError::InsufficientCorrelation)
+    );
+}
+
+#[test]
+fn rejects_invalid_inputs() {
+    let valid = [iq(1.0, 0.0)];
+    for (first, second) in [(&[][..], &[][..]), (&valid[..], &[][..])] {
+        assert_eq!(
+            estimate_coarse_frequency(first, second, 0.1, 0.5),
+            Err(CoarseFrequencyError::InvalidLength)
+        );
+    }
+    for invalid in [[iq(f32::NAN, 0.0)], [iq(0.0, f32::INFINITY)]] {
+        assert_eq!(
+            estimate_coarse_frequency(&valid, &invalid, 0.1, 0.5),
+            Err(CoarseFrequencyError::NonFiniteSample)
+        );
+    }
+    for (power, correlation) in [(0.0, 0.5), (f64::INFINITY, 0.5), (0.1, 0.0), (0.1, 1.01)] {
+        assert_eq!(
+            estimate_coarse_frequency(&valid, &valid, power, correlation),
+            Err(CoarseFrequencyError::InvalidThreshold)
+        );
+    }
+}
