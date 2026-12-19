@@ -523,10 +523,21 @@ impl RawTimingMetrics {
 // Symbol zero is the 0.45 T anchor. At each completed 64-symbol window,
 // compute RMS over the raw unwrapped errors through that observation. Charge
 // the detector delay to the first window below 0.04 T and require the adjusted
-// observation count to be at most 300. Check every post-anchor sample for
-// nonfinite errors and half-symbol excursions. The steady RMS uses symbols
-// 300 through 4095 inclusive. Late window statistics cover complete windows
-// within that same interval and report the first failing window's end index.
+// observation count to be at most 300. Reject nonfinite errors throughout
+// the trace and half-symbol excursions after the anchor. The steady RMS
+// uses symbols 300 through 4095 inclusive.
+//
+// From the start of the first acquiring window through the final sample,
+// require every absolute error to be below 0.125 T, one quarter of a sample
+// interval at two samples per symbol. Report the peak and first violation.
+//
+// Over that same span, require RMS below 0.04 T in every complete overlapping
+// 1024-symbol window, one quarter of the full trace. Report the peak RMS and
+// the end index of the first failing window.
+//
+// Complete overlapping 64-symbol windows within the steady interval quantify
+// short noise excursions separately. Report their peak RMS, exceedance count,
+// and first exceedance end index.
 fn check_raw_timing(
     name: &str,
     ppm: i32,
