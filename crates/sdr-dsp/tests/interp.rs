@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Interpolator, Iq32};
+use sdr_dsp::{DspBlock, Interpolator, Iq32, PhyError};
 
 #[test]
 fn every_phase_matches_direct_fir_for_split_impulse() {
@@ -28,5 +28,30 @@ fn every_phase_matches_direct_fir_for_split_impulse() {
         assert_eq!(interpolator.process(&input[..1], first), Ok(factor));
         assert_eq!(interpolator.process(&input[1..], rest), Ok(3 * factor));
         assert_eq!(actual, expected, "factor {factor}");
+    }
+}
+
+#[test]
+fn short_output_leaves_buffer_and_stream_state_intact() {
+    let zero = Iq32::default();
+    let sample = Iq32 { re: 3.0, im: -4.0 };
+    let sentinel = Iq32 { re: 9.0, im: 9.0 };
+    let mut interpolator = Interpolator::new(&[1.0, 0.0, 0.0, 1.0], 2).unwrap();
+    let mut short = [sentinel; 1];
+    let mut output = [sentinel; 3];
+
+    for (input, expected) in [(sample, [sample, zero]), (zero, [zero, sample])] {
+        assert_eq!(
+            interpolator.process(&[input], &mut short),
+            Err(PhyError::BufferTooSmall {
+                required: 2,
+                provided: 1,
+            })
+        );
+        assert_eq!(short, [sentinel]);
+
+        assert_eq!(interpolator.process(&[input], &mut output), Ok(2));
+        assert_eq!(output[..2], expected);
+        assert_eq!(output[2], sentinel);
     }
 }
