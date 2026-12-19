@@ -663,10 +663,19 @@ fn raw_timing_rejects_isolated_eighth_symbol_excursion() {
 }
 
 #[test]
-fn raw_timing_rejects_localized_bias_between_disjoint_window_starts() {
+fn raw_timing_rejects_localized_bias_after_transient_lock() {
     let mut errors = [0.0; SYMBOLS];
     errors[..LOCK_WINDOW].fill(0.45);
     errors[LOCK_WINDOW + 474..][..1100].fill(0.06);
+    assert!(rms(&errors) < MAX_RMS);
+    assert!(!raw_timing_metrics(&errors, 1).meets_requirements());
+}
+
+#[test]
+fn raw_timing_rejects_bias_between_disjoint_window_starts() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[..LOCK_WINDOW].fill(0.45);
+    errors[LOCK_WINDOW + 474..][..1100].fill(0.05);
     let acquired = &errors[LOCK_WINDOW..];
     assert!(acquired
         .chunks_exact(1024)
@@ -684,4 +693,35 @@ fn raw_timing_rejects_late_drift_with_low_whole_trace_rms() {
     }
     assert!(rms(&errors) < MAX_RMS);
     assert!(!raw_timing_metrics(&errors, 1).meets_requirements());
+}
+
+#[test]
+fn raw_timing_sample_limit_is_strict_at_both_ends() {
+    for index in [1, SYMBOLS - 1] {
+        let mut errors = [0.0; SYMBOLS];
+        errors[0] = 0.45;
+        errors[index] = -0.125;
+        let metrics = raw_timing_metrics(&errors, 1);
+        assert_eq!(metrics.acquisition_symbols, Some(LOCK_WINDOW + 2));
+        assert_eq!(metrics.first_sample_violation, Some((index, -0.125)));
+        assert_eq!(metrics.peak_absolute_error, 0.125);
+        assert!(!metrics.meets_requirements());
+    }
+}
+
+#[test]
+fn raw_timing_long_window_limit_is_strict_at_both_ends() {
+    for (index, first_end) in [(65, 1024), (SYMBOLS - 1, SYMBOLS - 1)] {
+        let mut errors = [0.0; SYMBOLS];
+        errors[0] = 0.45;
+        // One error in a 1024-symbol range contributes its magnitude divided by 32.
+        errors[index] = 32.0 * MAX_RMS;
+        let metrics = raw_timing_metrics(&errors, 1);
+        assert_eq!(metrics.acquisition_symbols, Some(LOCK_WINDOW + 2));
+        assert_eq!(
+            metrics.first_long_window_violation,
+            Some((first_end, MAX_RMS))
+        );
+        assert_eq!(metrics.peak_long_window_rms, MAX_RMS);
+    }
 }
