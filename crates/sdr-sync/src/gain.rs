@@ -1,4 +1,4 @@
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 /// Automatic gain control driven by exponential averaging of input power.
 pub struct RmsGain {
@@ -7,6 +7,7 @@ pub struct RmsGain {
     smoothing: f32,
     power: f64,
 }
+
 impl RmsGain {
     /// Starts with zero estimated power. Limits are [minimum, maximum] linear gain.
     /// Smoothing is the weight of the newest sample in (0, 1].
@@ -28,6 +29,7 @@ impl RmsGain {
             power: 0.0,
         })
     }
+
     /// Applies gain using the updated power estimate. Nonfinite samples pass through unchanged.
     pub fn apply(&mut self, sample: Iq32) -> Iq32 {
         if !sample.re.is_finite() || !sample.im.is_finite() {
@@ -42,5 +44,28 @@ impl RmsGain {
             re: (re * gain) as f32,
             im: (im * gain) as f32,
         }
+    }
+}
+
+impl DspBlock for RmsGain {
+    type In = Iq32;
+    type Out = Iq32;
+
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        if output.len() < input.len() {
+            return Err(PhyError::BufferTooSmall {
+                required: input.len(),
+                provided: output.len(),
+            });
+        }
+        for (&sample, adjusted) in input.iter().zip(output) {
+            *adjusted = self.apply(sample);
+        }
+        Ok(input.len())
+    }
+
+    /// Clears the power estimate while retaining the configured gain control.
+    fn reset(&mut self) {
+        self.power = 0.0;
     }
 }
