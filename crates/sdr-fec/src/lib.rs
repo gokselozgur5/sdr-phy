@@ -4,10 +4,12 @@
 
 mod conv;
 mod frame;
+mod parse;
 mod trellis;
 mod whiten;
 
 pub use conv::ConvolutionalEncoder;
 pub use frame::encode_frame;
+pub use parse::FrameParser;
 pub use trellis::{SurvivorRow, ViterbiTrellis, TRELLIS_STATES};
 pub use whiten::Whitener;
