@@ -27,3 +27,39 @@ fn seeded_streams_match_reference_words_when_interleaved() {
         }
     }
 }
+
+#[test]
+fn chunking_and_reset_replay_the_same_stream() {
+    let mut source = RandomSource::new(u64::MAX);
+    let mut whole = [0; 17];
+    assert_eq!(source.fill(whole.len(), &mut whole), Ok(17));
+
+    source.reset();
+    let mut chunked = [0; 17];
+    let (prefix, suffix) = chunked.split_at_mut(5);
+    assert_eq!(source.fill(prefix.len(), prefix), Ok(5));
+    assert_eq!(source.fill(0, &mut []), Ok(0));
+    assert_eq!(source.fill(suffix.len(), suffix), Ok(12));
+    assert_eq!(chunked, whole);
+}
+
+#[test]
+fn buffer_requests_preserve_unwritten_output_and_stream_position() {
+    let mut source = RandomSource::new(0);
+    let mut reference = RandomSource::new(0);
+    let mut output = [u64::MAX; 2];
+
+    assert_eq!(source.next_u64(), reference.next_u64());
+    assert_eq!(
+        source.fill(usize::MAX, &mut output),
+        Err(sdr_dsp::PhyError::BufferTooSmall {
+            required: usize::MAX,
+            provided: 2,
+        })
+    );
+    assert_eq!(source.fill(0, &mut output), Ok(0));
+    assert_eq!(output, [u64::MAX; 2]);
+    assert_eq!(source.fill(1, &mut output), Ok(1));
+    assert_eq!(output, [reference.next_u64(), u64::MAX]);
+    assert_eq!(source.next_u64(), reference.next_u64());
+}
