@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_mod::Psk;
 
 fn check_constellation<const N: usize>(mapper: Psk, bits: &[u8], expected: [(f32, f32); N]) {
@@ -32,4 +32,48 @@ fn qpsk_matches_literal_gray_constellation() {
             (-amplitude, amplitude),
         ],
     );
+}
+
+#[test]
+fn incomplete_group_leaves_output_untouched_and_can_be_retried() {
+    let sentinel = Iq32 { re: 17.0, im: 9.0 };
+    let mut output = [sentinel; 3];
+    let bits = [0, 1, 1, 0];
+    assert_eq!(
+        Psk::Qpsk.map_bits(&bits[..3], &mut output),
+        Err(PhyError::InvalidParameter("incomplete bit group"))
+    );
+    assert_eq!(output, [sentinel; 3]);
+
+    assert_eq!(Psk::Qpsk.map_bits(&bits, &mut output), Ok(2));
+    assert!(output[0].re > 0.0 && output[0].im < 0.0);
+    assert!(output[1].re < 0.0 && output[1].im > 0.0);
+    assert_eq!(output[2], sentinel);
+}
+
+#[test]
+fn invalid_bits_and_short_output_leave_output_untouched() {
+    let sentinel = Iq32 { re: 17.0, im: 9.0 };
+    for (mapper, invalid, valid) in [
+        (Psk::Bpsk, &[0, 2][..], &[0, 1][..]),
+        (Psk::Qpsk, &[0, 1, 1, u8::MAX][..], &[0, 1, 1, 0][..]),
+    ] {
+        let mut output = [sentinel; 2];
+        assert_eq!(
+            mapper.map_bits(invalid, &mut output),
+            Err(PhyError::InvalidParameter("bits"))
+        );
+        assert_eq!(output, [sentinel; 2]);
+        assert_eq!(
+            mapper.map_bits(valid, &mut output[..1]),
+            Err(PhyError::BufferTooSmall {
+                required: 2,
+                provided: 1,
+            })
+        );
+        assert_eq!(output, [sentinel; 2]);
+        assert_eq!(mapper.map_bits(&[], &mut output), Ok(0));
+        assert_eq!(output, [sentinel; 2]);
+        assert_eq!(mapper.map_bits(&[], &mut []), Ok(0));
+    }
 }
