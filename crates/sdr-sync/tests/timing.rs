@@ -152,3 +152,35 @@ fn certify(name: &str, ppm: i32, errors: &[f64]) {
         "{report}"
     );
 }
+
+fn gardner_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
+    use sdr_sync::gardner::GardnerTiming;
+
+    const SAMPLES_PER_SYMBOL: usize = 2;
+    let mut timing = GardnerTiming::new(0.0, 0.025)?;
+    let mut errors = Vec::with_capacity(SYMBOLS);
+    for (index, sample) in waveform(SAMPLES_PER_SYMBOL, ppm).into_iter().enumerate() {
+        let fraction = timing.fractional_phase();
+        if timing.push(sample).is_some() {
+            // The newest sample is two input intervals past the left endpoint.
+            let position = index as f64 - 2.0 + fraction;
+            let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - errors.len() as f64;
+            errors.push(error);
+            if errors.len() == SYMBOLS {
+                break;
+            }
+        }
+    }
+    certify("Gardner", ppm, &errors);
+    Ok(())
+}
+
+#[test]
+fn gardner_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+    gardner_pull_in(200)
+}
+
+#[test]
+fn gardner_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+    gardner_pull_in(-200)
+}
