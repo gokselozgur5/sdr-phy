@@ -85,3 +85,28 @@ fn short_output_does_not_consume_warmup_or_modify_output() {
     assert_eq!(timing.process(&input, &mut output), Ok(2));
     assert_eq!(output, [2.0, 4.0]);
 }
+
+#[test]
+fn gardner_handoff_counts_reported_centers() {
+    let positions = |acquisition_centers| {
+        let mut timing = GardnerAcquisition::new(0.5, acquisition_centers, 0.1, 0.01).unwrap();
+        (0..13)
+            .filter_map(|index| {
+                timing.push(Iq32 {
+                    re: if index < 2 { 1.0 } else { 0.0 },
+                    im: 0.0,
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let early_handoff = positions(1);
+    let later_handoff = positions(2);
+    assert_eq!(&early_handoff[..2], &[2.0, 4.0]);
+    assert_eq!(&later_handoff[..2], &[2.0, 4.0]);
+
+    // The first two filtered centers are -4/16 and 1/16, with midpoint -4/16.
+    let error = 5.0 / 64.0;
+    let tracking_gain = f64::from(0.1_f32) + f64::from(0.01_f32);
+    assert!((early_handoff[2] - (6.0 + 2.0 * tracking_gain * error)).abs() < 1e-12);
+    assert!((later_handoff[2] - (6.0 + error)).abs() < 1e-12);
+}
