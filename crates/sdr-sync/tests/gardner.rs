@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{DspBlock, Iq32};
 use sdr_sync::gardner::GardnerTiming;
 
 fn alternating_pulses<const N: usize>(delay: f64) -> [Iq32; N] {
@@ -40,5 +40,31 @@ fn feedback_moves_the_next_center_across_input_boundaries() {
             .filter_map(|(index, sample)| recovery.push(sample).map(|_| index))
             .collect();
         assert_eq!(indices, [3, 5, expected_index]);
+    }
+}
+
+#[test]
+fn every_input_split_preserves_symbols_count_and_timing() {
+    for delay in [-0.4, 0.0, 0.4] {
+        let input = alternating_pulses::<47>(delay);
+        let mut whole = GardnerTiming::new(0.125, 1.0).unwrap();
+        let mut expected = [Iq32::default(); 47];
+        let count = whole.process(&input, &mut expected).unwrap();
+
+        for split in 0..=input.len() {
+            let mut chunked = GardnerTiming::new(0.125, 1.0).unwrap();
+            let mut output = [Iq32::default(); 47];
+            let first = chunked
+                .process(&input[..split], &mut output[..count])
+                .unwrap();
+            let second = chunked
+                .process(&input[split..], &mut output[first..count])
+                .unwrap();
+
+            assert_eq!(first + second, count, "split at {split}");
+            assert_eq!(output[..count], expected[..count], "split at {split}");
+            assert_eq!(chunked.timing_error(), whole.timing_error());
+            assert_eq!(chunked.fractional_phase(), whole.fractional_phase());
+        }
     }
 }
