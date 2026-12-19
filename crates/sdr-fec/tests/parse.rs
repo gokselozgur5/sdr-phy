@@ -86,3 +86,42 @@ fn rejects_corrupt_payload_before_publishing_and_leaves_next_frame() {
     );
     assert_eq!(&output, b"de\xa5");
 }
+
+#[test]
+fn retries_verified_payload_without_consuming_following_input() {
+    let (stream, boundary) = adjacent_frames(b"abc", b"de");
+    let mut workspace = [0; 11];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    let mut short = [0xa5; 2];
+    let error = PhyError::BufferTooSmall {
+        required: 3,
+        provided: 2,
+    };
+
+    assert_eq!(parser.feed(&stream, &mut short), (boundary, Err(error)));
+    let suffix = &stream[boundary..];
+    assert_eq!(parser.feed(suffix, &mut short), (0, Err(error)));
+    assert_eq!(short, [0xa5; 2]);
+
+    let mut output = [0xa5; 4];
+    assert_eq!(parser.feed(suffix, &mut output), (0, Ok(Some(3))));
+    assert_eq!(&output, b"abc\xa5");
+    assert_eq!(parser.feed(suffix, &mut output), (10, Ok(Some(2))));
+    assert_eq!(&output, b"dec\xa5");
+}
+
+#[test]
+fn reset_discards_an_incomplete_frame() {
+    let (stream, boundary) = adjacent_frames(b"abc", b"de");
+    let mut workspace = [0; 11];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    let mut output = [0xa5; 3];
+
+    assert_eq!(parser.feed(&stream[..5], &mut output), (5, Ok(None)));
+    parser.reset();
+    assert_eq!(
+        parser.feed(&stream[boundary..], &mut output),
+        (10, Ok(Some(2)))
+    );
+    assert_eq!(&output, b"de\xa5");
+}
