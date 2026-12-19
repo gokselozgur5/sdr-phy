@@ -2,6 +2,14 @@ use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 use crate::farrow::CubicFarrow;
 
+fn validate_gain(name: &'static str, gain: f32) -> Result<(), PhyError> {
+    if gain.is_finite() && gain > 0.0 {
+        Ok(())
+    } else {
+        Err(PhyError::InvalidParameter(name))
+    }
+}
+
 /// Streaming symbol timing for complex baseband sampled at two samples per symbol.
 #[derive(Clone)]
 pub struct GardnerTiming {
@@ -27,9 +35,7 @@ impl GardnerTiming {
         if !(0.0..1.0).contains(&initial_fraction) {
             return Err(PhyError::InvalidParameter("initial_fraction"));
         }
-        if !gain.is_finite() || gain <= 0.0 {
-            return Err(PhyError::InvalidParameter("gain"));
-        }
+        validate_gain("gain", gain)?;
         Ok(Self {
             farrow: CubicFarrow::new(0.0)?,
             next: f64::from(initial_fraction),
