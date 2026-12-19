@@ -152,6 +152,8 @@ fn tracking_starts_with_the_full_phase_step_at_zero_cfo() -> Result<(), sdr_dsp:
 fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
     const DEADLINE: usize = 250;
     const SUSTAINED: usize = 32;
+    const WARMUP: usize = 512;
+    const JITTER_SYMBOLS: usize = 4096;
 
     // Fixed gains use the same bandwidth and frequency limit for both signs.
     let gains = sdr_sync::carrier::CostasGains::new(0.05, 0.0005, 0.1)?;
@@ -159,7 +161,10 @@ fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
         let mut consecutive = 0;
         let mut lock = None;
         let mut branch = None;
-        for (tick, error, inverted) in track_burst(cycles, gains).take(DEADLINE - PREAMBLE) {
+        let mut squared_error = 0.0;
+        for (tick, error, inverted) in
+            track_burst(cycles, gains).take(WARMUP + JITTER_SYMBOLS - PREAMBLE)
+        {
             let case = || format!("CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, symbol {tick}");
             assert!(error.is_finite(), "{}: nonfinite residual", case());
             if let Some((locked_at, locked_branch)) = lock {
@@ -186,11 +191,26 @@ fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
                     lock = Some((tick, inverted));
                 }
             }
+            if tick == DEADLINE {
+                assert!(
+                    lock.is_some(),
+                    "{}: no sustained lock, streak {consecutive}, residual {:.3} degrees",
+                    case(),
+                    error.to_degrees()
+                );
+            }
+            // Leave a settling interval between acquisition and measurement.
+            if tick > WARMUP {
+                squared_error += error * error;
+            }
         }
-        assert!(
-            lock.is_some(),
-            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}: no sustained lock by symbol {DEADLINE}"
+        let (lock_tick, _) = lock.expect("lock was required at the deadline");
+        let rms = (squared_error / JITTER_SYMBOLS as f64).sqrt().to_degrees();
+        let result = format!(
+            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, lock at symbol {lock_tick}, RMS {rms:.3} degrees"
         );
+        eprintln!("{result}");
+        assert!(rms < 2.5, "{result} exceeds the residual jitter limit");
     }
     Ok(())
 }
