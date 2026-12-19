@@ -128,3 +128,50 @@ fn rejects_inconsistent_and_oversized_lengths_at_the_header_boundary() {
         assert_eq!(&output, b"123456789\xa5", "{header:02x?}");
     }
 }
+
+#[test]
+fn retries_at_every_short_output_capacity_without_consuming_the_next_frame() {
+    use sdr_dsp::PhyError;
+
+    let mut workspace = [0; FRAME.len()];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    let mut stream = FRAME.to_vec();
+    stream.extend_from_slice(&FRAME);
+
+    for provided in 0..PAYLOAD.len() {
+        let mut output = [SENTINEL; 10];
+        let error = PhyError::BufferTooSmall {
+            required: PAYLOAD.len(),
+            provided,
+        };
+        let (consumed, result) = parser.feed(&stream, &mut output[..provided]);
+        assert_eq!(
+            (consumed, result),
+            (FRAME.len(), Err(error)),
+            "capacity {provided}"
+        );
+        assert_eq!(output, [SENTINEL; 10], "capacity {provided}");
+
+        let suffix = &stream[consumed..];
+        assert_eq!(
+            parser.feed(suffix, &mut output[..provided]),
+            (0, Err(error)),
+            "short retry at capacity {provided}"
+        );
+        assert_eq!(output, [SENTINEL; 10], "capacity {provided}");
+        assert_eq!(
+            parser.feed(suffix, &mut output[..PAYLOAD.len()]),
+            (0, Ok(Some(PAYLOAD.len()))),
+            "exact retry after capacity {provided}"
+        );
+        assert_eq!(&output, b"123456789\xa5", "capacity {provided}");
+
+        output.fill(SENTINEL);
+        assert_eq!(
+            parser.feed(suffix, &mut output),
+            (FRAME.len(), Ok(Some(PAYLOAD.len()))),
+            "next frame after capacity {provided}"
+        );
+        assert_eq!(&output, b"123456789\xa5", "capacity {provided}");
+    }
+}
