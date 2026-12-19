@@ -43,4 +43,16 @@ impl ConvolutionalEncoder {
         }
         Ok(required)
     }
+
+    /// Encodes six zero bits to terminate the stream and clear its history.
+    ///
+    /// Returns 12 on success. A short buffer leaves history and output untouched.
+    pub fn terminate(&mut self, output: &mut [u8]) -> Result<usize, PhyError> {
+        self.encode(&[0; 6], output)
+    }
+
+    /// Clears history without emitting any bits.
+    pub fn reset(&mut self) {
+        self.history = 0;
+    }
 }
