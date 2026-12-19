@@ -241,3 +241,42 @@ fn scheduled_tracking_survives_splits_retries_and_reset() {
     assert_eq!(whole.process(&input, &mut replay), Ok(count));
     assert_eq!(replay, expected);
 }
+
+#[test]
+fn scheduled_tracking_clamps_integrated_drift_in_both_directions() {
+    for sign in [-1.0_f32, 1.0] {
+        let mut timing = GardnerTiming::with_tracking(0.0, 0.1, 1, 0.0001, 1.0).unwrap();
+        // The detector sees centers 1 and -1 with a signed unit midpoint.
+        for re in [0.0, 1.0, sign, -1.0, 0.0, 0.0] {
+            timing.push(Iq32 { re, im: 0.0 });
+        }
+        assert_eq!(timing.timing_error(), 2.0 * f64::from(sign));
+        let half_period = 1.0 + f64::from(sign) * (0.002 + 2.0 * f64::from(0.0001_f32));
+        assert!((timing.fractional_phase() - (2.0 * half_period).fract()).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn scheduled_tracking_rejects_invalid_configuration() {
+    for (fraction, acquisition, centers, kp, ki, parameter) in [
+        (1.0, 0.1, 1, 0.02, 0.01, "initial_fraction"),
+        (0.0, 0.1, 0, 0.02, 0.01, "acquisition_centers"),
+    ] {
+        assert_eq!(
+            GardnerTiming::with_tracking(fraction, acquisition, centers, kp, ki).err(),
+            Some(PhyError::InvalidParameter(parameter))
+        );
+    }
+    for gain in [-1.0, -0.0, 0.0, f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        for (acquisition, kp, ki, parameter) in [
+            (gain, 0.02, 0.01, "gain"),
+            (0.1, gain, 0.01, "proportional_gain"),
+            (0.1, 0.02, gain, "integral_gain"),
+        ] {
+            assert_eq!(
+                GardnerTiming::with_tracking(0.0, acquisition, 1, kp, ki).err(),
+                Some(PhyError::InvalidParameter(parameter))
+            );
+        }
+    }
+}
