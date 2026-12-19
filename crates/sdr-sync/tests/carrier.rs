@@ -71,3 +71,52 @@ fn chunks_and_short_output_preserve_stream_state() {
     assert_eq!(chunked.frequency(), 0.0);
     assert_eq!(chunked.track(input[0]), input[0]);
 }
+
+#[test]
+fn bounded_frequency_coasts_through_silence_and_recovers() {
+    let limit = 0.03;
+    let mut pll = CostasLoop::new(Psk::Bpsk, CostasGains::new(0.2, 0.2, limit).unwrap());
+    pll.track(tone(0.4));
+    assert_eq!(pll.frequency(), limit);
+
+    let gap = [Iq32::default(); 512];
+    let mut output = [tone(0.0); 512];
+    assert_eq!(pll.process(&gap, &mut output), Ok(gap.len()));
+    assert_eq!(output, gap);
+    let invalid = Iq32 {
+        re: f32::NAN,
+        im: f32::INFINITY,
+    };
+    let passed = pll.track(invalid);
+    assert!(passed.re.is_nan());
+    assert_eq!(passed.im, f32::INFINITY);
+    assert_eq!(pll.frequency(), limit);
+
+    let resumed_phase = 0.2 * 0.4 + limit * (gap.len() + 2) as f64;
+    let frequency = 0.02;
+    for i in 0..256 {
+        let sample = pll.track(tone(resumed_phase + i as f64 * frequency));
+        if i == 0 || i > 200 {
+            assert_symbol(sample, tone(0.0));
+        }
+        assert!(pll.frequency().abs() <= limit);
+    }
+    assert!((pll.frequency() - frequency).abs() < 1e-5);
+}
+
+#[test]
+fn rejects_invalid_gains_and_limits() {
+    use sdr_dsp::PhyError;
+
+    for (kp, ki, limit, parameter) in [
+        (f64::NAN, 0.1, 0.2, "kp"),
+        (0.1, 0.0, 0.2, "ki"),
+        (0.1, 0.1, f64::INFINITY, "max_frequency"),
+        (0.1, 0.1, -0.2, "max_frequency"),
+    ] {
+        assert_eq!(
+            CostasGains::new(kp, ki, limit).unwrap_err(),
+            PhyError::InvalidParameter(parameter)
+        );
+    }
+}
