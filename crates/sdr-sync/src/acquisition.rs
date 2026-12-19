@@ -128,3 +128,43 @@ impl DspBlock for GardnerAcquisition {
         self.input_index = 0;
     }
 }
+
+/// Online least-squares fit for a constant-rate symbol clock.
+/// Supply observed centers in input-sample units starting at symbol 1,
+/// excluding the uncorrected anchor at symbol 0.
+#[derive(Clone, Default)]
+pub struct LinearSymbolClock {
+    count: usize,
+    last: f64,
+    mean: f64,
+    cross: f64,
+}
+
+impl LinearSymbolClock {
+    /// Adds a strictly increasing finite center, leaving the fit intact on error.
+    pub fn push(&mut self, position: f64) -> Result<(), PhyError> {
+        if !position.is_finite() || (self.count != 0 && position <= self.last) {
+            return Err(PhyError::InvalidParameter("position"));
+        }
+        // Keep both the count and count + 1 exactly representable as f64.
+        if self.count == usize::MAX || self.count as u64 >= (1_u64 << 53) - 1 {
+            return Err(PhyError::InvalidParameter("observation count"));
+        }
+
+        let count = self.count + 1;
+        let delta = position - self.mean;
+        let mean = self.mean + delta / count as f64;
+        let cross = self.cross + (self.count as f64 * 0.5) * delta;
+        let next = Self {
+            count,
+            last: position,
+            mean,
+            cross,
+        };
+        if !mean.is_finite() || !cross.is_finite() {
+            return Err(PhyError::InvalidParameter("clock fit"));
+        }
+        *self = next;
+        Ok(())
+    }
+}
