@@ -38,3 +38,27 @@ fn opposite_drift_matches_ramp_and_count_reference() {
         assert_eq!(output[count - 1], input[input.len() - 1]);
     }
 }
+
+#[test]
+fn long_runs_match_across_chunk_boundaries() {
+    let input = ramp(150_001);
+    for ppm in [-333, 333] {
+        let mut whole = SampleSkew::new(ppm).unwrap();
+        let mut expected = vec![Iq32::default(); 151_000];
+        let count = whole.process(&input, &mut expected).unwrap();
+        let reference_count = 1 + (input.len() - 1) as u64 * (1_000_000 + ppm) as u64 / 1_000_000;
+        assert_eq!(count as u64, reference_count);
+
+        let mut split = SampleSkew::new(ppm).unwrap();
+        let mut output = [Iq32::default(); 260];
+        let mut offset = 0;
+        let (start, rest) = input.split_at(2);
+        for chunk in start.chunks(1).chain(rest.chunks(257)) {
+            assert_eq!(split.process(&[], &mut []).unwrap(), 0);
+            let written = split.process(chunk, &mut output).unwrap();
+            assert_eq!(output[..written], expected[offset..offset + written]);
+            offset += written;
+        }
+        assert_eq!(offset, count);
+    }
+}
