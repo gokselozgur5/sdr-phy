@@ -38,3 +38,36 @@ fn tracks_signed_frequency_offsets_against_reference_symbols() {
         }
     }
 }
+
+#[test]
+fn chunks_and_short_output_preserve_stream_state() {
+    let gains = CostasGains::new(0.22, 0.018, 0.2).unwrap();
+    let mut contiguous = CostasLoop::new(Psk::Qpsk, gains);
+    let mut chunked = CostasLoop::new(Psk::Qpsk, gains);
+    let input: [Iq32; 128] = std::array::from_fn(|i| tone(0.9 - i as f64 * 0.06));
+    let mut expected = [Iq32::default(); 128];
+    contiguous.process(&input, &mut expected).unwrap();
+
+    let sentinel = tone(0.42);
+    let mut actual = [sentinel; 129];
+    chunked.process(&input[..37], &mut actual[..37]).unwrap();
+    let frequency = chunked.frequency();
+    assert_eq!(
+        chunked.process(&input[37..40], &mut actual[37..39]),
+        Err(sdr_dsp::PhyError::BufferTooSmall {
+            required: 3,
+            provided: 2,
+        })
+    );
+    assert_eq!(actual[37..39], [sentinel; 2]);
+    assert_eq!(chunked.frequency(), frequency);
+    assert_eq!(chunked.process(&[], &mut actual[37..]), Ok(0));
+    chunked.process(&input[37..], &mut actual[37..]).unwrap();
+    assert_eq!(actual[..128], expected);
+    assert_eq!(actual[128], sentinel);
+    assert_eq!(chunked.frequency(), contiguous.frequency());
+
+    chunked.reset();
+    assert_eq!(chunked.frequency(), 0.0);
+    assert_eq!(chunked.track(input[0]), input[0]);
+}
