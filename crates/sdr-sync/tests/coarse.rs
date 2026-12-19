@@ -123,3 +123,28 @@ fn rejects_measurably_subunit_correlation_at_the_unit_threshold() {
         Err(CoarseFrequencyError::InsufficientCorrelation)
     );
 }
+
+#[test]
+fn preserves_half_cycle_endpoints_for_uneven_periods() {
+    for period in [13, 19] {
+        let first = vec![iq(1.0, 0.0); period];
+        let second = vec![iq(-1.0, 0.0); period];
+        assert_eq!(
+            estimate_coarse_frequency(&first, &second, 0.01, 0.99),
+            Ok(-0.5 / period as f64),
+            "period {period}"
+        );
+    }
+}
+
+#[test]
+fn preserves_sign_on_both_sides_of_the_half_cycle() {
+    let first = [iq(1.0, 0.0); 7];
+    let bound = 0.5 / 7.0;
+    let positive = [iq(-1.0, 5e-16); 7];
+    let negative = [iq(-1.0, -5e-16); 7];
+    let positive = estimate_coarse_frequency(&first, &positive, 0.01, 0.99).unwrap();
+    let negative = estimate_coarse_frequency(&first, &negative, 0.01, 0.99).unwrap();
+    assert!(positive > 0.0 && positive < bound, "estimate {positive}");
+    assert!(negative >= -bound && negative < 0.0, "estimate {negative}");
+}
