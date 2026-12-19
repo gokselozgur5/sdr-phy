@@ -47,3 +47,47 @@ fn every_incomplete_prefix_can_resume_or_be_discarded() {
         );
     }
 }
+
+#[test]
+fn rejects_every_single_bit_flip_and_recovers_at_the_next_boundary() {
+    let mut workspace = [0; FRAME.len()];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+
+    for frame in [FRAME.as_slice(), EMPTY_FRAME.as_slice()] {
+        let boundary = frame.len();
+        let mut stream = frame.to_vec();
+        stream.extend_from_slice(&FRAME);
+        for byte in 0..boundary {
+            for bit in 0..8 {
+                let case = (boundary, byte, bit);
+                stream[byte] ^= 1 << bit;
+                let mut output = [SENTINEL; 10];
+                let (consumed, result) = parser.feed(&stream, &mut output);
+                if byte < 4 {
+                    assert_eq!(consumed, 4, "{case:?}");
+                    assert_eq!(
+                        result,
+                        Err(sdr_dsp::PhyError::InvalidParameter(
+                            "frame length complement"
+                        )),
+                        "{case:?}"
+                    );
+                } else {
+                    assert_eq!(consumed, boundary, "{case:?}");
+                    assert!(
+                        matches!(result, Err(sdr_dsp::PhyError::CrcMismatch { .. })),
+                        "{case:?}: {result:?}"
+                    );
+                }
+                assert_eq!(output, [SENTINEL; 10], "{case:?}");
+                assert_eq!(
+                    parser.feed(&stream[boundary..], &mut output),
+                    (FRAME.len(), Ok(Some(PAYLOAD.len()))),
+                    "{case:?}"
+                );
+                assert_eq!(&output, b"123456789\xa5", "{case:?}");
+                stream[byte] ^= 1 << bit;
+            }
+        }
+    }
+}
