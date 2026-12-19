@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 
 // Two cascaded [-0.25, 0, 0.5, 0, -0.25] stages, with zero taps omitted.
 const TAPS: [f32; 5] = [0.0625, -0.25, 0.375, -0.25, 0.0625];
@@ -43,5 +43,50 @@ mod tests {
                 }
             );
         }
+    }
+}
+/// Centered Gardner timing at two input samples per symbol.
+/// Count raw sample 1 as the uncorrected anchor. The first report is sample 2
+/// (the midpoint of [1, 3]), emitted at sample 8 after consuming 4.5 symbols.
+pub struct GardnerAcquisition {
+    timing: crate::gardner::GardnerTiming,
+    filter: BandEdge,
+    input_index: u64,
+}
+
+impl GardnerAcquisition {
+    /// Configures the tracking loop. The handoff count includes the first report.
+    pub fn new(
+        acquisition_gain: f32,
+        acquisition_centers: usize,
+        proportional_gain: f32,
+        integral_gain: f32,
+    ) -> Result<Self, PhyError> {
+        Ok(Self {
+            timing: crate::gardner::GardnerTiming::with_tracking(
+                0.0,
+                acquisition_gain,
+                acquisition_centers,
+                proportional_gain,
+                integral_gain,
+            )?,
+            filter: BandEdge::default(),
+            input_index: 0,
+        })
+    }
+
+    /// Returns a center position measured in samples from the original input origin.
+    pub fn push(&mut self, sample: Iq32) -> Option<f64> {
+        const GROUP_DELAY: u64 = 4;
+        const FARROW_DELAY: u64 = 2;
+        let index = self.input_index;
+        self.input_index = index.saturating_add(1);
+        let filtered = self.filter.push(sample);
+        if index <= GROUP_DELAY {
+            return None;
+        }
+        let fraction = self.timing.fractional_phase();
+        self.timing.push(filtered)?;
+        Some((index - GROUP_DELAY - FARROW_DELAY) as f64 + fraction)
     }
 }
