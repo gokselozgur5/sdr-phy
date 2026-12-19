@@ -32,12 +32,7 @@ impl Psk {
             return Err(PhyError::InvalidParameter("bits"));
         }
         let required = groups.len();
-        if symbols.len() < required {
-            return Err(PhyError::BufferTooSmall {
-                required,
-                provided: symbols.len(),
-            });
-        }
+        crate::llr::check_capacity(required, symbols.len())?;
 
         let polarity = |bit| 1.0 - 2.0 * f32::from(bit);
         for (group, symbol) in groups.zip(symbols) {
