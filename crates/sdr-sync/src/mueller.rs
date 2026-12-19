@@ -40,7 +40,11 @@ fn dot(a: Iq32, b: Iq32) -> f64 {
     f64::from(a.re) * f64::from(b.re) + f64::from(a.im) * f64::from(b.im)
 }
 
-/// Decision-directed timing feedback for samples already interpolated at symbol centers.
+/// Decision-directed timing feedback for a nominal rate of one input sample per symbol.
+///
+/// Interpolate at the current fraction and slice the result to a constellation
+/// point before passing both values to [Self::push]. Gains scale the raw
+/// detector error, so their tuning depends on the sample and constellation scale.
 pub struct MuellerMullerTiming {
     detector: MuellerMullerDetector,
     initial_fraction: f64,
@@ -88,7 +92,9 @@ impl MuellerMullerTiming {
     }
 
     /// Updates the loop and returns the number of input intervals to advance.
-    /// The next position uses this advance and the updated fractional phase.
+    /// The advance is relative to the left endpoint of the current interpolation
+    /// interval. Zero reuses that interval, and two skips the following interval.
+    /// Use the updated fraction within the resulting interval.
     /// Both accumulated drift and total period correction are bounded to ±0.25 samples.
     pub fn push(&mut self, sample: Iq32, decision: Iq32) -> usize {
         let error = self.detector.push(sample, decision);
