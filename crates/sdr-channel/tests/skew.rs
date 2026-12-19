@@ -1,5 +1,5 @@
 use sdr_channel::skew::SampleSkew;
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 fn ramp(len: usize) -> Vec<Iq32> {
     (0..len)
@@ -61,4 +61,41 @@ fn long_runs_match_across_chunk_boundaries() {
         }
         assert_eq!(offset, count);
     }
+}
+
+#[test]
+fn short_output_preserves_pending_interpolation_and_reset_replays() {
+    let input = ramp(3);
+    let mut skew = SampleSkew::new(333).unwrap();
+    let sentinel = Iq32 { re: 7.0, im: 8.0 };
+    let mut output = [sentinel; 4];
+    assert_eq!(skew.process(&input[..1], &mut output).unwrap(), 1);
+    output[0] = sentinel;
+    assert_eq!(
+        skew.process(&input[1..], &mut output[..1]),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(output, [sentinel; 4]);
+    assert_eq!(skew.process(&input[1..], &mut output[1..]).unwrap(), 2);
+    assert_eq!(output[3], sentinel);
+
+    skew.reset();
+    let mut replay = [sentinel; 4];
+    assert_eq!(skew.process(&input, &mut replay).unwrap(), 3);
+    assert_eq!(replay[0], input[0]);
+    assert_eq!(replay[1..], output[1..]);
+}
+
+#[test]
+fn rejects_nonpositive_output_clock_rates() {
+    for ppm in [i32::MIN, -1_000_000] {
+        assert!(matches!(
+            SampleSkew::new(ppm),
+            Err(PhyError::InvalidParameter(_))
+        ));
+    }
+    assert!(SampleSkew::new(-999_999).is_ok());
 }
