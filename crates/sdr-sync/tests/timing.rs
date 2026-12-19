@@ -688,7 +688,9 @@ fn raw_timing_rejects_bias_between_disjoint_window_starts() {
     errors[LOCK_WINDOW + 474..][..1100].fill(0.05);
     let acquired = &errors[LOCK_WINDOW..];
     assert!(acquired
-        .chunks_exact(1024)
+        .as_chunks::<1024>()
+        .0
+        .iter()
         .all(|window| rms(window) < MAX_RMS));
     assert!(rms(acquired) < MAX_RMS);
     assert!(!raw_timing_metrics(&errors, 1).meets_requirements());
