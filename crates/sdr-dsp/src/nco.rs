@@ -1,21 +1,38 @@
 use crate::{DspBlock, Iq32, PhyError};
 use core::f64::consts::TAU;
+
+/// A frequency translator that preserves oscillator phase between calls.
 pub struct NcoMixer {
+    sample_rate: f64,
     phase: f64,
     step: f64,
 }
+
 impl NcoMixer {
+    /// Starts at phase zero. Both arguments are in hertz.
     pub fn new(sample_rate: f64, frequency: f64) -> Result<Self, PhyError> {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err(PhyError::InvalidParameter("sample_rate"));
         }
+        Ok(Self {
+            sample_rate,
+            phase: 0.0,
+            step: Self::phase_step(sample_rate, frequency)?,
+        })
+    }
+
+    /// Changes frequency in hertz while preserving the next sample's phase.
+    pub fn set_frequency(&mut self, frequency: f64) -> Result<(), PhyError> {
+        self.step = Self::phase_step(self.sample_rate, frequency)?;
+        Ok(())
+    }
+
+    fn phase_step(sample_rate: f64, frequency: f64) -> Result<f64, PhyError> {
         if !frequency.is_finite() {
             return Err(PhyError::InvalidParameter("frequency"));
         }
-        Ok(Self {
-            phase: 0.0,
-            step: (frequency % sample_rate) / sample_rate,
-        })
+        // Whole turns per sample do not affect the sampled oscillator.
+        Ok((frequency % sample_rate) / sample_rate)
     }
 }
 
@@ -30,6 +47,7 @@ impl DspBlock for NcoMixer {
                 provided: output.len(),
             });
         }
+
         for (&sample, translated) in input.iter().zip(output) {
             let (sin, cos) = (self.phase * TAU).sin_cos();
             *translated = sample
@@ -42,6 +60,7 @@ impl DspBlock for NcoMixer {
         Ok(input.len())
     }
 
+    /// Returns phase to zero while retaining the current frequency.
     fn reset(&mut self) {
         self.phase = 0.0;
     }
