@@ -1,6 +1,6 @@
 use sdr_dsp::PhyError;
 
-use crate::conv::generator_bits;
+use crate::conv::{check_output_len, generator_bits};
 
 /// Number of states in the constraint-length-seven trellis.
 pub const TRELLIS_STATES: usize = 64;
@@ -42,12 +42,7 @@ impl ViterbiTrellis {
     /// and output untouched. Any unused output rows are left untouched.
     pub fn advance(&mut self, soft: &[i8], output: &mut [SurvivorRow]) -> Result<usize, PhyError> {
         let pairs = soft_pairs(soft)?;
-        if output.len() < pairs.len() {
-            return Err(PhyError::BufferTooSmall {
-                required: pairs.len(),
-                provided: output.len(),
-            });
-        }
+        check_output_len(pairs.len(), output.len())?;
         for (&pair, row) in pairs.iter().zip(output) {
             *row = self.step(pair);
         }
