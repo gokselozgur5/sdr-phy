@@ -1,4 +1,4 @@
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -102,5 +102,34 @@ impl CostasLoop {
         self.frequency = (self.frequency + ki * error).clamp(-limit, limit);
         self.phase = (self.phase + self.frequency + kp * error).rem_euclid(TAU);
         corrected
+    }
+
+    /// Returns the signed frequency estimate in radians per symbol.
+    pub fn frequency(&self) -> f64 {
+        self.frequency
+    }
+}
+
+impl DspBlock for CostasLoop {
+    type In = Iq32;
+    type Out = Iq32;
+
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        if output.len() < input.len() {
+            return Err(PhyError::BufferTooSmall {
+                required: input.len(),
+                provided: output.len(),
+            });
+        }
+        for (&sample, corrected) in input.iter().zip(output) {
+            *corrected = self.track(sample);
+        }
+        Ok(input.len())
+    }
+
+    /// Clears phase and frequency estimates.
+    fn reset(&mut self) {
+        self.phase = 0.0;
+        self.frequency = 0.0;
     }
 }
