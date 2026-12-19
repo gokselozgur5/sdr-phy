@@ -9,8 +9,10 @@ fn impulse_matches_generator_taps_and_zero_tail_clears_history() {
     assert_eq!(encoder.encode(&[1], &mut encoded[..2]), Ok(2));
     assert_eq!(encoder.terminate(&mut encoded[2..]), Ok(12));
 
-    // The impulse visits delays zero through six in order.
-    assert_eq!(encoded, [1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 2]);
+    // Read the seven coefficients from most to least significant, starting
+    // at delay zero. Octal 171 taps delays 0, 1, 2, 3, 6 and octal 133 taps
+    // delays 0, 2, 3, 5, 6. The impulse yields 11 10 11 11 00 01 11.
+    assert_eq!(encoded, [1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 2]);
 
     let mut next = [2; 2];
     assert_eq!(encoder.encode(&[0], &mut next), Ok(2));
@@ -69,7 +71,7 @@ fn rejected_calls_preserve_history_and_output() {
 
         let mut tail = [2; 12];
         assert_eq!(encoder.terminate(&mut tail), Ok(12));
-        assert_eq!(tail, [0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1]);
+        assert_eq!(tail, [1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
     }
 }
 
@@ -88,5 +90,5 @@ fn short_termination_can_be_retried() {
     );
     assert_eq!(tail, [2; 12]);
     assert_eq!(encoder.terminate(&mut tail), Ok(12));
-    assert_eq!(tail, [0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1]);
+    assert_eq!(tail, [1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
 }
