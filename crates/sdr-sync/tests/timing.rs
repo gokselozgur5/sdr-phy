@@ -563,3 +563,35 @@ fn raw_timing_charges_detector_delay_at_deadline() {
     assert!(on_time.meets_requirements());
     assert!(!raw_timing_metrics(&errors, 4).meets_requirements());
 }
+
+#[test]
+fn raw_timing_reports_isolated_late_outlier_separately_from_steady_rms() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[0] = 0.45;
+    let first_late_end = DEADLINE + LOCK_WINDOW - 1;
+    errors[first_late_end] = 0.4;
+    let metrics = raw_timing_metrics(&errors, 1);
+    assert!(metrics.meets_requirements());
+    assert!(metrics.peak_late_window_rms > MAX_RMS);
+    assert_eq!(
+        metrics.first_failing_late_window,
+        Some((first_late_end, metrics.peak_late_window_rms)),
+    );
+    assert_eq!(metrics.late_window_count, SYMBOLS - first_late_end);
+    assert_eq!(metrics.failing_late_window_count, LOCK_WINDOW);
+}
+
+#[test]
+fn raw_timing_rejects_slips_and_nonfinite_errors_during_acquisition() {
+    for error in [-0.5, 0.5, 1.0, f64::NAN, f64::INFINITY] {
+        let mut errors = [0.0; SYMBOLS];
+        errors[0] = 0.45;
+        errors[1] = error;
+        let metrics = raw_timing_metrics(&errors, 3);
+        let (index, reported) = metrics.first_excursion.expect("invalid error at symbol 1");
+        assert_eq!(index, 1);
+        assert_eq!(reported.to_bits(), error.to_bits());
+        assert_eq!(metrics.steady_rms, 0.0);
+        assert!(!metrics.meets_requirements());
+    }
+}
