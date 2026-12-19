@@ -164,6 +164,7 @@ fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
         let mut lock = None;
         let mut branch = None;
         let mut squared_error = 0.0;
+        let mut jitter_samples = 0_usize;
         for (tick, error, inverted) in
             track_burst(cycles, gains, PREAMBLE).take(WARMUP + JITTER_SYMBOLS - PREAMBLE)
         {
@@ -204,12 +205,17 @@ fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
             // Leave a settling interval between acquisition and measurement.
             if tick > WARMUP {
                 squared_error += error * error;
+                jitter_samples += 1;
             }
         }
         let (lock_tick, _) = lock.expect("lock was required at the deadline");
-        let rms = (squared_error / JITTER_SYMBOLS as f64).sqrt().to_degrees();
+        assert_eq!(
+            jitter_samples, JITTER_SYMBOLS,
+            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}: jitter sample count"
+        );
+        let rms = (squared_error / jitter_samples as f64).sqrt().to_degrees();
         let result = format!(
-            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, lock at symbol {lock_tick}, RMS {rms:.3} degrees"
+            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, lock at symbol {lock_tick}, RMS {rms:.3} degrees over {jitter_samples} samples"
         );
         eprintln!("{result}");
         assert!(rms < 2.5, "{result} exceeds the residual jitter limit");
@@ -231,6 +237,7 @@ fn reacquires_after_phase_step_for_both_cfo_signs_at_12_db() -> Result<(), sdr_d
         let mut consecutive = 0;
         let mut lock = None;
         let mut squared_error = 0.0;
+        let mut jitter_samples = 0_usize;
         // Verify the final 32 prefix symbols, then keep tracking on the same
         // phase branch. The first stepped symbol has elapsed time one.
         for (tick, error, inverted) in track_burst(cycles, gains, STEP_INDEX)
@@ -256,11 +263,16 @@ fn reacquires_after_phase_step_for_both_cfo_signs_at_12_db() -> Result<(), sdr_d
             assert!(elapsed != DEADLINE || lock.is_some(), "{}: no lock", case());
             if elapsed > SETTLING {
                 squared_error += error * error;
+                jitter_samples += 1;
             }
         }
         let elapsed = lock.expect("reacquisition was required at the deadline");
-        let rms = (squared_error / JITTER_SYMBOLS as f64).sqrt().to_degrees();
-        let result = format!("CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, reacquired after {elapsed} symbols, RMS {rms:.3} degrees");
+        assert_eq!(
+            jitter_samples, JITTER_SYMBOLS,
+            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}: jitter sample count"
+        );
+        let rms = (squared_error / jitter_samples as f64).sqrt().to_degrees();
+        let result = format!("CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, reacquired after {elapsed} symbols, RMS {rms:.3} degrees over {jitter_samples} samples");
         eprintln!("{result}");
         assert!(rms < 2.5, "{result} exceeds the residual jitter limit");
     }
