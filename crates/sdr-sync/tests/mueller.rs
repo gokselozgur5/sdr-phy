@@ -46,3 +46,32 @@ fn schedules_across_both_boundaries_and_resets() {
     assert_eq!(timing.push(iq(-1.0, 0.0), iq(-1.0, 0.0)), 1);
     assert_eq!(timing.fractional_phase(), 0.875);
 }
+
+#[test]
+fn split_batch_and_short_buffer_retry_match_contiguous_processing() {
+    let input = [
+        (iq(1.0, 0.5), iq(1.0, 1.0)),
+        (iq(-0.75, -0.25), iq(-1.0, -1.0)),
+        (iq(1.5, 0.75), iq(1.0, 1.0)),
+    ];
+    let mut whole = MuellerMullerTiming::new(0.125, 0.125).unwrap();
+    let mut split = MuellerMullerTiming::new(0.125, 0.125).unwrap();
+    let mut expected = [(0, 0.0); 3];
+    let mut actual = [(usize::MAX, -1.0); 4];
+    assert_eq!(whole.process(&input, &mut expected), Ok(3));
+    assert_eq!(split.process(&input[..1], &mut actual[..1]), Ok(1));
+    let phase = split.fractional_phase();
+    assert_eq!(
+        split.process(&input[1..], &mut actual[1..2]),
+        Err(sdr_dsp::PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(split.fractional_phase(), phase);
+    assert_eq!(actual[1], (usize::MAX, -1.0));
+    assert_eq!(split.process(&input[1..], &mut actual[1..]), Ok(2));
+    assert_eq!(actual[..3], expected);
+    assert_eq!(actual[3], (usize::MAX, -1.0));
+    assert_eq!(split.process(&[], &mut []), Ok(0));
+}
