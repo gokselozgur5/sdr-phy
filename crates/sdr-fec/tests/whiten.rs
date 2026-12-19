@@ -70,3 +70,12 @@ fn preserves_output_and_state_after_invalid_lengths() {
     assert_eq!(whitener.apply(&[0; 2], &mut output, 16), Ok(16));
     assert_eq!(output, [0x01, 0x8d]);
 }
+
+#[test]
+fn known_trace_with_mixed_seed_bits() {
+    let mut output = [0; 2];
+    let mut whitener = Whitener::new(0xa5).unwrap();
+
+    assert_eq!(whitener.apply(&[0; 2], &mut output, 16), Ok(16));
+    assert_eq!(output, [0xa5, 0x48]);
+}
