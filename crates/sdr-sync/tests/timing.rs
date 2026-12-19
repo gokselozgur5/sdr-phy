@@ -184,3 +184,45 @@ fn gardner_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
 fn gardner_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(-200)
 }
+
+fn mueller_muller_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
+    use sdr_dsp::{DspBlock, Iq32};
+    use sdr_sync::{farrow::CubicFarrow, mueller::MuellerMullerTiming};
+
+    const SAMPLES_PER_SYMBOL: usize = 1;
+    let input = waveform(SAMPLES_PER_SYMBOL, ppm);
+    let mut timing = MuellerMullerTiming::new(0.035, 0.001)?;
+    let mut farrow = CubicFarrow::new(0.0)?;
+    let mut left = 1;
+    let mut errors = Vec::with_capacity(SYMBOLS);
+    for symbol in 0..SYMBOLS {
+        let fraction = timing.fractional_phase() as f32;
+        // Replay exactly the four support samples, including when the loop
+        // reuses or skips an interval. Only the interpolated output goes to M&M.
+        farrow.reset();
+        farrow.set_fraction(fraction)?;
+        let mut output = [Iq32::default()];
+        farrow.process(&input[left - 1..=left + 2], &mut output)?;
+        let [sample] = output;
+        let level = std::f32::consts::FRAC_1_SQRT_2;
+        let decision = Iq32 {
+            re: level.copysign(sample.re),
+            im: level.copysign(sample.im),
+        };
+        let position = left as f64 + f64::from(fraction);
+        left += timing.push(sample, decision);
+        errors.push(clock_time(position, SAMPLES_PER_SYMBOL, ppm) - symbol as f64);
+    }
+    certify("Mueller and Muller", ppm, &errors);
+    Ok(())
+}
+
+#[test]
+fn mueller_muller_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+    mueller_muller_pull_in(200)
+}
+
+#[test]
+fn mueller_muller_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+    mueller_muller_pull_in(-200)
+}
