@@ -15,4 +15,33 @@ impl Whitener {
         }
         Ok(Self { state: seed })
     }
+
+    /// XORs the first `bit_len` packed bits, least significant bit first.
+    ///
+    /// Each slice starts at bit zero. Exactly `bit_len` sequence bits are consumed.
+    /// Unused high bits in the last byte are copied from the input.
+    pub fn apply(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        bit_len: usize,
+    ) -> Result<usize, PhyError> {
+        let byte_len = bit_len.div_ceil(8);
+        if input.len() < byte_len {
+            return Err(PhyError::InvalidParameter("bit_len"));
+        }
+        if output.len() < byte_len {
+            return Err(PhyError::BufferTooSmall {
+                required: byte_len,
+                provided: output.len(),
+            });
+        }
+        output[..byte_len].copy_from_slice(&input[..byte_len]);
+        for bit in 0..bit_len {
+            output[bit / 8] ^= (self.state & 1) << (bit % 8);
+            let feedback = (self.state & 0x71).count_ones() as u8 & 1;
+            self.state = (self.state >> 1) | (feedback << 7);
+        }
+        Ok(bit_len)
+    }
 }
