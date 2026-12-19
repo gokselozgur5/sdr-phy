@@ -174,3 +174,19 @@ fn accepts_unit_correlation_for_long_coherent_periods() {
         }
     }
 }
+
+#[test]
+fn rejects_exact_cancellation_across_sample_magnitudes() {
+    let first = [iq(1.0, 0.0); 4];
+    let large = 1e20;
+    let second = [
+        iq(large, large),
+        iq(1.0, -1.0),
+        iq(-large, -large),
+        iq(-1.0, 1.0),
+    ];
+    assert_eq!(
+        estimate_coarse_frequency(&first, &second, 0.1, f64::from_bits(1)),
+        Err(CoarseFrequencyError::InsufficientCorrelation)
+    );
+}
