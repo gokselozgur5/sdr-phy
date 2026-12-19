@@ -2,9 +2,11 @@ use sdr_dsp::PhyError;
 
 /// Streaming rate-1/2, constraint-length-seven convolutional encoder.
 ///
-/// Input bytes are consumed in slice order, one binary bit per byte. For input
-/// bit `u[t]`, the 171 output XORs delays 0, 3, 4, 5, and 6. The 133 output
-/// XORs delays 0, 1, 3, 4, and 6. Delay zero is `u[t]`.
+/// Input bytes are consumed in slice order, one binary bit per byte. The
+/// seven bits of each octal generator map from most to least significant
+/// to delays zero through six. The current input bit is delay zero (bit 6).
+/// Octal 171 XORs delays 0, 1, 2, 3, and 6. Octal 133 XORs delays 0, 2, 3,
+/// 5, and 6.
 #[derive(Default)]
 pub struct ConvolutionalEncoder {
     history: u8,
@@ -37,7 +39,7 @@ impl ConvolutionalEncoder {
         }
         let (pairs, _) = output[..required].as_chunks_mut::<2>();
         for (&bit, pair) in input.iter().zip(pairs) {
-            self.history = ((self.history << 1) | bit) & 0x7f;
+            self.history = (self.history >> 1) | (bit << 6);
             pair[0] = ((self.history & 0o171).count_ones() % 2) as u8;
             pair[1] = ((self.history & 0o133).count_ones() % 2) as u8;
         }
