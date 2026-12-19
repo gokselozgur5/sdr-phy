@@ -81,3 +81,36 @@ fn neutral_samples_choose_the_smaller_reachable_predecessor() {
     }
     assert_eq!(*trellis.metrics(), [Some(0); TRELLIS_STATES]);
 }
+
+#[test]
+fn rejected_batches_preserve_state_and_output_for_retry() {
+    use sdr_dsp::PhyError;
+
+    let mut trellis = ViterbiTrellis::new();
+    trellis.step([12, -5]);
+    let mut reference = trellis.clone();
+    let sentinel = [Some(63); TRELLIS_STATES];
+    let mut output = [sentinel; 3];
+    let input = [-9, -7, 5, -2];
+
+    assert!(matches!(
+        trellis.advance(&input[..3], &mut output),
+        Err(PhyError::InvalidParameter("soft input length"))
+    ));
+    assert!(matches!(
+        trellis.advance(&input, &mut output[..1]),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1
+        })
+    ));
+    assert!(matches!(trellis.advance(&[], &mut output), Ok(0)));
+    assert_eq!(output, [sentinel; 3]);
+    assert_eq!(trellis.metrics(), reference.metrics());
+
+    let first = reference.step([-9, -7]);
+    let second = reference.step([5, -2]);
+    assert!(matches!(trellis.advance(&input, &mut output), Ok(2)));
+    assert_eq!(output, [first, second, sentinel]);
+    assert_eq!(trellis.metrics(), reference.metrics());
+}
