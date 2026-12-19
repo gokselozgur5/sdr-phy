@@ -64,11 +64,11 @@ fn sample_clock_starts_late_and_preserves_drift_direction() {
 const SYMBOLS: usize = 4096;
 const PULSE_SPAN: usize = 12;
 
-fn waveform(samples_per_symbol: usize, ppm: i32) -> Vec<sdr_dsp::Iq32> {
+fn waveform(samples_per_symbol: usize, ppm: i32, seed: u64) -> Vec<sdr_dsp::Iq32> {
     use sdr_dsp::Iq32;
 
-    let mut data = Random(SEED);
-    let mut noise = Random(!SEED);
+    let mut data = Random(seed);
+    let mut noise = Random(!seed);
     let component = std::f64::consts::FRAC_1_SQRT_2;
     let mut sign = || {
         if data.next() >> 63 == 0 {
@@ -113,8 +113,8 @@ fn rms(errors: &[f64]) -> f64 {
     (errors.iter().map(|error| error.powi(2)).sum::<f64>() / errors.len() as f64).sqrt()
 }
 
-fn certify(name: &str, ppm: i32, errors: &[f64], filter_latency: usize) {
-    let case = format!("{name}, {ppm:+} ppm, seed {SEED:#018x}");
+fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usize) {
+    let case = format!("{name}, {ppm:+} ppm, seed {seed:#018x}");
     assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
     // Count the final observation of the first sustained qualifying window.
     let bad_window = |window: &[f64]| {
@@ -154,7 +154,7 @@ fn certify(name: &str, ppm: i32, errors: &[f64], filter_latency: usize) {
     );
 }
 
-fn gardner_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
+fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
     use sdr_dsp::{DspBlock, Fir, Iq32};
     use sdr_sync::gardner::GardnerTiming;
 
@@ -166,7 +166,7 @@ fn gardner_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
         -1.0, 0.0, 6.0, 0.0, -15.0, 0.0, 20.0, 0.0, -15.0, 0.0, 6.0, 0.0, -1.0,
     ]
     .map(|tap| tap / 64.0);
-    let input = waveform(SAMPLES_PER_SYMBOL, ppm);
+    let input = waveform(SAMPLES_PER_SYMBOL, ppm, seed);
     let mut filtered = vec![Iq32::default(); input.len()];
     Fir::new(&taps)?.process(&input, &mut filtered)?;
     let mut timing = GardnerTiming::with_tracking(0.0, 0.075, 128, 0.006, 0.00001)?;
@@ -180,7 +180,7 @@ fn gardner_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
             if errors.is_empty() {
                 assert_eq!(
                     error, 0.45,
-                    "Gardner initial offset at {ppm:+} ppm, seed {SEED:#018x}"
+                    "Gardner initial offset at {ppm:+} ppm, seed {seed:#018x}"
                 );
             }
             errors.push(error);
@@ -189,26 +189,32 @@ fn gardner_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
             }
         }
     }
-    certify("Gardner", ppm, &errors, FILTER_DELAY / SAMPLES_PER_SYMBOL);
+    certify(
+        "Gardner",
+        ppm,
+        seed,
+        &errors,
+        FILTER_DELAY / SAMPLES_PER_SYMBOL,
+    );
     Ok(())
 }
 
 #[test]
 fn gardner_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
-    gardner_pull_in(200)
+    gardner_pull_in(200, SEED)
 }
 
 #[test]
 fn gardner_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
-    gardner_pull_in(-200)
+    gardner_pull_in(-200, SEED)
 }
 
-fn mueller_muller_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
+fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
     use sdr_dsp::{DspBlock, Iq32};
     use sdr_sync::{farrow::CubicFarrow, mueller::MuellerMullerTiming};
 
     const SAMPLES_PER_SYMBOL: usize = 2;
-    let input = waveform(SAMPLES_PER_SYMBOL, ppm);
+    let input = waveform(SAMPLES_PER_SYMBOL, ppm, seed);
     let mut timing = MuellerMullerTiming::new(0.01, 0.000005)?;
     let mut farrow = CubicFarrow::new(0.0)?;
     let mut cursor = 0;
@@ -238,21 +244,21 @@ fn mueller_muller_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
         if symbol == 0 {
             assert_eq!(
                 error, 0.45,
-                "Mueller and Muller initial offset at {ppm:+} ppm, seed {SEED:#018x}"
+                "Mueller and Muller initial offset at {ppm:+} ppm, seed {seed:#018x}"
             );
         }
         errors.push(error);
     }
-    certify("Mueller and Muller", ppm, &errors, 0);
+    certify("Mueller and Muller", ppm, seed, &errors, 0);
     Ok(())
 }
 
 #[test]
 fn mueller_muller_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
-    mueller_muller_pull_in(200)
+    mueller_muller_pull_in(200, SEED)
 }
 
 #[test]
 fn mueller_muller_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
-    mueller_muller_pull_in(-200)
+    mueller_muller_pull_in(-200, SEED)
 }
