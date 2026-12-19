@@ -22,19 +22,31 @@ fn impulse_matches_generator_taps_and_zero_tail_clears_history() {
 #[test]
 fn split_encoding_matches_one_call_at_every_boundary() {
     let payload = [1, 0, 1, 1, 0, 0, 1, 0];
-    let mut expected = [2; 16];
+    // XOR the documented delays for each payload bit and six trailing zeros.
+    // Payload pairs: 11 10 00 10 01 01 11 11. Tail pairs: 01 00 00 01 11 00.
+    let expected = [1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1];
+    let expected_tail = [0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0];
+    let mut one_call = [2; 16];
     assert_eq!(
-        ConvolutionalEncoder::new().encode(&payload, &mut expected),
+        ConvolutionalEncoder::new().encode(&payload, &mut one_call),
         Ok(expected.len())
     );
+    assert_eq!(one_call, expected);
 
     for split in 0..=payload.len() {
         let mut encoder = ConvolutionalEncoder::new();
-        let mut actual = [2; 16];
-        let (first, second) = actual.split_at_mut(2 * split);
-        assert_eq!(encoder.encode(&payload[..split], first), Ok(first.len()));
-        assert_eq!(encoder.encode(&payload[split..], second), Ok(second.len()));
-        assert_eq!(actual, expected);
+        for _ in 0..2 {
+            let mut actual = [2; 16];
+            let (first, second) = actual.split_at_mut(2 * split);
+            assert_eq!(encoder.encode(&payload[..split], first), Ok(first.len()));
+            assert_eq!(encoder.encode(&payload[split..], second), Ok(second.len()));
+            assert_eq!(actual, expected);
+
+            let mut tail = [2; 13];
+            assert_eq!(encoder.terminate(&mut tail), Ok(12));
+            assert_eq!(tail[..12], expected_tail);
+            assert_eq!(tail[12], 2);
+        }
     }
 }
 
