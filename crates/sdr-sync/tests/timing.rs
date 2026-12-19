@@ -59,6 +59,15 @@ fn sample_clock_starts_late_and_preserves_drift_direction() {
     assert_eq!(clock_time(1.0, 2, 200), 0.45);
     assert!(clock_time(201.0, 2, 200) < 100.45);
     assert!(clock_time(201.0, 2, -200) > 100.45);
+
+    let mut positions: Vec<_> = (0..SYMBOLS + 2).map(|j| 2.0 * j as f64).collect();
+    positions[0] = 1.0;
+    positions[4] += 1.0;
+    let errors = fitted_errors(&positions, 0, 2).expect("valid increasing positions");
+    assert_eq!(errors[0], 0.45);
+    assert_eq!(errors[1], clock_time(2.0, 2, 0) - 1.0);
+    assert_eq!(errors[2], clock_time(4.0, 2, 0) - 2.0);
+    assert!(errors[3] > clock_time(6.0, 2, 0) - 3.0);
 }
 
 const SYMBOLS: usize = 4096;
@@ -111,6 +120,41 @@ const MAX_RMS: f64 = 0.04;
 
 fn rms(errors: &[f64]) -> f64 {
     (errors.iter().map(|error| error.powi(2)).sum::<f64>() / errors.len() as f64).sqrt()
+}
+
+// Measure the constant-rate clock estimate with bounded lookahead.
+fn fitted_errors(
+    raw_positions: &[f64],
+    ppm: i32,
+    lookahead: usize,
+) -> Result<Vec<f64>, sdr_dsp::PhyError> {
+    use sdr_dsp::PhyError;
+    use sdr_sync::acquisition::LinearSymbolClock;
+
+    let required = SYMBOLS + lookahead;
+    if raw_positions.len() < required {
+        return Err(PhyError::BufferTooSmall {
+            required,
+            provided: raw_positions.len(),
+        });
+    }
+
+    let mut fit = LinearSymbolClock::default();
+    let mut errors = Vec::with_capacity(SYMBOLS);
+    errors.push(clock_time(raw_positions[0], 2, ppm));
+    let mut next = 1;
+    for symbol in 1..SYMBOLS {
+        let end = symbol + (symbol - 1).min(lookahead);
+        for &position in &raw_positions[next..=end] {
+            fit.push(position)?;
+        }
+        next = end + 1;
+        let position = fit
+            .position_at(symbol)
+            .ok_or(PhyError::InvalidParameter("clock estimate"))?;
+        errors.push(clock_time(position, 2, ppm) - symbol as f64);
+    }
+    Ok(errors)
 }
 
 fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usize) {
