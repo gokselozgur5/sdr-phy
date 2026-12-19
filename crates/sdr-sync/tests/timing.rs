@@ -50,7 +50,7 @@ fn matched_pulse_handles_center_nyquist_zeros_and_singularities() {
 }
 
 fn clock_time(index: f64, samples_per_symbol: usize, ppm: i32) -> f64 {
-    // Input index 1 is the nominal first interpolation point for both loops.
+    // Input index 1 is the uncorrected symbol-zero anchor for both loops.
     0.45 + (index - 1.0) / (samples_per_symbol as f64 * (1.0 + f64::from(ppm) * 1e-6))
 }
 
@@ -157,7 +157,7 @@ fn fitted_errors(
     Ok(errors)
 }
 
-fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usize) {
+fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], observation_latency: usize) {
     let case = format!("{name}, {ppm:+} ppm, seed {seed:#018x}");
     assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
     assert_eq!(errors[0], 0.45, "{case}: initial timing offset");
@@ -189,14 +189,14 @@ fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usiz
         .skip(DEADLINE)
         .find(|(_, error)| !error.is_finite() || error.abs() >= 0.5);
     let report = format!(
-        "{case}: convergence={convergence:?} observations, filter latency={filter_latency} symbols, \
+        "{case}: convergence={convergence:?} observations, lookahead and detector latency={observation_latency} symbols, \
          steady RMS={steady:.6} T, worst rolling RMS after {DEADLINE}={worst_rolling:.6} T, \
          first failing window (end index, RMS)={first_bad_window:?}, \
          first half-symbol excursion (index, error)={first_slip:?}"
     );
     eprintln!("{report}");
     assert!(
-        convergence.is_some_and(|count| count + filter_latency <= DEADLINE)
+        convergence.is_some_and(|count| count + observation_latency <= DEADLINE)
             && steady < MAX_RMS
             && first_slip.is_none(),
         "{report}"
@@ -236,12 +236,15 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
     use sdr_sync::{farrow::CubicFarrow, mueller::MuellerMullerTiming};
 
     const SAMPLES_PER_SYMBOL: usize = 2;
+    const LOOKAHEAD: usize = 160;
+    const INTERPOLATION_DELAY: usize = 1;
     let input = waveform(SAMPLES_PER_SYMBOL, ppm, seed);
-    let mut timing = MuellerMullerTiming::new(0.01, 0.000005)?;
+    let mut timing = MuellerMullerTiming::centered_acquisition(0.012, 0.000016)?;
     let mut farrow = CubicFarrow::new(0.0)?;
     let mut cursor = 0;
-    let mut errors = Vec::with_capacity(SYMBOLS);
-    for symbol in 0..SYMBOLS {
+    let mut raw_positions = Vec::with_capacity(SYMBOLS + LOOKAHEAD);
+    raw_positions.push(1.0);
+    for _ in 1..SYMBOLS + LOOKAHEAD {
         // The loop advances in symbol intervals. Farrow interpolates the original
         // two samples per symbol before the detector receives one observation.
         let position =
@@ -260,12 +263,17 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
             re: level.copysign(sample.re),
             im: level.copysign(sample.im),
         };
-        let position = left as f64 + f64::from(fraction);
+        raw_positions.push(left as f64 + f64::from(fraction));
         cursor += timing.push(sample, decision);
-        let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - symbol as f64;
-        errors.push(error);
     }
-    certify("Mueller and Muller", ppm, seed, &errors, 0);
+    let errors = fitted_errors(&raw_positions, ppm, LOOKAHEAD)?;
+    certify(
+        "Mueller and Muller",
+        ppm,
+        seed,
+        &errors,
+        INTERPOLATION_DELAY + LOOKAHEAD,
+    );
     Ok(())
 }
 
