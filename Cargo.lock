@@ -28,3 +28,10 @@ version = "0.1.0"
 dependencies = [
  "sdr-dsp",
 ]
+
+[[package]]
+name = "sdr-sync"
+version = "0.1.0"
+dependencies = [
+ "sdr-dsp",
+]

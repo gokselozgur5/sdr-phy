@@ -1,0 +1,3 @@
+//! Streaming synchronization and gain control for complex baseband samples.
+
+#![forbid(unsafe_code)]
