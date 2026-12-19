@@ -166,3 +166,49 @@ fn uncoded_reference_matches_the_normal_quantile() {
     let expected_db = 10.0 * (quantile.powi(2) / 2.0).log10();
     assert!((uncoded_reference_db() - expected_db).abs() < 1e-5);
 }
+
+#[derive(Debug, PartialEq, Eq)]
+struct BitError {
+    frame: usize,
+    bit: usize,
+}
+
+#[derive(Default)]
+struct ErrorCounts {
+    bits: usize,
+    frames: usize,
+    first: Option<BitError>,
+}
+
+impl ErrorCounts {
+    fn record(&mut self, frame: usize, payload: &[u8; PAYLOAD_BYTES], decoded: &[u8]) {
+        let before = self.bits;
+        let decisions = &decoded[HEADER_BITS..HEADER_BITS + PAYLOAD_BITS];
+        for (bit, (expected, &actual)) in payload
+            .iter()
+            .copied()
+            .flat_map(byte_bits)
+            .zip(decisions)
+            .enumerate()
+        {
+            if expected != actual {
+                self.bits += 1;
+                self.first.get_or_insert(BitError { frame, bit });
+            }
+        }
+        self.frames += usize::from(self.bits > before);
+    }
+}
+
+#[test]
+fn payload_errors_count_once_per_affected_frame() {
+    let mut counts = ErrorCounts::default();
+    let mut decoded = [1; FRAME_BITS];
+    decoded[HEADER_BITS..HEADER_BITS + PAYLOAD_BITS].fill(0);
+    counts.record(0, &[0; PAYLOAD_BYTES], &decoded);
+    decoded[HEADER_BITS..HEADER_BITS + 2].fill(1);
+    counts.record(1, &[0; PAYLOAD_BYTES], &decoded);
+    assert_eq!((counts.bits, counts.frames), (2, 1));
+    let first = counts.first.unwrap();
+    assert_eq!((first.frame, first.bit), (1, 0));
+}
