@@ -30,3 +30,46 @@ fn imaginary_history_survives_a_split_and_drains_with_explicit_zeros() {
     assert_eq!(fir.process(&input[1..], &mut output[1..]), Ok(3));
     assert_eq!(output, [1.0, 4.0, 3.0, -2.0].map(imaginary));
 }
+
+#[test]
+fn short_output_preserves_destination_and_future_samples() {
+    let taps = [1.0, 2.0, -1.0];
+    let mut fir = Fir::new(&taps).unwrap();
+    let mut reference = Fir::new(&taps).unwrap();
+    let mut output = [real(99.0); 1];
+    assert_eq!(fir.process(&[real(3.0)], &mut output), Ok(1));
+    assert_eq!(reference.process(&[real(3.0)], &mut output), Ok(1));
+
+    output.fill(real(99.0));
+    assert_eq!(
+        fir.process(&[real(7.0), real(8.0)], &mut output),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(output, [real(99.0)]);
+
+    let zeros = [real(0.0); 3];
+    let mut actual = zeros;
+    let mut expected = zeros;
+    assert_eq!(fir.process(&zeros, &mut actual), Ok(3));
+    assert_eq!(reference.process(&zeros, &mut expected), Ok(3));
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn reset_matches_a_fresh_filter() {
+    let taps = [1.0, 2.0, -1.0];
+    let mut fir = Fir::new(&taps).unwrap();
+    let mut fresh = Fir::new(&taps).unwrap();
+    let input = [real(3.0), imaginary(5.0)];
+    let mut actual = [Iq32::default(); 2];
+    let mut expected = actual;
+    assert_eq!(fir.process(&input, &mut actual), Ok(2));
+
+    fir.reset();
+    assert_eq!(fir.process(&input, &mut actual), Ok(2));
+    assert_eq!(fresh.process(&input, &mut expected), Ok(2));
+    assert_eq!(actual, expected);
+}
