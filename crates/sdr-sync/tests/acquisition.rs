@@ -40,3 +40,48 @@ fn centered_constructors_retain_typed_validation() {
         Some(PhyError::InvalidParameter("integral_gain"))
     );
 }
+
+#[test]
+fn gardner_preserves_positions_across_all_splits_and_reset() {
+    let input: Vec<_> = (0_u32..48)
+        .map(|n| Iq32 {
+            re: ((n * n + 3 * n) % 23) as f32 / 11.0 - 1.0,
+            im: ((n * n + 7 * n) % 17) as f32 / 8.0 - 1.0,
+        })
+        .collect();
+    let mut timing = GardnerAcquisition::new(0.3, 4, 0.02, 0.001).unwrap();
+    let expected: Vec<_> = input
+        .iter()
+        .filter_map(|&sample| timing.push(sample))
+        .collect();
+    assert!(expected.iter().any(|position| position.fract() != 0.0));
+
+    for split in 0..=input.len() {
+        timing.reset();
+        let mut output = vec![0.0; expected.len()];
+        let first = timing.process(&input[..split], &mut output).unwrap();
+        let second = timing
+            .process(&input[split..], &mut output[first..])
+            .unwrap();
+        assert_eq!(first + second, expected.len());
+        assert_eq!(output, expected);
+    }
+}
+
+#[test]
+fn short_output_does_not_consume_warmup_or_modify_output() {
+    let input = [Iq32::default(); 11];
+    let mut timing = GardnerAcquisition::new(0.1, 5, 0.01, 0.001).unwrap();
+    let mut short = [-1.0];
+    assert_eq!(
+        timing.process(&input, &mut short),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1
+        })
+    );
+    assert_eq!(short, [-1.0]);
+    let mut output = [0.0; 2];
+    assert_eq!(timing.process(&input, &mut output), Ok(2));
+    assert_eq!(output, [2.0, 4.0]);
+}
