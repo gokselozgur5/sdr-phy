@@ -31,6 +31,29 @@ impl fmt::Display for CoarseFrequencyError {
 
 impl std::error::Error for CoarseFrequencyError {}
 
+#[derive(Clone, Copy, Default)]
+struct CompensatedSum {
+    sum: f64,
+    correction: f64,
+}
+
+impl CompensatedSum {
+    fn add(&mut self, value: f64) {
+        let next = self.sum + value;
+        // Neumaier compensation also handles terms larger than the running sum.
+        self.correction += if self.sum.abs() >= value.abs() {
+            (self.sum - next) + value
+        } else {
+            (value - next) + self.sum
+        };
+        self.sum = next;
+    }
+
+    fn total(self) -> f64 {
+        self.sum + self.correction
+    }
+}
+
 /// Estimates the signed frequency offset in cycles per sample from two
 /// consecutive, aligned copies of a preamble. Positive means increasing phase.
 /// For a period of N samples, the result is in [-1/(2N), 1/(2N)).
@@ -58,17 +81,19 @@ pub fn estimate_coarse_frequency(
     {
         return Err(CoarseFrequencyError::InvalidThreshold);
     }
-    let (mut real, mut imag, mut first_energy, mut second_energy) = (0.0_f64, 0.0, 0.0, 0.0);
+    let [mut real, mut imag, mut first_energy, mut second_energy] = [CompensatedSum::default(); 4];
     for (a, b) in first.iter().zip(second) {
         let (ar, ai, br, bi) = (a.re as f64, a.im as f64, b.re as f64, b.im as f64);
         if ![ar, ai, br, bi].into_iter().all(f64::is_finite) {
             return Err(CoarseFrequencyError::NonFiniteSample);
         }
-        real += ar * br + ai * bi;
-        imag += ar * bi - ai * br;
-        first_energy += ar * ar + ai * ai;
-        second_energy += br * br + bi * bi;
+        real.add(ar * br + ai * bi);
+        imag.add(ar * bi - ai * br);
+        first_energy.add(ar * ar + ai * ai);
+        second_energy.add(br * br + bi * bi);
     }
+    let (real, imag) = (real.total(), imag.total());
+    let (first_energy, second_energy) = (first_energy.total(), second_energy.total());
     let period = first.len() as f64;
     if first_energy.min(second_energy) / period < min_mean_power {
         return Err(CoarseFrequencyError::InsufficientPower);
