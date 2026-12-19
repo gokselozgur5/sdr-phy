@@ -32,6 +32,13 @@ impl CubicFarrow {
             return None;
         }
         let [a, b, c] = self.history;
+        self.history = [b, c, sample];
+        if self.fraction == 0.0 {
+            return Some(b);
+        }
+        if self.fraction == 1.0 {
+            return Some(c);
+        }
         let t = f64::from(self.fraction);
         let cubic = |a: f32, b: f32, c: f32, d: f32| {
             let [a, b, c, d] = [a, b, c, d].map(f64::from);
@@ -40,12 +47,10 @@ impl CubicFarrow {
             let cubic = (-a + 3.0 * b - 3.0 * c + d) / 6.0;
             (b + t * (slope + t * (quadratic + t * cubic))) as f32
         };
-        let interpolated = Iq32 {
+        Some(Iq32 {
             re: cubic(a.re, b.re, c.re, sample.re),
             im: cubic(a.im, b.im, c.im, sample.im),
-        };
-        self.history = [b, c, sample];
-        Some(interpolated)
+        })
     }
 }
 
