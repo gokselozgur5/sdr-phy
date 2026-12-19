@@ -37,3 +37,28 @@ fn short_output_is_untouched_at_every_capacity() {
         assert_eq!(output, [0xa5; 10]);
     }
 }
+
+#[test]
+fn encodes_maximum_length_and_preserves_suffix() {
+    let payload = vec![0x3c; usize::from(u16::MAX)];
+    let payload_end = 4 + payload.len();
+    let frame_len = payload_end + 4;
+    let mut output = vec![0xa5; frame_len + 2];
+
+    assert_eq!(encode_frame(&payload, &mut output), Ok(frame_len));
+    assert_eq!(&output[..4], &[0xff, 0xff, 0x00, 0x00]);
+    assert_eq!(&output[4..payload_end], payload.as_slice());
+    assert_eq!(&output[frame_len..], &[0xa5; 2]);
+}
+
+#[test]
+fn oversized_payload_is_rejected_without_writes() {
+    let payload = vec![0x3c; usize::from(u16::MAX) + 1];
+    let mut output = vec![0xa5; payload.len() + 8];
+
+    assert_eq!(
+        encode_frame(&payload, &mut output),
+        Err(PhyError::InvalidParameter("payload length"))
+    );
+    assert!(output.iter().all(|&byte| byte == 0xa5));
+}
