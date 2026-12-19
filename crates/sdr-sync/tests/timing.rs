@@ -463,3 +463,45 @@ fn raw_timing_metrics(errors: &[f64], detector_delay: usize) -> RawTimingMetrics
     }
     metrics
 }
+
+impl RawTimingMetrics {
+    fn meets_requirements(&self) -> bool {
+        self.acquisition_symbols
+            .is_some_and(|count| count <= DEADLINE)
+            && self.steady_rms < MAX_RMS
+            && self.first_excursion.is_none()
+    }
+}
+
+fn check_raw_timing(
+    name: &str,
+    ppm: i32,
+    seed: u64,
+    positions: Result<Vec<f64>, sdr_dsp::PhyError>,
+    detector_delay: usize,
+) {
+    let case = format!("{name}, {ppm:+} ppm, seed {seed:#018x}");
+    let positions =
+        positions.unwrap_or_else(|error| panic!("{case}: timing trace failed: {error:?}"));
+    assert_eq!(positions.len(), SYMBOLS, "{case}: incomplete timing trace");
+    let errors: Vec<_> = positions
+        .into_iter()
+        .enumerate()
+        .map(|(symbol, position)| clock_time(position, 2, ppm) - symbol as f64)
+        .collect();
+    assert_eq!(errors[0], 0.45, "{case}: initial timing offset");
+    let metrics = raw_timing_metrics(&errors, detector_delay);
+    eprintln!("{case}: detector delay={detector_delay} symbols, {metrics:?}");
+    assert!(metrics.meets_requirements(), "{case}: {metrics:?}");
+}
+
+#[test]
+fn primary_req018_gardner_raw_sample_times() {
+    use sdr_sync::acquisition::GardnerAcquisition;
+
+    for ppm in [-200, 200] {
+        let positions = GardnerAcquisition::new(0.024, 64, 0.016, 0.000016)
+            .map(|timing| gardner_positions(ppm, SEED, timing, SYMBOLS));
+        check_raw_timing("Gardner", ppm, SEED, positions, 3);
+    }
+}
