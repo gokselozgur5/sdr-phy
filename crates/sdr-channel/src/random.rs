@@ -1,0 +1,38 @@
+//! Replayable 64-bit words for offline simulation.
+
+/// A Xoshiro256StarStar stream for deterministic simulation.
+pub struct RandomSource {
+    state: [u64; 4],
+}
+
+impl RandomSource {
+    /// Expands the seed into four state words using successive SplitMix64 outputs.
+    /// Zero follows the same expansion as every other seed.
+    pub fn new(seed: u64) -> Self {
+        let mut splitmix_state = seed;
+        let state = std::array::from_fn(|_| {
+            splitmix_state = splitmix_state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut word = splitmix_state;
+            word = (word ^ (word >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            word = (word ^ (word >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            word ^ (word >> 31)
+        });
+        Self { state }
+    }
+
+    /// Returns the next raw word and advances the stream by one position.
+    pub fn next_u64(&mut self) -> u64 {
+        let state = &mut self.state;
+        let result = state[1].wrapping_mul(5).rotate_left(7).wrapping_mul(9);
+        let shifted = state[1] << 17;
+
+        state[2] ^= state[0];
+        state[3] ^= state[1];
+        state[1] ^= state[2];
+        state[0] ^= state[3];
+        state[2] ^= shifted;
+        state[3] = state[3].rotate_left(45);
+
+        result
+    }
+}
