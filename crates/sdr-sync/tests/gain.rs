@@ -115,3 +115,28 @@ fn extreme_and_nonfinite_inputs_do_not_corrupt_power() {
     let signal = Iq32 { re: 2.0, im: 0.0 };
     assert_eq!(gain.apply(signal), Iq32 { re: 1.0, im: 0.0 });
 }
+
+#[test]
+fn finite_output_saturates_with_component_sign() {
+    for (sample, expected) in [
+        (
+            Iq32 { re: 1e36, im: 0.0 },
+            Iq32 {
+                re: f32::MAX,
+                im: 0.0,
+            },
+        ),
+        (
+            Iq32 { re: 0.0, im: -1e36 },
+            Iq32 {
+                re: 0.0,
+                im: -f32::MAX,
+            },
+        ),
+    ] {
+        let mut gain = RmsGain::new(1e38, [1.0, 1000.0], 0.01).unwrap();
+        let mut output = [Iq32::default()];
+        assert_eq!(gain.process(&[sample], &mut output).unwrap(), 1);
+        assert_eq!(output, [expected]);
+    }
+}
