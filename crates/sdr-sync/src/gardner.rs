@@ -8,20 +8,36 @@ pub struct GardnerTiming {
     farrow: CubicFarrow,
     next: f64,
     at_center: bool,
+    gain: f64,
+    previous: Option<Iq32>,
+    midpoint: Iq32,
+    error: f64,
+    half_period: f64,
 }
 
 impl GardnerTiming {
     /// Starts the first symbol at input position `1 + initial_fraction`.
     /// It is emitted when the fourth sample arrives, a delay of
     /// `2 - initial_fraction` input samples relative to the symbol position.
-    pub fn new(initial_fraction: f32) -> Result<Self, PhyError> {
+    ///
+    /// Gain is positive and finite. The loop limits each half-period adjustment
+    /// to ±0.25 input samples around the nominal one-sample half-period.
+    pub fn new(initial_fraction: f32, gain: f32) -> Result<Self, PhyError> {
         if !(0.0..1.0).contains(&initial_fraction) {
             return Err(PhyError::InvalidParameter("initial_fraction"));
+        }
+        if !gain.is_finite() || gain <= 0.0 {
+            return Err(PhyError::InvalidParameter("gain"));
         }
         Ok(Self {
             farrow: CubicFarrow::new(0.0)?,
             next: f64::from(initial_fraction),
             at_center: true,
+            gain: f64::from(gain),
+            previous: None,
+            midpoint: Iq32::default(),
+            error: 0.0,
+            half_period: 1.0,
         })
     }
 
@@ -30,13 +46,27 @@ impl GardnerTiming {
         let window = self.farrow.push_window(sample)?;
         let mut symbol = None;
         while self.next < 1.0 {
+            let interpolated = CubicFarrow::interpolate(window, self.next as f32);
             if self.at_center {
-                symbol = Some(CubicFarrow::interpolate(window, self.next as f32));
+                self.update(interpolated);
+                symbol = Some(interpolated);
+            } else {
+                self.midpoint = interpolated;
             }
             self.at_center = !self.at_center;
-            self.next += 1.0;
+            self.next += self.half_period;
         }
         self.next -= 1.0;
         symbol
+    }
+
+    fn update(&mut self, center: Iq32) {
+        if let Some(previous) = self.previous.replace(center) {
+            let error = (f64::from(previous.re) - f64::from(center.re))
+                * f64::from(self.midpoint.re)
+                + (f64::from(previous.im) - f64::from(center.im)) * f64::from(self.midpoint.im);
+            self.error = if error.is_finite() { error } else { 0.0 };
+            self.half_period = 1.0 + (self.gain * self.error).clamp(-0.25, 0.25);
+        }
     }
 }
