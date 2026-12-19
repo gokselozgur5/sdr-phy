@@ -135,3 +135,44 @@ fn malformed_inputs_and_short_buffers_leave_output_untouched() {
         assert!(output[required..].iter().all(|&v| v == 123.0));
     }
 }
+
+#[test]
+fn large_offsets_preserve_relative_likelihoods() {
+    let mut output = [0.0; 4];
+    let sample = Iq32 {
+        re: 0.25,
+        im: f32::MAX,
+    };
+    assert_eq!(Psk::Bpsk.demap_llr(&[sample], 0.5, &mut output), Ok(1));
+    assert_eq!(output[0], 1.0);
+
+    assert_eq!(Qam16.demap_llr(&[sample], 2.0, &mut output), Ok(4));
+    let large_offset = output;
+    assert_eq!(
+        Qam16.demap_llr(&[Iq32 { im: 0.0, ..sample }], 2.0, &mut output),
+        Ok(4)
+    );
+    assert_eq!(large_offset[..2], output[..2]);
+    let expected = f64::from(f32::MAX) / 10.0_f64.sqrt();
+    assert!((f64::from(large_offset[3]) / expected - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn extreme_positive_variances_and_tiny_variances_are_supported() {
+    let samples = [Iq32 { re: 0.0, im: 0.0 }];
+    let mut output = [0.0; 4];
+    assert_eq!(Qam16.demap_llr(&samples, f32::MAX, &mut output), Ok(4));
+    assert_eq!([output[0], output[2]], [0.0, 0.0]);
+    let expected = -0.4 / f64::from(f32::MAX);
+    assert!((f64::from(output[1]) / expected - 1.0).abs() < 1e-5);
+
+    let samples = [Iq32 { re: -1.0, im: 0.0 }];
+    assert_eq!(
+        Qam16.demap_llr(&samples, f32::from_bits(1), &mut output),
+        Ok(4)
+    );
+    assert_eq!(
+        output,
+        [f32::NEG_INFINITY, f32::INFINITY, 0.0, f32::NEG_INFINITY]
+    );
+}
