@@ -46,3 +46,22 @@ impl ConstellationMapper for Psk {
         Psk::demap_llr(self, symbols, noise_var, llrs)
     }
 }
+
+impl ConstellationMapper for Qam16 {
+    fn bits_per_symbol(&self) -> usize {
+        Qam16::bits_per_symbol(self)
+    }
+
+    fn map_bits(&self, bits: &[u8], symbols: &mut [Iq32]) -> Result<usize, PhyError> {
+        Qam16::map_bits(self, bits, symbols)
+    }
+
+    fn demap_llr(
+        &self,
+        symbols: &[Iq32],
+        noise_var: f32,
+        llrs: &mut [f32],
+    ) -> Result<usize, PhyError> {
+        Qam16::demap_llr(self, symbols, noise_var, llrs)
+    }
+}
