@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod llr;
+mod maxlog;
 mod psk;
 mod qam;
 
