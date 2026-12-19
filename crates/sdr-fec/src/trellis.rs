@@ -1,3 +1,5 @@
+use crate::conv::generator_bits;
+
 /// Number of states in the constraint-length-seven trellis.
 pub const TRELLIS_STATES: usize = 64;
 
@@ -31,4 +33,49 @@ impl ViterbiTrellis {
     pub fn metrics(&self) -> &[Option<u16>; TRELLIS_STATES] {
         &self.metrics
     }
+
+    /// Advances one input bit from a soft pair in generator order.
+    ///
+    /// Positive values favor one, negative values favor zero, and zero is
+    /// neutral. Equal costs select the smaller predecessor state.
+    pub fn step(&mut self, soft: [i8; 2]) -> SurvivorRow {
+        let mut costs = [None; TRELLIS_STATES];
+        let mut survivors = [None; TRELLIS_STATES];
+        for (destination, (cost, survivor)) in costs.iter_mut().zip(&mut survivors).enumerate() {
+            let best = (0..=1)
+                .filter_map(|oldest| {
+                    let predecessor = ((destination & 31) << 1) | oldest;
+                    let base = self.metrics[predecessor]?;
+                    let register = ((destination << 1) | oldest) as u8;
+                    Some((u32::from(base) + branch_cost(register, soft), predecessor))
+                })
+                .min();
+            if let Some((best_cost, predecessor)) = best {
+                *cost = Some(best_cost);
+                *survivor = Some(predecessor as u8);
+            }
+        }
+
+        let minimum = costs.iter().flatten().copied().min().unwrap_or(0);
+        // Every state can be reached from any state in six steps with
+        // at most 256 cost per step. Before six steps, all paths start
+        // at zero, so reachable costs also differ by at most 6 * 256.
+        self.metrics = costs.map(|cost| cost.map(|cost| (cost - minimum) as u16));
+        survivors
+    }
+}
+
+fn branch_cost(register: u8, soft: [i8; 2]) -> u32 {
+    generator_bits(register)
+        .into_iter()
+        .zip(soft)
+        .map(|(bit, sample)| {
+            let sample = i32::from(sample);
+            (if bit == 0 {
+                sample.max(0)
+            } else {
+                (-sample).max(0)
+            }) as u32
+        })
+        .sum()
 }
