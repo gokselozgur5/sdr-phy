@@ -413,3 +413,53 @@ fn secondary_linear_symbol_clock_mueller_muller_positive_clock_drift_seed_42fe(
 ) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(200, 0x42fe_19b7_a100_962e)
 }
+
+#[derive(Debug)]
+struct RawTimingMetrics {
+    acquisition_symbols: Option<usize>,
+    steady_rms: f64,
+    first_excursion: Option<(usize, f64)>,
+    peak_late_window_rms: f64,
+    first_failing_late_window: Option<(usize, f64)>,
+    late_window_count: usize,
+    failing_late_window_count: usize,
+}
+
+fn raw_timing_metrics(errors: &[f64], detector_delay: usize) -> RawTimingMetrics {
+    let steady = &errors[DEADLINE..];
+    let mut metrics = RawTimingMetrics {
+        acquisition_symbols: errors
+            .windows(LOCK_WINDOW)
+            .position(|window| rms(window) < MAX_RMS)
+            .map(|start| start + LOCK_WINDOW + detector_delay),
+        steady_rms: rms(steady),
+        first_excursion: errors
+            .iter()
+            .copied()
+            .enumerate()
+            .skip(1)
+            .find(|(_, error)| !error.is_finite() || error.abs() >= 0.5),
+        peak_late_window_rms: 0.0,
+        first_failing_late_window: None,
+        late_window_count: 0,
+        failing_late_window_count: 0,
+    };
+    for (start, window) in steady.windows(LOCK_WINDOW).enumerate() {
+        let value = rms(window);
+        let value = if value.is_finite() {
+            value
+        } else {
+            f64::INFINITY
+        };
+        metrics.peak_late_window_rms = metrics.peak_late_window_rms.max(value);
+        metrics.late_window_count += 1;
+        if value >= MAX_RMS {
+            metrics.failing_late_window_count += 1;
+            let end = DEADLINE + start + LOCK_WINDOW - 1;
+            metrics
+                .first_failing_late_window
+                .get_or_insert((end, value));
+        }
+    }
+    metrics
+}
