@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_mod::{Psk, Qam16};
 
 #[test]
@@ -82,4 +82,44 @@ fn ties_are_positive_zero_and_extreme_llrs_are_finite() {
         Ok(4)
     );
     assert_eq!(llrs[..4], [f32::MAX, f32::MAX, -f32::MAX, f32::MAX]);
+}
+
+#[test]
+fn demapping_errors_preserve_output_for_retry() {
+    let symbols = [Iq32 { re: 0.5, im: -0.5 }; 2];
+    let mut output = [42.0; 9];
+    assert_eq!(
+        Qam16.demap_maxlog(&symbols, 0.25, &mut output[..7]),
+        Err(PhyError::BufferTooSmall {
+            required: 8,
+            provided: 7,
+        })
+    );
+    for variance in [0.0, -1.0, f32::INFINITY, f32::NAN] {
+        assert_eq!(
+            Qam16.demap_maxlog(&symbols, variance, &mut output),
+            Err(PhyError::InvalidParameter("noise variance"))
+        );
+    }
+    for invalid in [
+        Iq32 {
+            re: f32::NAN,
+            im: 0.0,
+        },
+        Iq32 {
+            re: 0.0,
+            im: f32::NEG_INFINITY,
+        },
+    ] {
+        assert_eq!(
+            Qam16.demap_maxlog(&[symbols[0], invalid], 0.25, &mut output),
+            Err(PhyError::InvalidParameter("symbols"))
+        );
+    }
+    assert_eq!(output, [42.0; 9]);
+    assert_eq!(Qam16.demap_maxlog(&[], 0.25, &mut output), Ok(0));
+    assert_eq!(output, [42.0; 9]);
+    assert_eq!(Qam16.demap_maxlog(&symbols, 0.25, &mut output), Ok(8));
+    assert_eq!(output[..4], output[4..8]);
+    assert_eq!(output[8], 42.0);
 }
