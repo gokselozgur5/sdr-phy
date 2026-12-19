@@ -233,3 +233,46 @@ fn confidence_interval_keeps_uncertainty_with_zero_errors() {
     assert!((0.9950..0.9951).contains(&lower));
     assert!((upper - 1.0).abs() < 1e-12);
 }
+
+const FRAMES: usize = 768;
+const LIMIT_DB: f64 = 4.8;
+const MIN_GAIN_DB: f64 = 4.2;
+
+fn measure(eb_n0_db: f64) -> ErrorCounts {
+    let sigma = noise_sigma(eb_n0_db);
+    let mut samples = Samples(SEED);
+    let mut counts = ErrorCounts::default();
+    for frame in 0..FRAMES {
+        let payload = std::array::from_fn(|_| samples.next() as u8);
+        let context = || format!("seed {SEED:#018x}, Eb/N0 {eb_n0_db} dB, frame {frame}");
+        let coded = encode_payload(&payload).unwrap_or_else(|error| {
+            panic!("Encoding failed at {}: {error:?}", context());
+        });
+        let soft = transmit(coded, sigma, &mut samples);
+        let mut decoded = [2; FRAME_BITS];
+        let written = sdr_fec::decode_terminated(&soft, CODED_BITS / 2, &mut decoded)
+            .unwrap_or_else(|error| panic!("Decoding failed at {}: {error:?}", context()));
+        assert_eq!(written, FRAME_BITS, "Decoded length at {}", context());
+        counts.record(frame, &payload, &decoded);
+    }
+    counts
+}
+
+#[test]
+fn soft_viterbi_meets_payload_ber_and_gain_targets() {
+    let counts = measure(LIMIT_DB);
+    let bits = FRAMES * PAYLOAD_BITS;
+    let ber = counts.bits as f64 / bits as f64;
+    assert!(
+        ber <= TARGET_BER,
+        "Seed {SEED:#018x}, Eb/N0 {LIMIT_DB} dB: {}/{bits} payload bit errors, BER {ber:.3e}; first error {:?}",
+        counts.bits,
+        counts.first
+    );
+    let reference_db = uncoded_reference_db();
+    let gain_db = reference_db - LIMIT_DB;
+    assert!(
+        gain_db >= MIN_GAIN_DB,
+        "Uncoded threshold {reference_db:.4} dB, measured passing point {LIMIT_DB} dB, gain {gain_db:.4} dB"
+    );
+}
