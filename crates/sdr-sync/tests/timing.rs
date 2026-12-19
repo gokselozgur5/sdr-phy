@@ -133,6 +133,10 @@ fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usiz
         .skip(DEADLINE - LOCK_WINDOW)
         .find(|(_, window)| bad_window(window))
         .map(|(start, window)| (start + LOCK_WINDOW - 1, rms(window)));
+    let worst_rolling = errors[DEADLINE - LOCK_WINDOW..]
+        .windows(LOCK_WINDOW)
+        .map(rms)
+        .fold(0.0, f64::max);
     let first_slip = errors
         .iter()
         .copied()
@@ -141,7 +145,7 @@ fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usiz
         .find(|(_, error)| !error.is_finite() || error.abs() >= 0.5);
     let report = format!(
         "{case}: convergence={convergence:?} observations, filter latency={filter_latency} symbols, \
-         steady RMS={steady:.6} T, \
+         steady RMS={steady:.6} T, worst rolling RMS after {DEADLINE}={worst_rolling:.6} T, \
          first failing window (end index, RMS)={first_bad_window:?}, \
          first half-symbol excursion (index, error)={first_slip:?}"
     );
