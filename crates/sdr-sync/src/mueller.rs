@@ -75,6 +75,21 @@ impl MuellerMullerTiming {
         })
     }
 
+    /// Starts centered acquisition for a stream at two samples per symbol
+    /// with an unknown delay in the interval [0, one symbol).
+    ///
+    /// Count input sample 1 as the raw first estimate and use its observation
+    /// to prime the detector. For the next symbol, start with cursor zero
+    /// and interpolate at `1 + 2 * (cursor + fractional_phase())`, initially
+    /// sample 2. Advance the cursor by the return value of [Self::push]
+    /// after each interpolated observation. Keep the same sample origin.
+    pub fn centered_acquisition(
+        proportional_gain: f64,
+        integral_gain: f64,
+    ) -> Result<Self, PhyError> {
+        Self::new(proportional_gain, integral_gain)?.with_initial_fraction(0.5)
+    }
+
     /// Sets the starting and reset interpolation fraction in [0, 1).
     /// Clears any accumulated feedback and previous observation.
     pub fn with_initial_fraction(mut self, fraction: f64) -> Result<Self, PhyError> {
