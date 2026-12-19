@@ -1,6 +1,11 @@
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
-/// Streaming four-point cubic Lagrange interpolation.
+/// Streaming four-point cubic Lagrange interpolation in Farrow form.
+///
+/// For the neighborhood `[x[n-1], x[n], x[n+1], x[n+2]]`, the output
+/// estimates `x[n + fraction]` when `x[n+2]` arrives. The delay relative
+/// to the newest input is `2 - fraction` samples. The first three inputs
+/// only fill the neighborhood, and each subsequent input produces one output.
 pub struct CubicFarrow {
     fraction: f32,
     history: [Iq32; 3],
@@ -8,6 +13,7 @@ pub struct CubicFarrow {
 }
 
 impl CubicFarrow {
+    /// Configures an initial fractional position in the inclusive range [0, 1].
     pub fn new(fraction: f32) -> Result<Self, PhyError> {
         if !(0.0..=1.0).contains(&fraction) {
             return Err(PhyError::InvalidParameter("fraction"));
@@ -40,5 +46,35 @@ impl CubicFarrow {
         };
         self.history = [b, c, sample];
         Some(interpolated)
+    }
+}
+
+impl DspBlock for CubicFarrow {
+    type In = Iq32;
+    type Out = Iq32;
+
+    /// Consumes the entire input on success and returns the number of outputs written.
+    /// Insufficient capacity leaves both the history and output untouched.
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        let required = input.len().saturating_sub(3 - self.filled);
+        if output.len() < required {
+            return Err(PhyError::BufferTooSmall {
+                required,
+                provided: output.len(),
+            });
+        }
+        let mut written = 0;
+        for &sample in input {
+            if let Some(interpolated) = self.push(sample) {
+                output[written] = interpolated;
+                written += 1;
+            }
+        }
+        Ok(required)
+    }
+
+    /// Discards the sample history and retains the configured fraction.
+    fn reset(&mut self) {
+        self.filled = 0;
     }
 }
