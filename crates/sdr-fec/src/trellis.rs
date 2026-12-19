@@ -41,10 +41,7 @@ impl ViterbiTrellis {
     /// Returns the number of survivor rows written. Errors leave the metrics
     /// and output untouched. Any unused output rows are left untouched.
     pub fn advance(&mut self, soft: &[i8], output: &mut [SurvivorRow]) -> Result<usize, PhyError> {
-        let (pairs, remainder) = soft.as_chunks::<2>();
-        if !remainder.is_empty() {
-            return Err(PhyError::InvalidParameter("soft input length"));
-        }
+        let pairs = soft_pairs(soft)?;
         if output.len() < pairs.len() {
             return Err(PhyError::BufferTooSmall {
                 required: pairs.len(),
@@ -101,4 +98,12 @@ fn branch_cost(register: u8, soft: [i8; 2]) -> u32 {
             }) as u32
         })
         .sum()
+}
+
+pub(crate) fn soft_pairs(soft: &[i8]) -> Result<&[[i8; 2]], PhyError> {
+    let (pairs, remainder) = soft.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return Err(PhyError::InvalidParameter("soft input length"));
+    }
+    Ok(pairs)
 }

@@ -1,5 +1,7 @@
 use sdr_dsp::PhyError;
 
+pub(crate) const TERMINATION_BITS: usize = 6;
+
 /// Streaming rate-1/2, constraint-length-seven convolutional encoder.
 ///
 /// Input bytes are consumed in slice order, one binary bit per byte. The
@@ -49,7 +51,7 @@ impl ConvolutionalEncoder {
     ///
     /// Returns 12 on success. A short buffer leaves history and output untouched.
     pub fn terminate(&mut self, output: &mut [u8]) -> Result<usize, PhyError> {
-        self.encode(&[0; 6], output)
+        self.encode(&[0; TERMINATION_BITS], output)
     }
 
     /// Clears history without emitting any bits.
