@@ -90,3 +90,15 @@ fn rejects_invalid_inputs() {
         );
     }
 }
+
+#[test]
+fn accepts_unit_correlation_for_a_single_complex_pair() {
+    let first = [iq(0.1, 0.1)];
+    let second = [iq(0.7, 1.3)];
+    let first_phase = f64::from(first[0].im).atan2(f64::from(first[0].re));
+    let second_phase = f64::from(second[0].im).atan2(f64::from(second[0].re));
+    let expected = (second_phase - first_phase) / TAU;
+
+    let estimate = estimate_coarse_frequency(&first, &second, 0.0001, 1.0).unwrap();
+    assert!((estimate - expected).abs() < 1e-15, "estimate {estimate}");
+}
