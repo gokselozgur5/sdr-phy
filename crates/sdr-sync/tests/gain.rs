@@ -74,3 +74,44 @@ fn short_output_preserves_stream_position_and_destination() {
     let mut fresh = RmsGain::new(1.0, [0.01, 10.0], 0.25).unwrap();
     assert_eq!(gain.apply(prefix), fresh.apply(prefix));
 }
+
+#[test]
+fn invalid_configuration_returns_typed_errors() {
+    use sdr_dsp::PhyError;
+
+    for (target, limits, smoothing, parameter) in [
+        (f32::NAN, [0.25, 4.0], 0.5, "target_rms"),
+        (0.0, [0.25, 4.0], 0.5, "target_rms"),
+        (1.0, [0.0, 4.0], 0.5, "gain_limits"),
+        (1.0, [4.0, 0.25], 0.5, "gain_limits"),
+        (1.0, [0.25, f32::INFINITY], 0.5, "gain_limits"),
+        (1.0, [0.25, 4.0], f32::NAN, "smoothing"),
+        (1.0, [0.25, 4.0], 0.0, "smoothing"),
+        (1.0, [0.25, 4.0], 1.01, "smoothing"),
+    ] {
+        assert_eq!(
+            RmsGain::new(target, limits, smoothing).err(),
+            Some(PhyError::InvalidParameter(parameter))
+        );
+    }
+}
+
+#[test]
+fn extreme_and_nonfinite_inputs_do_not_corrupt_power() {
+    let mut gain = RmsGain::new(1.0, [f32::from_bits(1), 4.0], 1.0).unwrap();
+    let extreme = Iq32 {
+        re: f32::MAX,
+        im: f32::MAX,
+    };
+    let adjusted = gain.apply(extreme);
+    assert!((adjusted.re - core::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
+    assert_eq!(adjusted.im, adjusted.re);
+
+    let invalid = Iq32 {
+        re: f32::INFINITY,
+        im: 0.0,
+    };
+    assert_eq!(gain.apply(invalid), invalid);
+    let signal = Iq32 { re: 2.0, im: 0.0 };
+    assert_eq!(gain.apply(signal), Iq32 { re: 1.0, im: 0.0 });
+}
