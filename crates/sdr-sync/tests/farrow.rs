@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 use sdr_sync::farrow::CubicFarrow;
 
 #[test]
@@ -54,5 +54,53 @@ fn reproduces_complex_polynomials_across_every_split() {
             }
             assert_eq!(output[3], sentinel);
         }
+    }
+}
+
+#[test]
+fn short_buffer_preserves_history_and_output() {
+    let input = [0.0, 1.0, 2.0, 3.0, 4.0].map(polynomial);
+    let mut filter = CubicFarrow::new(0.5).unwrap();
+    assert_eq!(filter.process(&input[..2], &mut []), Ok(0));
+
+    let sentinel = Iq32 {
+        re: -99.0,
+        im: 99.0,
+    };
+    let mut output = [sentinel; 2];
+    assert_eq!(
+        filter.process(&input[2..], &mut output[..1]),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(output, [sentinel; 2]);
+    assert_eq!(filter.process(&[], &mut output), Ok(0));
+    assert_eq!(output, [sentinel; 2]);
+    assert_eq!(filter.process(&input[2..], &mut output), Ok(2));
+    assert_eq!(output, [polynomial(1.5), polynomial(2.5)]);
+}
+
+#[test]
+fn reset_requires_a_fresh_neighborhood_and_retains_fraction() {
+    let input = [4.0, 5.0, 6.0, 7.0].map(polynomial);
+    let mut filter = CubicFarrow::new(0.5).unwrap();
+    let mut output = [Iq32::default()];
+    assert_eq!(filter.process(&[Iq32::default(); 4], &mut output), Ok(1));
+
+    filter.reset();
+    assert_eq!(filter.process(&input[..3], &mut []), Ok(0));
+    assert_eq!(filter.process(&input[3..], &mut output), Ok(1));
+    assert_eq!(output, [polynomial(5.5)]);
+}
+
+#[test]
+fn rejects_invalid_fractions() {
+    for fraction in [-0.1, 1.1, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(matches!(
+            CubicFarrow::new(fraction),
+            Err(PhyError::InvalidParameter("fraction"))
+        ));
     }
 }
