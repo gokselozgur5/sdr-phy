@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod llr;
 mod psk;
 mod qam;
 
