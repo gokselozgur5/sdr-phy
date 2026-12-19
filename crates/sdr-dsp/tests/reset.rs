@@ -141,3 +141,19 @@ fn fir_stream_matches_direct_convolution() {
         "FIR",
     );
 }
+
+#[test]
+fn decimator_stream_matches_strided_convolution() {
+    let input = input();
+    let factor = 3;
+    let expected: Vec<_> = (0..input.len())
+        .step_by(factor)
+        .map(|index| (index, convolve(&input, index)))
+        .collect();
+    check_stream(
+        || sdr_dsp::Decimator::new(&TAPS, factor).unwrap(),
+        &input,
+        &expected,
+        "decimator",
+    );
+}
