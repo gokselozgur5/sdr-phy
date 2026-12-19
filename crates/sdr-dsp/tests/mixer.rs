@@ -97,3 +97,32 @@ fn short_buffer_preserves_output_and_phase() {
     assert_eq!(output, [ONE]);
     assert_eq!(sample(&mut mixer), sample(&mut reference));
 }
+
+#[test]
+fn rejects_invalid_parameters_without_changing_the_tuning() {
+    for rate in [0.0, -1.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert_eq!(
+            NcoMixer::new(rate, 1.0).err(),
+            Some(PhyError::InvalidParameter("sample_rate"))
+        );
+    }
+    let mut mixer = NcoMixer::new(8.0, 2.0).unwrap();
+    let mut reference = NcoMixer::new(8.0, 2.0).unwrap();
+    assert_eq!(sample(&mut mixer), sample(&mut reference));
+    for frequency in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let error = PhyError::InvalidParameter("frequency");
+        assert_eq!(NcoMixer::new(8.0, frequency).err(), Some(error));
+        assert_eq!(mixer.set_frequency(frequency), Err(error));
+        assert_eq!(sample(&mut mixer), sample(&mut reference));
+    }
+}
+
+#[test]
+fn reduces_extreme_finite_frequencies_before_division() {
+    let mut mixer = NcoMixer::new(f64::MIN_POSITIVE, f64::MAX).unwrap();
+    assert_eq!(sample(&mut mixer), ONE);
+    assert_eq!(sample(&mut mixer), ONE);
+    mixer.set_frequency(-f64::MAX).unwrap();
+    assert_eq!(sample(&mut mixer), ONE);
+    assert_eq!(sample(&mut mixer), ONE);
+}
