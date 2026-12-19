@@ -79,3 +79,19 @@ fn rejects_invalid_input_without_consuming_it() {
     assert_eq!(detector.process(&REFERENCE[2..], &mut output), Ok(1));
     assert_eq!(output[0].start, 0);
 }
+
+#[test]
+fn reset_clears_history_and_peak_and_restarts_index() {
+    let mut detector = PreambleDetector::new(&REFERENCE, 1.0).unwrap();
+    let mut output = [SENTINEL];
+    assert_eq!(detector.process(&REFERENCE, &mut output), Ok(1));
+    assert_eq!(detector.process(&REFERENCE[..2], &mut []), Ok(0));
+
+    detector.reset();
+    output[0] = SENTINEL;
+    assert_eq!(detector.process(&[], &mut output), Ok(0));
+    assert_eq!(detector.process(&REFERENCE[2..], &mut output), Ok(0));
+    assert_eq!(output, [SENTINEL]);
+    assert_eq!(detector.process(&REFERENCE, &mut output), Ok(1));
+    assert_eq!(output[0].start, 2);
+}
