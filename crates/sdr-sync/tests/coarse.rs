@@ -148,3 +148,29 @@ fn preserves_sign_on_both_sides_of_the_half_cycle() {
     assert!(positive > 0.0 && positive < bound, "estimate {positive}");
     assert!(negative >= -bound && negative < 0.0, "estimate {negative}");
 }
+
+#[test]
+fn accepts_unit_correlation_for_long_coherent_periods() {
+    let reference = iq(0.1, 0.1);
+    let rotated = iq(0.7, 1.3);
+    let reference_phase = f64::from(reference.im).atan2(f64::from(reference.re));
+    let rotated_phase = f64::from(rotated.im).atan2(f64::from(rotated.re));
+    let expected_cycles = (rotated_phase - reference_phase) / TAU;
+
+    for period in [256, 4096, 65536] {
+        let first = vec![reference; period];
+        let second = vec![rotated; period];
+        for (a, b, expected) in [
+            (&first, &second, expected_cycles),
+            (&second, &first, -expected_cycles),
+        ] {
+            let estimate = estimate_coarse_frequency(a, b, 0.0001, 1.0)
+                .unwrap_or_else(|error| panic!("period {period}, expected {expected}: {error}"));
+            let cycles = estimate * period as f64;
+            assert!(
+                (cycles - expected).abs() < 1e-15,
+                "period {period}, expected {expected}, observed {cycles}"
+            );
+        }
+    }
+}
