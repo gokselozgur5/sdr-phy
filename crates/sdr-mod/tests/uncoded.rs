@@ -163,3 +163,39 @@ fn measurement_stops_at_error_limit() {
     assert_eq!(errors, 200);
     assert!(bits < 1_000_000);
 }
+
+fn measured_crossing(points: &[(f64, f64)]) -> Option<f64> {
+    if let Some(&(db, _)) = points.iter().find(|&&(_, ber)| ber == TARGET_BER) {
+        return Some(db);
+    }
+    points.windows(2).find_map(|pair| {
+        let (low_db, high_ber) = pair[0];
+        let (high_db, low_ber) = pair[1];
+        if high_ber <= TARGET_BER || low_ber >= TARGET_BER || low_ber <= 0.0 {
+            return None;
+        }
+        // Interpolate linearly in dB versus log BER between measured points.
+        let fraction = (TARGET_BER / high_ber).ln() / (low_ber / high_ber).ln();
+        Some(low_db + fraction * (high_db - low_db))
+    })
+}
+
+#[test]
+fn crossing_requires_an_exact_hit_or_two_positive_bracketing_rates() {
+    assert_eq!(measured_crossing(&[(8.0, TARGET_BER)]), Some(8.0));
+    assert_eq!(measured_crossing(&[(8.0, 2e-4), (9.0, 0.0)]), None);
+    assert_eq!(measured_crossing(&[(8.0, 2e-4), (9.0, 1.5e-4)]), None);
+    let db = measured_crossing(&[(8.0, 2e-4), (9.0, 5e-5)]).unwrap();
+    assert!((db - 8.5).abs() < 1e-12);
+}
+
+#[test]
+fn measurement_stops_at_bit_limit_with_no_errors() {
+    let result = measure(
+        &Psk::Qpsk,
+        |s, v, l| Psk::Qpsk.demap_maxlog(s, v, l),
+        100.0,
+        0,
+    );
+    assert_eq!(result, (0, 1_000_000));
+}
