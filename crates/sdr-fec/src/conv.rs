@@ -40,8 +40,7 @@ impl ConvolutionalEncoder {
         let (pairs, _) = output[..required].as_chunks_mut::<2>();
         for (&bit, pair) in input.iter().zip(pairs) {
             self.history = (self.history >> 1) | (bit << 6);
-            pair[0] = ((self.history & 0o171).count_ones() % 2) as u8;
-            pair[1] = ((self.history & 0o133).count_ones() % 2) as u8;
+            *pair = generator_bits(self.history);
         }
         Ok(required)
     }
@@ -57,4 +56,8 @@ impl ConvolutionalEncoder {
     pub fn reset(&mut self) {
         self.history = 0;
     }
+}
+
+pub(crate) fn generator_bits(register: u8) -> [u8; 2] {
+    [0o171, 0o133].map(|generator| ((register & generator).count_ones() % 2) as u8)
 }
