@@ -199,3 +199,45 @@ fn scheduled_handoff_matches_a_linear_signal_trace() {
     }
     assert!(index > 3);
 }
+
+#[test]
+fn scheduled_tracking_survives_splits_retries_and_reset() {
+    let input = alternating_pulses::<47>(0.3);
+    let make = || GardnerTiming::with_tracking(0.125, 0.1, 2, 0.02, 0.01).unwrap();
+    let mut whole = make();
+    let mut expected = [Iq32::default(); 47];
+    let count = whole.process(&input, &mut expected).unwrap();
+
+    for split in 0..=input.len() {
+        let mut chunked = make();
+        let mut output = [Iq32::default(); 47];
+        let first = chunked.process(&input[..split], &mut output).unwrap();
+        let required = count - first;
+        if required > 0 {
+            let sentinel = Iq32 { re: 2.0, im: -2.0 };
+            output[first..].fill(sentinel);
+            let provided = required - 1;
+            let phase = chunked.fractional_phase();
+            let error = chunked.timing_error();
+            assert_eq!(
+                chunked.process(&input[split..], &mut output[first..first + provided]),
+                Err(PhyError::BufferTooSmall { required, provided })
+            );
+            assert!(output[first..].iter().all(|&sample| sample == sentinel));
+            assert_eq!(chunked.fractional_phase(), phase);
+            assert_eq!(chunked.timing_error(), error);
+        }
+        assert_eq!(
+            chunked.process(&input[split..], &mut output[first..count]),
+            Ok(required)
+        );
+        assert_eq!(output[..count], expected[..count], "split at {split}");
+        assert_eq!(chunked.fractional_phase(), whole.fractional_phase());
+        assert_eq!(chunked.timing_error(), whole.timing_error());
+    }
+
+    whole.reset();
+    let mut replay = [Iq32::default(); 47];
+    assert_eq!(whole.process(&input, &mut replay), Ok(count));
+    assert_eq!(replay, expected);
+}
