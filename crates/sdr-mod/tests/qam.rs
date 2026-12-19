@@ -44,3 +44,26 @@ fn all_labels_form_a_unit_energy_gray_grid() {
         }
     }
 }
+
+#[test]
+fn literal_corner_labels_match_axis_order_and_bit_significance() {
+    let bits = [
+        0, 0, 0, 0, // +I, +Q
+        0, 0, 1, 0, // +I, -Q
+        1, 0, 0, 0, // -I, +Q
+        1, 0, 1, 0, // -I, -Q
+    ];
+    let corner = 0.948_683_3;
+    let expected = [
+        (corner, corner),
+        (corner, -corner),
+        (-corner, corner),
+        (-corner, -corner),
+    ];
+    let mut symbols = [Iq32::default(); 4];
+    assert_eq!(Qam16.map_bits(&bits, &mut symbols), Ok(4));
+    for (symbol, (i, q)) in symbols.iter().zip(expected) {
+        assert!((symbol.re - i).abs() < 1e-6);
+        assert!((symbol.im - q).abs() < 1e-6);
+    }
+}
