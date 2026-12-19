@@ -102,3 +102,24 @@ fn accepts_unit_correlation_for_a_single_complex_pair() {
     let estimate = estimate_coarse_frequency(&first, &second, 0.0001, 1.0).unwrap();
     assert!((estimate - expected).abs() < 1e-15, "estimate {estimate}");
 }
+
+#[test]
+fn rejects_zero_correlation_at_the_smallest_positive_threshold() {
+    let first = [iq(1.0, 0.0); 2];
+    let second = [iq(1.0, 0.0), iq(-1.0, 0.0)];
+    assert_eq!(
+        estimate_coarse_frequency(&first, &second, 0.1, f64::from_bits(1)),
+        Err(CoarseFrequencyError::InsufficientCorrelation)
+    );
+}
+
+#[test]
+fn rejects_measurably_subunit_correlation_at_the_unit_threshold() {
+    let first = [iq(1.0, 0.0); 2];
+    // The amplitude mismatch puts correlation about 1.25e-11 below unity.
+    let second = [iq(1.0, 0.0), iq(1.00001, 0.0)];
+    assert_eq!(
+        estimate_coarse_frequency(&first, &second, 0.1, 1.0),
+        Err(CoarseFrequencyError::InsufficientCorrelation)
+    );
+}
