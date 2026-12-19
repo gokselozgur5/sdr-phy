@@ -55,3 +55,46 @@ fn short_output_leaves_buffer_and_stream_state_intact() {
         assert_eq!(output[2], sentinel);
     }
 }
+
+#[test]
+fn validates_configuration_and_checks_output_length_overflow() {
+    assert!(matches!(
+        Interpolator::new(&[1.0], 0),
+        Err(PhyError::InvalidParameter("factor"))
+    ));
+    for taps in [&[][..], &[f32::NAN], &[f32::INFINITY]] {
+        assert!(matches!(
+            Interpolator::new(taps, 1),
+            Err(PhyError::InvalidParameter("taps"))
+        ));
+    }
+
+    let interpolator = Interpolator::new(&[1.0], usize::MAX).unwrap();
+    assert_eq!(interpolator.output_len(0), Ok(0));
+    assert_eq!(interpolator.output_len(1), Ok(usize::MAX));
+    assert_eq!(
+        interpolator.output_len(2),
+        Err(PhyError::InvalidParameter("output length"))
+    );
+}
+
+#[test]
+fn empty_input_preserves_history_and_reset_clears_it() {
+    let zero = Iq32::default();
+    let impulse = Iq32 { re: 2.0, im: 3.0 };
+    let mut interpolator = Interpolator::new(&[0.0, 0.0, 1.0], 2).unwrap();
+    let mut output = [impulse; 2];
+
+    assert_eq!(interpolator.process(&[impulse], &mut output), Ok(2));
+    assert_eq!(output, [zero; 2]);
+    let mut untouched = [impulse];
+    assert_eq!(interpolator.process(&[], &mut untouched), Ok(0));
+    assert_eq!(untouched, [impulse]);
+    assert_eq!(interpolator.process(&[zero], &mut output), Ok(2));
+    assert_eq!(output, [impulse, zero]);
+
+    assert_eq!(interpolator.process(&[impulse], &mut output), Ok(2));
+    interpolator.reset();
+    assert_eq!(interpolator.process(&[zero], &mut output), Ok(2));
+    assert_eq!(output, [zero; 2]);
+}
