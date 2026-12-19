@@ -104,3 +104,22 @@ fn rejects_invalid_fractions() {
         ));
     }
 }
+
+#[test]
+fn fraction_updates_preserve_sample_history() {
+    let input = [0.0, 1.0, 2.0, 3.0, 4.0].map(polynomial);
+    let mut filter = CubicFarrow::new(0.0).unwrap();
+    assert_eq!(filter.process(&input[..3], &mut []), Ok(0));
+
+    filter.set_fraction(0.5).unwrap();
+    let mut output = [Iq32::default()];
+    assert_eq!(filter.process(&input[3..4], &mut output), Ok(1));
+    assert_eq!(output, [polynomial(1.5)]);
+
+    assert_eq!(
+        filter.set_fraction(f32::NAN),
+        Err(PhyError::InvalidParameter("fraction"))
+    );
+    assert_eq!(filter.process(&input[4..], &mut output), Ok(1));
+    assert_eq!(output, [polynomial(2.5)]);
+}

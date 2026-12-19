@@ -15,15 +15,25 @@ pub struct CubicFarrow {
 impl CubicFarrow {
     /// Configures an initial fractional position in the inclusive range [0, 1].
     pub fn new(fraction: f32) -> Result<Self, PhyError> {
+        let mut filter = Self {
+            fraction: 0.0,
+            history: [Iq32::default(); 3],
+            filled: 0,
+        };
+        filter.set_fraction(fraction)?;
+        Ok(filter)
+    }
+
+    /// Sets the fraction for subsequent outputs while preserving sample history.
+    /// An invalid fraction leaves the current configuration unchanged.
+    pub fn set_fraction(&mut self, fraction: f32) -> Result<(), PhyError> {
         if !(0.0..=1.0).contains(&fraction) {
             return Err(PhyError::InvalidParameter("fraction"));
         }
-        Ok(Self {
-            fraction,
-            history: [Iq32::default(); 3],
-            filled: 0,
-        })
+        self.fraction = fraction;
+        Ok(())
     }
+
     /// Consumes one sample and returns an output once four samples are available.
     pub fn push(&mut self, sample: Iq32) -> Option<Iq32> {
         if self.filled < 3 {
