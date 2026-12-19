@@ -495,14 +495,30 @@ fn check_raw_timing(
     assert!(metrics.meets_requirements(), "{case}: {metrics:?}");
 }
 
+fn raw_timing_cases() -> impl Iterator<Item = (i32, u64)> {
+    const INCREMENT: u64 = 0x9e37_79b9_7f4a_7c15;
+    const ADDITIONAL_SEEDS: [u64; 6] = [
+        0xd851_9253_ac1f_1160,
+        0x42fe_19b7_a100_962e,
+        0x6ff4_550f_ba81_78d6,
+        0x95f6_1294_f863_f988,
+        0x8b2f_791b_338e_4aa6,
+        0xf7de_260a_0a95_336a,
+    ];
+    (0..33)
+        .map(|index| SEED.wrapping_add(INCREMENT.wrapping_mul(index)))
+        .chain(ADDITIONAL_SEEDS)
+        .flat_map(|seed| [(-200, seed), (200, seed)])
+}
+
 #[test]
 fn primary_req018_gardner_raw_sample_times() {
     use sdr_sync::acquisition::GardnerAcquisition;
 
-    for ppm in [-200, 200] {
+    for (ppm, seed) in raw_timing_cases() {
         let positions = GardnerAcquisition::new(0.024, 64, 0.016, 0.000016)
-            .map(|timing| gardner_positions(ppm, SEED, timing, SYMBOLS));
-        check_raw_timing("Gardner", ppm, SEED, positions, 3);
+            .map(|timing| gardner_positions(ppm, seed, timing, SYMBOLS));
+        check_raw_timing("Gardner", ppm, seed, positions, 3);
     }
 }
 
@@ -510,9 +526,9 @@ fn primary_req018_gardner_raw_sample_times() {
 fn primary_req018_mueller_muller_raw_sample_times() {
     use sdr_sync::mueller::MuellerMullerTiming;
 
-    for ppm in [-200, 200] {
+    for (ppm, seed) in raw_timing_cases() {
         let positions = MuellerMullerTiming::centered_acquisition(0.008, 0.000016)
-            .and_then(|timing| mueller_muller_positions(ppm, SEED, timing, SYMBOLS));
-        check_raw_timing("Mueller-Muller", ppm, SEED, positions, 1);
+            .and_then(|timing| mueller_muller_positions(ppm, seed, timing, SYMBOLS));
+        check_raw_timing("Mueller-Muller", ppm, seed, positions, 1);
     }
 }
