@@ -43,10 +43,35 @@ impl GardnerTiming {
         })
     }
 
+    /// Returns the last detector error, or zero before the second center.
+    ///
+    /// The error is the real part of `(previous - current) * conj(midpoint)`.
+    /// Near lock, an early estimate on a symbol transition gives a positive
+    /// error and delays subsequent positions. A late estimate advances them.
+    /// Nonfinite detector results are treated as zero.
+    pub fn timing_error(&self) -> f64 {
+        self.error
+    }
+
+    /// Returns the next symbol center's fractional position in input samples.
+    ///
+    /// This wraps at input sample boundaries. The integer part is carried
+    /// internally so crossing a boundary preserves the center and midpoint order.
+    pub fn fractional_phase(&self) -> f64 {
+        let center = if self.at_center {
+            self.next
+        } else {
+            self.next + self.half_period
+        };
+        center.fract()
+    }
+
     /// Consumes one sample and returns a symbol when a center is available.
     pub fn push(&mut self, sample: Iq32) -> Option<Iq32> {
         let window = self.farrow.push_window(sample)?;
         let mut symbol = None;
+        // Each window owns [0, 1). A short half-period can put both a
+        // midpoint and a center in one window, but never two centers.
         while self.next < 1.0 {
             let interpolated = CubicFarrow::interpolate(window, self.next as f32);
             if self.at_center {
