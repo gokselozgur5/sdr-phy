@@ -204,41 +204,20 @@ fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usiz
 }
 
 fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
-    use sdr_dsp::{DspBlock, Fir, Iq32};
-    use sdr_sync::gardner::GardnerTiming;
+    use sdr_sync::acquisition::GardnerAcquisition;
 
-    const SAMPLES_PER_SYMBOL: usize = 2;
-    const FILTER_DELAY: usize = 6;
-    // Three cascaded band-edge stages emphasize timing energy around half the
-    // symbol rate. Only the timing detector sees the filtered waveform.
-    let taps = [
-        -1.0, 0.0, 6.0, 0.0, -15.0, 0.0, 20.0, 0.0, -15.0, 0.0, 6.0, 0.0, -1.0,
-    ]
-    .map(|tap| tap / 64.0);
-    let input = waveform(SAMPLES_PER_SYMBOL, ppm, seed);
-    let mut filtered = vec![Iq32::default(); input.len()];
-    Fir::new(&taps)?.process(&input, &mut filtered)?;
-    let mut timing = GardnerTiming::with_tracking(0.0, 0.075, 128, 0.006, 0.00001)?;
-    let mut errors = Vec::with_capacity(SYMBOLS);
-    for (index, sample) in filtered.into_iter().skip(FILTER_DELAY).enumerate() {
-        let fraction = timing.fractional_phase();
-        if timing.push(sample).is_some() {
-            // The newest sample is two input intervals past the left endpoint.
-            let position = index as f64 - 2.0 + fraction;
-            let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - errors.len() as f64;
-            errors.push(error);
-            if errors.len() == SYMBOLS {
-                break;
-            }
-        }
-    }
-    certify(
-        "Gardner",
-        ppm,
-        seed,
-        &errors,
-        FILTER_DELAY / SAMPLES_PER_SYMBOL,
+    const LOOKAHEAD: usize = 112;
+    const DETECTOR_DELAY: usize = 3;
+    let mut timing = GardnerAcquisition::new(0.012, 64, 0.014, 0.00002)?;
+    let mut raw_positions = vec![1.0];
+    raw_positions.extend(
+        waveform(2, ppm, seed)
+            .into_iter()
+            .filter_map(|sample| timing.push(sample))
+            .take(SYMBOLS + LOOKAHEAD - 1),
     );
+    let errors = fitted_errors(&raw_positions, ppm, LOOKAHEAD)?;
+    certify("Gardner", ppm, seed, &errors, DETECTOR_DELAY + LOOKAHEAD);
     Ok(())
 }
 
