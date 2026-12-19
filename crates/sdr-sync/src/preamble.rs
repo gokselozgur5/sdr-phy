@@ -136,3 +136,30 @@ impl sdr_dsp::DspBlock for PreambleDetector {
         self.best_score = 0.0;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sdr_dsp::DspBlock;
+
+    #[test]
+    fn index_overflow_leaves_state_and_output_untouched() {
+        let sample = Iq32 { re: 1.0, im: 0.0 };
+        let mut detector = PreambleDetector::new(&[sample; 2], 1.0).unwrap();
+        detector.history.push(sample);
+        detector.consumed = u64::MAX - 1;
+        let sentinel = PreamblePeak {
+            start: 0,
+            score: 0.0,
+        };
+        let mut output = [sentinel];
+        assert_eq!(
+            detector.process(&[sample; 2], &mut output),
+            Err(PhyError::InvalidParameter("preamble index overflow"))
+        );
+        assert_eq!(output, [sentinel]);
+        assert_eq!(detector.process(&[sample], &mut output), Ok(1));
+        assert_eq!(output[0].start, u64::MAX - 2);
+        assert_eq!(detector.process(&[], &mut []), Ok(0));
+    }
+}
