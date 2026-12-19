@@ -26,23 +26,23 @@ impl Qam16 {
             return Err(PhyError::InvalidParameter("bits"));
         }
         let required = groups.len();
-        if symbols.len() < required {
-            return Err(PhyError::BufferTooSmall {
-                required,
-                provided: symbols.len(),
-            });
-        }
+        crate::llr::check_capacity(required, symbols.len())?;
 
-        let scale = 10.0_f32.sqrt().recip();
-        let axis = |sign, magnitude| {
-            (1.0 - 2.0 * f32::from(sign)) * (3.0 - 2.0 * f32::from(magnitude)) * scale
-        };
+        let scale = qam_scale();
         for (group, symbol) in groups.zip(symbols) {
             *symbol = Iq32 {
-                re: axis(group[0], group[1]),
-                im: axis(group[2], group[3]),
+                re: axis(group[0], group[1], scale),
+                im: axis(group[2], group[3], scale),
             };
         }
         Ok(required)
     }
+}
+
+fn qam_scale() -> f32 {
+    10.0_f32.sqrt().recip()
+}
+
+fn axis(sign: u8, magnitude: u8, scale: f32) -> f32 {
+    (1.0 - 2.0 * f32::from(sign)) * (3.0 - 2.0 * f32::from(magnitude)) * scale
 }
