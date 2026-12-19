@@ -87,3 +87,49 @@ fn noiseless_frame_recovers_payload_at_the_header_boundary() -> Result<(), sdr_d
     assert_eq!(decoded[FRAME_BITS], 2);
     Ok(())
 }
+
+fn noise_sigma(eb_n0_db: f64) -> f64 {
+    // Each QPSK symbol has energy 2 and carries two coded bits. The
+    // payload rate includes the coded header, CRC and termination bits.
+    let rate = PAYLOAD_BITS as f64 / CODED_BITS as f64;
+    let eb_n0 = 10_f64.powf(eb_n0_db / 10.0);
+    (0.5 / (rate * eb_n0)).sqrt()
+}
+
+fn quantized_llr(bit: u8, noise: f64, sigma: f64) -> i8 {
+    let received = (2.0 * f64::from(bit) - 1.0) + sigma * noise;
+    let llr = 2.0 * received / sigma.powi(2);
+    // Four quantizer steps per unit LLR, with symmetric saturation.
+    (4.0 * llr).round().clamp(-127.0, 127.0) as i8
+}
+
+fn transmit(coded: [u8; CODED_BITS], sigma: f64, samples: &mut Samples) -> [i8; CODED_BITS] {
+    let mut soft = [0; CODED_BITS];
+    for (bits, output) in coded
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(soft.as_chunks_mut::<2>().0.iter_mut())
+    {
+        let [i, q] = samples.normal_pair();
+        output[0] = quantized_llr(bits[0], i, sigma);
+        output[1] = quantized_llr(bits[1], q, sigma);
+    }
+    soft
+}
+
+#[test]
+fn qpsk_channel_accounts_for_overhead_and_preserves_soft_sign() {
+    // At 0 dB, N0 is the transmitted frame energy per payload bit.
+    let sigma = noise_sigma(0.0);
+    let frame_energy = CODED_BITS as f64;
+    assert!((2.0 * sigma.powi(2) - frame_energy / PAYLOAD_BITS as f64).abs() < 1e-12);
+    assert_eq!(quantized_llr(0, 1.0, 1.0), 0);
+    assert_eq!(quantized_llr(0, 0.0, 1.0), -8);
+    assert_eq!(quantized_llr(1, 0.0, 1.0), 8);
+    assert_eq!(quantized_llr(0, -100.0, 1.0), -127);
+    assert_eq!(quantized_llr(1, 100.0, 1.0), 127);
+    let soft = transmit([0; CODED_BITS], sigma, &mut Samples(SEED));
+    assert!(soft.iter().any(|&decision| decision < 0));
+    assert!(soft.iter().any(|&decision| decision > 0));
+}
