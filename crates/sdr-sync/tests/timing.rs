@@ -207,14 +207,19 @@ fn mueller_muller_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
     use sdr_dsp::{DspBlock, Iq32};
     use sdr_sync::{farrow::CubicFarrow, mueller::MuellerMullerTiming};
 
-    const SAMPLES_PER_SYMBOL: usize = 1;
+    const SAMPLES_PER_SYMBOL: usize = 2;
     let input = waveform(SAMPLES_PER_SYMBOL, ppm);
-    let mut timing = MuellerMullerTiming::new(0.035, 0.001)?;
+    let mut timing = MuellerMullerTiming::new(0.01, 0.000005)?;
     let mut farrow = CubicFarrow::new(0.0)?;
-    let mut left = 1;
+    let mut cursor = 0;
     let mut errors = Vec::with_capacity(SYMBOLS);
     for symbol in 0..SYMBOLS {
-        let fraction = timing.fractional_phase() as f32;
+        // The loop advances in symbol intervals. Farrow interpolates the original
+        // two samples per symbol before the detector receives one observation.
+        let position =
+            1.0 + SAMPLES_PER_SYMBOL as f64 * (cursor as f64 + timing.fractional_phase());
+        let left = position.floor() as usize;
+        let fraction = (position - left as f64) as f32;
         // Replay exactly the four support samples, including when the loop
         // reuses or skips an interval. Only the interpolated output goes to M&M.
         farrow.reset();
@@ -228,8 +233,15 @@ fn mueller_muller_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
             im: level.copysign(sample.im),
         };
         let position = left as f64 + f64::from(fraction);
-        left += timing.push(sample, decision);
-        errors.push(clock_time(position, SAMPLES_PER_SYMBOL, ppm) - symbol as f64);
+        cursor += timing.push(sample, decision);
+        let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - symbol as f64;
+        if symbol == 0 {
+            assert_eq!(
+                error, 0.45,
+                "Mueller and Muller initial offset at {ppm:+} ppm, seed {SEED:#018x}"
+            );
+        }
+        errors.push(error);
     }
     certify("Mueller and Muller", ppm, &errors, 0);
     Ok(())
