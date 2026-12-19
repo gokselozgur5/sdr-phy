@@ -8,6 +8,7 @@ fn matched_loopback(
     symbols: &[Iq32],
     roll_off: f64,
     leading_zeros: usize,
+    decimation_factor: usize,
 ) -> Result<Vec<Iq32>, PhyError> {
     let design = RrcDesign::new(roll_off, SAMPLES_PER_SYMBOL, SPAN)?;
     let mut taps = vec![0.0; design.tap_count()];
@@ -21,7 +22,7 @@ fn matched_loopback(
     let written = tx.process(&input, &mut waveform[leading_zeros..])?;
 
     let waveform = &waveform[..leading_zeros + written];
-    let mut rx = Decimator::new(&taps, SAMPLES_PER_SYMBOL)?;
+    let mut rx = Decimator::new(&taps, decimation_factor)?;
     let mut output = vec![Iq32::default(); rx.output_len(waveform.len())];
     let written = rx.process(waveform, &mut output)?;
     output.truncate(written);
@@ -31,9 +32,16 @@ fn matched_loopback(
 #[test]
 fn single_symbol_preserves_gain_and_flushes_both_filters() -> Result<(), PhyError> {
     let symbol = Iq32 { re: 0.0, im: 1.0 };
-    let output = matched_loopback(&[symbol], 0.25, 0)?;
-    assert_eq!(output.len(), 1 + 2 * SPAN);
-    let center = output[CASCADE_DELAY / SAMPLES_PER_SYMBOL];
+    let output = matched_loopback(&[symbol], 0.25, 0, 1)?;
+    assert_eq!(output.len(), (1 + 2 * SPAN) * SAMPLES_PER_SYMBOL);
+    let (peak_index, _) = output
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| a.im.abs().total_cmp(&b.im.abs()))
+        .expect("impulse response must contain samples");
+    eprintln!("roll-off 0.25, measured cascade delay {peak_index} samples");
+    assert_eq!(peak_index, CASCADE_DELAY, "input {symbol:?}");
+    let center = output[CASCADE_DELAY];
     assert_eq!(center.re, 0.0);
     assert!(
         (center.im - symbol.im).abs() < 1e-5,
@@ -41,7 +49,7 @@ fn single_symbol_preserves_gain_and_flushes_both_filters() -> Result<(), PhyErro
     );
     // The final causal sample is the product of the two nonzero endpoint taps.
     assert!(
-        output[2 * SPAN].im > 0.0,
+        output[2 * CASCADE_DELAY].im > 0.0,
         "missing final response to {symbol:?}"
     );
     Ok(())
@@ -96,7 +104,7 @@ fn aligned_loopback_meets_evm_limit() -> Result<(), PhyError> {
     let symbols = seeded_symbols();
     let start = CASCADE_DELAY / SAMPLES_PER_SYMBOL;
     for roll_off in ROLL_OFFS {
-        let aligned = matched_loopback(&symbols, roll_off, 0)?;
+        let aligned = matched_loopback(&symbols, roll_off, 0, SAMPLES_PER_SYMBOL)?;
         let received = &aligned[start..start + symbols.len()];
         let evm = evm_db(&symbols, received);
         eprintln!(
@@ -125,9 +133,9 @@ fn one_sample_early_degrades_loopback_evm() -> Result<(), PhyError> {
     let start = CASCADE_DELAY / SAMPLES_PER_SYMBOL;
     let window = start..start + symbols.len();
     for roll_off in ROLL_OFFS {
-        let aligned = matched_loopback(&symbols, roll_off, 0)?;
+        let aligned = matched_loopback(&symbols, roll_off, 0, SAMPLES_PER_SYMBOL)?;
         // A leading zero makes each retained index sample the waveform one sample early.
-        let early = matched_loopback(&symbols, roll_off, 1)?;
+        let early = matched_loopback(&symbols, roll_off, 1, SAMPLES_PER_SYMBOL)?;
         let aligned_evm = evm_db(&symbols, &aligned[window.clone()]);
         let early_evm = evm_db(&symbols, &early[window.clone()]);
         eprintln!(
