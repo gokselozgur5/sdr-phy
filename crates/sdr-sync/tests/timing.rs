@@ -116,6 +116,7 @@ fn rms(errors: &[f64]) -> f64 {
 fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], filter_latency: usize) {
     let case = format!("{name}, {ppm:+} ppm, seed {seed:#018x}");
     assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
+    assert_eq!(errors[0], 0.45, "{case}: initial timing offset");
     // Count the final observation of the first sustained qualifying window.
     let bad_window = |window: &[f64]| {
         let value = rms(window);
@@ -181,12 +182,6 @@ fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
             // The newest sample is two input intervals past the left endpoint.
             let position = index as f64 - 2.0 + fraction;
             let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - errors.len() as f64;
-            if errors.is_empty() {
-                assert_eq!(
-                    error, 0.45,
-                    "Gardner initial offset at {ppm:+} ppm, seed {seed:#018x}"
-                );
-            }
             errors.push(error);
             if errors.len() == SYMBOLS {
                 break;
@@ -245,12 +240,6 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
         let position = left as f64 + f64::from(fraction);
         cursor += timing.push(sample, decision);
         let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - symbol as f64;
-        if symbol == 0 {
-            assert_eq!(
-                error, 0.45,
-                "Mueller and Muller initial offset at {ppm:+} ppm, seed {seed:#018x}"
-            );
-        }
         errors.push(error);
     }
     certify("Mueller and Muller", ppm, seed, &errors, 0);
