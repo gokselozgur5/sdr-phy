@@ -63,3 +63,47 @@ fn residual_preserves_bpsk_ambiguity_for_slip_detection() {
         assert_eq!(inverted, offset == PI, "phase offset {offset}");
     }
 }
+
+const PREAMBLE: usize = 96;
+const SEED: u64 = 0x5344_525F_5048_5931;
+
+struct Noise(u64);
+
+impl Noise {
+    fn uniform(&mut self) -> f64 {
+        // SplitMix64 with 52 bits mapped strictly inside the unit interval.
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut bits = self.0;
+        bits = (bits ^ (bits >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        bits = (bits ^ (bits >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        (((bits ^ (bits >> 31)) >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+    }
+
+    fn sample(&mut self, symbol: f64, phase: f64) -> Iq32 {
+        // Box-Muller yields independent quadratures. Unit symbol power gives
+        // complex noise power 10^(-12/10), shared equally between I and Q.
+        let radius = (-10_f64.powf(-1.2) * self.uniform().ln()).sqrt();
+        let (noise_q, noise_i) = (TAU * self.uniform()).sin_cos();
+        let (sin, cos) = phase.sin_cos();
+        Iq32 {
+            re: (symbol * cos + radius * noise_i) as f32,
+            im: (symbol * sin + radius * noise_q) as f32,
+        }
+    }
+}
+
+fn received_preamble(noise: &mut Noise, frequency: f64) -> [Iq32; PREAMBLE] {
+    std::array::from_fn(|index| noise.sample(1.0, index as f64 * frequency))
+}
+
+#[test]
+fn noisy_preamble_preserves_cfo_sign() {
+    for cycles in [-0.05, 0.05] {
+        let estimate = coarse_frequency(&received_preamble(&mut Noise(SEED), TAU * cycles));
+        assert_eq!(
+            estimate.signum(),
+            cycles.signum(),
+            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, estimate {estimate} rad/symbol"
+        );
+    }
+}
