@@ -53,6 +53,35 @@ fn phase_is_independent_of_partition() {
 }
 
 #[test]
+fn retune_preserves_phase_and_reset_keeps_new_frequency() {
+    let mut whole = NcoMixer::new(8.0, 2.0).unwrap();
+    let mut split = NcoMixer::new(8.0, 2.0).unwrap();
+    let mut reference = NcoMixer::new(8.0, 2.0).unwrap();
+    for mixer in [&mut whole, &mut split, &mut reference] {
+        assert_eq!(sample(mixer), ONE);
+    }
+    let saved_phase = sample(&mut reference);
+    for mixer in [&mut whole, &mut split] {
+        mixer.set_frequency(-2.0).unwrap();
+        assert_eq!(sample(mixer), saved_phase);
+        assert_eq!(sample(mixer), ONE);
+    }
+    compare_partitions(&mut whole, &mut split);
+
+    whole.reset();
+    split.reset();
+    assert_eq!(sample(&mut whole), ONE);
+    assert_eq!(sample(&mut split), ONE);
+    let negative_i = Iq32 { re: 0.0, im: -1.0 };
+    for mixer in [&mut whole, &mut split] {
+        let actual = sample(mixer);
+        assert!(actual.re.abs() <= 2e-6);
+        assert!((actual.im - negative_i.im).abs() <= 2e-6);
+    }
+    compare_partitions(&mut whole, &mut split);
+}
+
+#[test]
 fn short_buffer_preserves_output_and_phase() {
     let mut mixer = NcoMixer::new(8.0, 2.0).unwrap();
     let mut reference = NcoMixer::new(8.0, 2.0).unwrap();
