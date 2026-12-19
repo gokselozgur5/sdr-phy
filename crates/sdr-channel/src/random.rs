@@ -1,7 +1,10 @@
 //! Replayable 64-bit words for offline simulation.
 
+use sdr_dsp::PhyError;
+
 /// A Xoshiro256StarStar stream for deterministic simulation.
 pub struct RandomSource {
+    seed: u64,
     state: [u64; 4],
 }
 
@@ -17,7 +20,7 @@ impl RandomSource {
             word = (word ^ (word >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
             word ^ (word >> 31)
         });
-        Self { state }
+        Self { seed, state }
     }
 
     /// Returns the next raw word and advances the stream by one position.
@@ -34,5 +37,31 @@ impl RandomSource {
         state[3] = state[3].rotate_left(45);
 
         result
+    }
+
+    /// Restarts the stream at its original seed.
+    pub fn reset(&mut self) {
+        *self = Self::new(self.seed);
+    }
+
+    /// Writes `count` consecutive words and returns the number written.
+    ///
+    /// Only the first `count` elements are written. A zero count leaves
+    /// both the output and the stream unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PhyError::BufferTooSmall`] if the output is too short,
+    /// leaving both the output and the stream unchanged.
+    pub fn fill(&mut self, count: usize, output: &mut [u64]) -> Result<usize, PhyError> {
+        let provided = output.len();
+        let samples = output.get_mut(..count).ok_or(PhyError::BufferTooSmall {
+            required: count,
+            provided,
+        })?;
+        for sample in samples {
+            *sample = self.next_u64();
+        }
+        Ok(count)
     }
 }
