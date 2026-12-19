@@ -33,12 +33,7 @@ impl ConvolutionalEncoder {
         if input.iter().any(|&bit| bit > 1) {
             return Err(PhyError::InvalidParameter("input bit"));
         }
-        if output.len() < required {
-            return Err(PhyError::BufferTooSmall {
-                required,
-                provided: output.len(),
-            });
-        }
+        check_output_len(required, output.len())?;
         let (pairs, _) = output[..required].as_chunks_mut::<2>();
         for (&bit, pair) in input.iter().zip(pairs) {
             self.history = (self.history >> 1) | (bit << 6);
@@ -62,4 +57,11 @@ impl ConvolutionalEncoder {
 
 pub(crate) fn generator_bits(register: u8) -> [u8; 2] {
     [0o171, 0o133].map(|generator| ((register & generator).count_ones() % 2) as u8)
+}
+
+pub(crate) fn check_output_len(required: usize, provided: usize) -> Result<(), PhyError> {
+    if provided < required {
+        return Err(PhyError::BufferTooSmall { required, provided });
+    }
+    Ok(())
 }
