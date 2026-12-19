@@ -25,6 +25,33 @@ fn sample(mixer: &mut NcoMixer) -> Iq32 {
     output[0]
 }
 
+fn compare_partitions(whole: &mut NcoMixer, split: &mut NcoMixer) {
+    let input = [Iq32 { re: 0.75, im: -0.5 }; 17];
+    let mut expected = [Iq32::default(); 17];
+    let mut actual = expected;
+    assert_eq!(whole.process(&input, &mut expected), Ok(17));
+    let mut start = 0;
+    for count in [1, 0, 3, 5, 8] {
+        let end = start + count;
+        assert_eq!(
+            split.process(&input[start..end], &mut actual[start..end]),
+            Ok(count)
+        );
+        start = end;
+    }
+    assert_eq!(actual, expected);
+    assert_eq!(sample(split), sample(whole));
+}
+
+#[test]
+fn phase_is_independent_of_partition() {
+    for frequency in [1.3, -1.3] {
+        let mut whole = NcoMixer::new(8.0, frequency).unwrap();
+        let mut split = NcoMixer::new(8.0, frequency).unwrap();
+        compare_partitions(&mut whole, &mut split);
+    }
+}
+
 #[test]
 fn short_buffer_preserves_output_and_phase() {
     let mut mixer = NcoMixer::new(8.0, 2.0).unwrap();
