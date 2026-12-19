@@ -104,3 +104,51 @@ fn waveform(samples_per_symbol: usize, ppm: i32) -> Vec<sdr_dsp::Iq32> {
         })
         .collect()
 }
+
+const DEADLINE: usize = 300;
+const LOCK_WINDOW: usize = 64;
+const MAX_RMS: f64 = 0.04;
+
+fn rms(errors: &[f64]) -> f64 {
+    (errors.iter().map(|error| error.powi(2)).sum::<f64>() / errors.len() as f64).sqrt()
+}
+
+fn certify(name: &str, ppm: i32, errors: &[f64]) {
+    let case = format!("{name}, {ppm:+} ppm, seed {SEED:#018x}");
+    assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
+    // Count the final observation of the first sustained qualifying window.
+    let bad_window = |window: &[f64]| {
+        let value = rms(window);
+        !value.is_finite() || value >= MAX_RMS
+    };
+    let convergence = match errors.windows(LOCK_WINDOW).rposition(bad_window) {
+        None => Some(LOCK_WINDOW),
+        Some(last) if last + LOCK_WINDOW < errors.len() => Some(last + LOCK_WINDOW + 1),
+        Some(_) => None,
+    };
+    let steady = rms(&errors[DEADLINE..]);
+    let first_bad_window = errors
+        .windows(LOCK_WINDOW)
+        .enumerate()
+        .skip(DEADLINE - LOCK_WINDOW)
+        .find(|(_, window)| bad_window(window))
+        .map(|(start, window)| (start + LOCK_WINDOW - 1, rms(window)));
+    let first_slip = errors
+        .iter()
+        .copied()
+        .enumerate()
+        .skip(DEADLINE)
+        .find(|(_, error)| !error.is_finite() || error.abs() >= 0.5);
+    let report = format!(
+        "{case}: convergence={convergence:?} observations, steady RMS={steady:.6} T, \
+         first failing window (end index, RMS)={first_bad_window:?}, \
+         first half-symbol excursion (index, error)={first_slip:?}"
+    );
+    eprintln!("{report}");
+    assert!(
+        convergence.is_some_and(|count| count <= DEADLINE)
+            && steady < MAX_RMS
+            && first_slip.is_none(),
+        "{report}"
+    );
+}
