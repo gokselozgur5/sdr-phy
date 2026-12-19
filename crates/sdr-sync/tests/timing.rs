@@ -238,19 +238,29 @@ fn check_linear_symbol_clock(
     Ok(())
 }
 
+fn gardner_positions(
+    ppm: i32,
+    seed: u64,
+    mut timing: sdr_sync::acquisition::GardnerAcquisition,
+    length: usize,
+) -> Vec<f64> {
+    let mut positions = vec![1.0];
+    positions.extend(
+        waveform(2, ppm, seed)
+            .into_iter()
+            .filter_map(|sample| timing.push(sample))
+            .take(length - 1),
+    );
+    positions
+}
+
 fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
     use sdr_sync::acquisition::GardnerAcquisition;
 
     const LOOKAHEAD: usize = 168;
     const DETECTOR_DELAY: usize = 3;
-    let mut timing = GardnerAcquisition::new(0.032, 64, 0.028, 0.00003)?;
-    let mut raw_positions = vec![1.0];
-    raw_positions.extend(
-        waveform(2, ppm, seed)
-            .into_iter()
-            .filter_map(|sample| timing.push(sample))
-            .take(SYMBOLS + LOOKAHEAD - 1),
-    );
+    let timing = GardnerAcquisition::new(0.032, 64, 0.028, 0.00003)?;
+    let raw_positions = gardner_positions(ppm, seed, timing, SYMBOLS + LOOKAHEAD);
     check_linear_symbol_clock(
         "Gardner",
         ppm,
