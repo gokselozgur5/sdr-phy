@@ -41,3 +41,49 @@ fn channel_samples_are_reproducible_and_finite() {
         assert_eq!(pair, second.normal_pair());
     }
 }
+
+const PAYLOAD_BYTES: usize = 128;
+const PAYLOAD_BITS: usize = 8 * PAYLOAD_BYTES;
+const HEADER_BITS: usize = 32;
+const FRAME_BYTES: usize = PAYLOAD_BYTES + 8;
+const FRAME_BITS: usize = 8 * FRAME_BYTES;
+const CODED_BITS: usize = 2 * (FRAME_BITS + 6);
+
+fn byte_bits(byte: u8) -> [u8; 8] {
+    std::array::from_fn(|index| (byte >> (7 - index)) & 1)
+}
+
+fn encode_payload(payload: &[u8; PAYLOAD_BYTES]) -> Result<[u8; CODED_BITS], sdr_dsp::PhyError> {
+    let mut frame = [0; FRAME_BYTES];
+    assert_eq!(sdr_fec::encode_frame(payload, &mut frame)?, FRAME_BYTES);
+
+    let mut bits = [0; FRAME_BITS];
+    for (output, byte) in bits.as_chunks_mut::<8>().0.iter_mut().zip(frame) {
+        output.copy_from_slice(&byte_bits(byte));
+    }
+
+    let mut encoder = sdr_fec::ConvolutionalEncoder::new();
+    let mut coded = [0; CODED_BITS];
+    let (body, tail) = coded.split_at_mut(2 * FRAME_BITS);
+    assert_eq!(encoder.encode(&bits, body)?, body.len());
+    assert_eq!(encoder.terminate(tail)?, tail.len());
+    Ok(coded)
+}
+
+#[test]
+fn noiseless_frame_recovers_payload_at_the_header_boundary() -> Result<(), sdr_dsp::PhyError> {
+    let payload = std::array::from_fn(|index| (index * 29) as u8);
+    let soft = encode_payload(&payload)?.map(|bit| if bit == 0 { -32 } else { 32 });
+    let mut decoded = [2; FRAME_BITS + 1];
+
+    assert_eq!(
+        sdr_fec::decode_terminated(&soft, CODED_BITS / 2, &mut decoded)?,
+        FRAME_BITS
+    );
+    let decisions = &decoded[HEADER_BITS..HEADER_BITS + PAYLOAD_BITS];
+    for (actual, byte) in decisions.as_chunks::<8>().0.iter().zip(payload) {
+        assert_eq!(actual, &byte_bits(byte));
+    }
+    assert_eq!(decoded[FRAME_BITS], 2);
+    Ok(())
+}
