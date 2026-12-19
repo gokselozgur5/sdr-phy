@@ -21,3 +21,10 @@ version = "0.1.0"
 dependencies = [
  "sdr-dsp",
 ]
+
+[[package]]
+name = "sdr-mod"
+version = "0.1.0"
+dependencies = [
+ "sdr-dsp",
+]
