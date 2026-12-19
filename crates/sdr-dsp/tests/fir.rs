@@ -73,3 +73,30 @@ fn reset_matches_a_fresh_filter() {
     assert_eq!(fresh.process(&input, &mut expected), Ok(2));
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn rejects_empty_and_nonfinite_taps() {
+    assert!(matches!(
+        Fir::new(&[]),
+        Err(PhyError::InvalidParameter("taps"))
+    ));
+    for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(matches!(
+            Fir::new(&[1.0, invalid]),
+            Err(PhyError::InvalidParameter("taps"))
+        ));
+    }
+}
+
+#[test]
+fn a_single_tap_scales_both_components() {
+    let mut fir = Fir::new(&[-2.0]).unwrap();
+    let input = [Iq32 { re: 1.0, im: -3.0 }, Iq32 { re: 4.0, im: 2.0 }];
+    let mut output = [Iq32::default(); 2];
+
+    assert_eq!(fir.process(&input, &mut output), Ok(2));
+    assert_eq!(
+        output,
+        [Iq32 { re: -2.0, im: 6.0 }, Iq32 { re: -8.0, im: -4.0 }]
+    );
+}
