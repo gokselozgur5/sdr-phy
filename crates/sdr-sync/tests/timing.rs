@@ -157,9 +157,21 @@ fn fitted_errors(
     Ok(errors)
 }
 
-fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], observation_latency: usize) {
+fn certify(
+    name: &str,
+    ppm: i32,
+    seed: u64,
+    raw_positions: &[f64],
+    lookahead: usize,
+    detector_latency: usize,
+) -> Result<(), sdr_dsp::PhyError> {
     let case = format!("{name}, {ppm:+} ppm, seed {seed:#018x}");
+    let errors = fitted_errors(raw_positions, ppm, lookahead).inspect_err(|error| {
+        eprintln!("{case}: timing trace failed: {error:?}");
+    })?;
     assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
+    assert_eq!(raw_positions[1], 2.0, "{case}: first detector position");
+    let observation_latency = lookahead + detector_latency;
     assert_eq!(errors[0], 0.45, "{case}: initial timing offset");
     // Count the final observation of the first sustained qualifying window.
     let bad_window = |window: &[f64]| {
@@ -201,6 +213,7 @@ fn certify(name: &str, ppm: i32, seed: u64, errors: &[f64], observation_latency:
             && first_slip.is_none(),
         "{report}"
     );
+    Ok(())
 }
 
 fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
@@ -216,9 +229,14 @@ fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
             .filter_map(|sample| timing.push(sample))
             .take(SYMBOLS + LOOKAHEAD - 1),
     );
-    let errors = fitted_errors(&raw_positions, ppm, LOOKAHEAD)?;
-    certify("Gardner", ppm, seed, &errors, DETECTOR_DELAY + LOOKAHEAD);
-    Ok(())
+    certify(
+        "Gardner",
+        ppm,
+        seed,
+        &raw_positions,
+        LOOKAHEAD,
+        DETECTOR_DELAY,
+    )
 }
 
 #[test]
@@ -266,15 +284,14 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
         raw_positions.push(left as f64 + f64::from(fraction));
         cursor += timing.push(sample, decision);
     }
-    let errors = fitted_errors(&raw_positions, ppm, LOOKAHEAD)?;
     certify(
         "Mueller and Muller",
         ppm,
         seed,
-        &errors,
-        INTERPOLATION_DELAY + LOOKAHEAD,
-    );
-    Ok(())
+        &raw_positions,
+        LOOKAHEAD,
+        INTERPOLATION_DELAY,
+    )
 }
 
 #[test]
