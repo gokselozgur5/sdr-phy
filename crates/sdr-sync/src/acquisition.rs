@@ -161,10 +161,36 @@ impl LinearSymbolClock {
             mean,
             cross,
         };
-        if !mean.is_finite() || !cross.is_finite() {
+        if !mean.is_finite()
+            || !cross.is_finite()
+            || next.position_at(1).is_none()
+            || next.position_at(count).is_none()
+        {
             return Err(PhyError::InvalidParameter("clock fit"));
         }
         *self = next;
         Ok(())
+    }
+
+    /// Estimates an observed 1-based symbol using all centers received so far.
+    ///
+    /// For bounded lookahead of at most `limit` centers, query symbol `j`
+    /// when `j + min(j - 1, limit)` centers have arrived.
+    pub fn position_at(&self, symbol: usize) -> Option<f64> {
+        if symbol == 0 || symbol > self.count {
+            return None;
+        }
+        if self.count == 1 {
+            return Some(self.last);
+        }
+        let n = self.count as f64;
+        let slope = self.cross / (n * (n * n - 1.0) / 12.0);
+        let position = self.mean + (symbol as f64 - (n + 1.0) * 0.5) * slope;
+        position.is_finite().then_some(position)
+    }
+
+    /// Clears all observations and restarts numbering at symbol 1.
+    pub fn reset(&mut self) {
+        *self = Self::default();
     }
 }
