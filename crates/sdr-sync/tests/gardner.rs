@@ -137,3 +137,18 @@ fn rejects_invalid_initial_phase_and_gain() {
         ));
     }
 }
+
+#[test]
+fn feedback_changes_the_interpolated_symbol_value() {
+    let mut recovery = GardnerTiming::new(0.0, 1.0).unwrap();
+    let mut symbols = (0..7).filter_map(|index| {
+        recovery.push(Iq32 {
+            re: index as f32,
+            im: 0.0,
+        })
+    });
+    assert_eq!(symbols.next().unwrap().re, 1.0);
+    assert_eq!(symbols.next().unwrap().re, 3.0);
+    assert_eq!(symbols.next().unwrap().re, 4.5);
+    assert_eq!(symbols.next(), None);
+}
