@@ -54,6 +54,48 @@ fn check_chunks(
     assert_eq!(start, input.len(), "{context}");
 }
 
+fn check_stream<B: DspBlock<In = Iq32, Out = Iq32>>(
+    make: impl Fn() -> B,
+    input: &[Iq32],
+    expected: &[(usize, Iq32)],
+    name: &str,
+) {
+    check_chunks(
+        &mut make(),
+        input,
+        expected,
+        &[input.len()],
+        &format!("{name} fresh"),
+    );
+
+    check_chunks(
+        &mut make(),
+        input,
+        expected,
+        &[0, 1, 1, 0, 5, 3, 13, 0],
+        &format!("{name} chunked"),
+    );
+
+    // Two inputs leave filter history and an incomplete decimation group.
+    let mut restarted = make();
+    let prefix = &input[..2];
+    check_chunks(
+        &mut restarted,
+        prefix,
+        expected,
+        &[2],
+        &format!("{name} before reset"),
+    );
+    restarted.reset();
+    check_chunks(
+        &mut restarted,
+        input,
+        expected,
+        &[input.len()],
+        &format!("{name} after reset"),
+    );
+}
+
 #[test]
 fn mixer_matches_absolute_phase() {
     let input = input();
@@ -69,11 +111,5 @@ fn mixer_matches_absolute_phase() {
         expected_outputs.push((index, expected));
     }
     let make = || NcoMixer::new(rate, frequency).unwrap();
-    check_chunks(
-        &mut make(),
-        &input,
-        &expected_outputs,
-        &[input.len()],
-        "mixer whole",
-    );
+    check_stream(make, &input, &expected_outputs, "mixer");
 }
