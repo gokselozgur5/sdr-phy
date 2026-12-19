@@ -43,6 +43,7 @@ fn dot(a: Iq32, b: Iq32) -> f64 {
 /// Decision-directed timing feedback for samples already interpolated at symbol centers.
 pub struct MuellerMullerTiming {
     detector: MuellerMullerDetector,
+    initial_fraction: f64,
     phase: f64,
     drift: f64,
     proportional_gain: f64,
@@ -62,11 +63,23 @@ impl MuellerMullerTiming {
         }
         Ok(Self {
             detector: MuellerMullerDetector::default(),
+            initial_fraction: 0.0,
             phase: 0.0,
             drift: 0.0,
             proportional_gain,
             integral_gain,
         })
+    }
+
+    /// Sets the starting and reset interpolation fraction in [0, 1).
+    /// Clears any accumulated feedback and previous observation.
+    pub fn with_initial_fraction(mut self, fraction: f64) -> Result<Self, PhyError> {
+        if !(0.0..1.0).contains(&fraction) {
+            return Err(PhyError::InvalidParameter("initial_fraction"));
+        }
+        self.initial_fraction = fraction;
+        self.reset();
+        Ok(self)
     }
 
     /// Returns the next interpolation fraction in [0, 1), in input samples.
@@ -85,5 +98,12 @@ impl MuellerMullerTiming {
         let advance = position as usize;
         self.phase = position - advance as f64;
         advance
+    }
+
+    /// Restores the initial fraction and clears drift and decision history.
+    pub fn reset(&mut self) {
+        self.phase = self.initial_fraction;
+        self.drift = 0.0;
+        self.detector.reset();
     }
 }
