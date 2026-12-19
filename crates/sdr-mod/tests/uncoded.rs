@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use sdr_dsp::{Iq32, PhyError};
-use sdr_mod::{ConstellationMapper, Psk};
+use sdr_mod::{ConstellationMapper, Psk, Qam16};
 
 const TARGET_BER: f64 = 1e-4;
 
@@ -240,4 +240,16 @@ fn coherent_psk_detection_tracks_awgn_theory() {
         };
         check_sweep(&psk, detect, 0, (2.0, 1.0), 0.5, 8.90);
     }
+}
+
+#[test]
+fn coherent_gray_16qam_detection_tracks_awgn_theory() {
+    check_sweep(
+        &Qam16,
+        |s, v, l| Qam16.demap_maxlog(s, v, l),
+        4,
+        (0.8, 0.75),
+        0.6,
+        12.80,
+    );
 }
