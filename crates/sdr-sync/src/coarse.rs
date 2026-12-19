@@ -46,7 +46,7 @@ pub fn estimate_coarse_frequency(
     min_mean_power: f64,
     min_correlation: f64,
 ) -> Result<f64, CoarseFrequencyError> {
-    use std::f64::consts::{PI, TAU};
+    use std::f64::consts::TAU;
 
     if first.is_empty() || first.len() != second.len() {
         return Err(CoarseFrequencyError::InvalidLength);
@@ -79,7 +79,12 @@ pub fn estimate_coarse_frequency(
     if correlation == 0.0 || min_correlation - correlation > roundoff {
         return Err(CoarseFrequencyError::InsufficientCorrelation);
     }
-    let phase = imag.atan2(real);
-    let phase = if phase == PI { -PI } else { phase };
-    Ok(phase / (TAU * period))
+    let bound = 0.5 / period;
+    if real < 0.0 && imag == 0.0 {
+        return Ok(-bound);
+    }
+
+    // A phase just below PI can round to PI. Keep it inside the interval.
+    let offset = (imag.atan2(real) / TAU) / period;
+    Ok(offset.clamp(-bound, bound.next_down()))
 }
