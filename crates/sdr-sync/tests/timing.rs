@@ -63,7 +63,8 @@ fn sample_clock_starts_late_and_preserves_drift_direction() {
     let mut positions: Vec<_> = (0..SYMBOLS + 2).map(|j| 2.0 * j as f64).collect();
     positions[0] = 1.0;
     positions[4] += 1.0;
-    let errors = fitted_errors(&positions, 0, 2).expect("valid increasing positions");
+    let errors =
+        fitted_errors(&positions, 0, Lookahead::Growing(2)).expect("valid increasing positions");
     assert_eq!(errors[0], 0.45);
     assert_eq!(errors[1], clock_time(2.0, 2, 0) - 1.0);
     assert_eq!(errors[2], clock_time(4.0, 2, 0) - 2.0);
@@ -122,16 +123,32 @@ fn rms(errors: &[f64]) -> f64 {
     (errors.iter().map(|error| error.powi(2)).sum::<f64>() / errors.len() as f64).sqrt()
 }
 
-// Measure the constant-rate clock estimate with bounded lookahead.
+#[derive(Clone, Copy)]
+enum Lookahead {
+    // Gardner uses the full lookahead starting with symbol 1.
+    Fixed(usize),
+    // Mueller-Muller starts at symbol 1 with no lookahead and grows to the limit.
+    Growing(usize),
+}
+
+impl Lookahead {
+    fn limit(self) -> usize {
+        match self {
+            Self::Fixed(limit) | Self::Growing(limit) => limit,
+        }
+    }
+}
+
+// Measure the constant-rate clock estimate using the selected observation schedule.
 fn fitted_errors(
     raw_positions: &[f64],
     ppm: i32,
-    lookahead: usize,
+    lookahead: Lookahead,
 ) -> Result<Vec<f64>, sdr_dsp::PhyError> {
     use sdr_dsp::PhyError;
     use sdr_sync::acquisition::LinearSymbolClock;
 
-    let required = SYMBOLS + lookahead;
+    let required = SYMBOLS + lookahead.limit();
     if raw_positions.len() < required {
         return Err(PhyError::BufferTooSmall {
             required,
@@ -144,7 +161,11 @@ fn fitted_errors(
     errors.push(clock_time(raw_positions[0], 2, ppm));
     let mut next = 1;
     for symbol in 1..SYMBOLS {
-        let end = symbol + (symbol - 1).min(lookahead);
+        let end = symbol
+            + match lookahead {
+                Lookahead::Fixed(limit) => limit,
+                Lookahead::Growing(limit) => (symbol - 1).min(limit),
+            };
         for &position in &raw_positions[next..=end] {
             fit.push(position)?;
         }
@@ -162,7 +183,7 @@ fn certify(
     ppm: i32,
     seed: u64,
     raw_positions: &[f64],
-    lookahead: usize,
+    lookahead: Lookahead,
     detector_latency: usize,
 ) -> Result<(), sdr_dsp::PhyError> {
     let case = format!("{name}, {ppm:+} ppm, seed {seed:#018x}");
@@ -171,7 +192,7 @@ fn certify(
     })?;
     assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
     assert_eq!(raw_positions[1], 2.0, "{case}: first detector position");
-    let observation_latency = lookahead + detector_latency;
+    let observation_latency = lookahead.limit() + detector_latency;
     assert_eq!(errors[0], 0.45, "{case}: initial timing offset");
     // Count the final observation of the first sustained qualifying window.
     let bad_window = |window: &[f64]| {
@@ -219,9 +240,9 @@ fn certify(
 fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
     use sdr_sync::acquisition::GardnerAcquisition;
 
-    const LOOKAHEAD: usize = 112;
+    const LOOKAHEAD: usize = 168;
     const DETECTOR_DELAY: usize = 3;
-    let mut timing = GardnerAcquisition::new(0.012, 64, 0.014, 0.00002)?;
+    let mut timing = GardnerAcquisition::new(0.032, 64, 0.028, 0.00003)?;
     let mut raw_positions = vec![1.0];
     raw_positions.extend(
         waveform(2, ppm, seed)
@@ -234,7 +255,7 @@ fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
         ppm,
         seed,
         &raw_positions,
-        LOOKAHEAD,
+        Lookahead::Fixed(LOOKAHEAD),
         DETECTOR_DELAY,
     )
 }
@@ -254,7 +275,7 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
     use sdr_sync::{farrow::CubicFarrow, mueller::MuellerMullerTiming};
 
     const SAMPLES_PER_SYMBOL: usize = 2;
-    const LOOKAHEAD: usize = 160;
+    const LOOKAHEAD: usize = 144;
     const INTERPOLATION_DELAY: usize = 1;
     let input = waveform(SAMPLES_PER_SYMBOL, ppm, seed);
     let mut timing = MuellerMullerTiming::centered_acquisition(0.012, 0.000016)?;
@@ -289,7 +310,7 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
         ppm,
         seed,
         &raw_positions,
-        LOOKAHEAD,
+        Lookahead::Growing(LOOKAHEAD),
         INTERPOLATION_DELAY,
     )
 }
