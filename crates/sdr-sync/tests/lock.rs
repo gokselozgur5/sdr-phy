@@ -216,3 +216,53 @@ fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
     }
     Ok(())
 }
+
+#[test]
+fn reacquires_after_phase_step_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
+    const STEP_INDEX: usize = 512;
+    const SUSTAINED: usize = 32;
+    const DEADLINE: usize = 250;
+    const SETTLING: usize = 512;
+    const JITTER_SYMBOLS: usize = 4096;
+
+    let gains = sdr_sync::carrier::CostasGains::new(0.05, 0.0005, 0.1)?;
+    for cycles in [-0.05, 0.05] {
+        let mut locked_branch = None;
+        let mut consecutive = 0;
+        let mut lock = None;
+        let mut squared_error = 0.0;
+        // Verify the final 32 prefix symbols, then keep tracking on the same
+        // phase branch. The first stepped symbol has elapsed time one.
+        for (tick, error, inverted) in track_burst(cycles, gains, STEP_INDEX)
+            .take(STEP_INDEX + SETTLING + JITTER_SYMBOLS - PREAMBLE)
+            .skip(STEP_INDEX - SUSTAINED - PREAMBLE)
+        {
+            let case = || format!("CFO {cycles:+}, seed {SEED:#018x}, symbol {tick}");
+            assert!(error.is_finite(), "{}: nonfinite residual", case());
+            let branch = *locked_branch.get_or_insert(inverted);
+            assert_eq!(inverted, branch, "{}: cycle slip", case());
+            let within_lock = error.abs() <= 10_f64.to_radians();
+            if tick <= STEP_INDEX {
+                let degrees = error.to_degrees();
+                assert!(within_lock, "{}: prefix error {degrees:.3} deg", case());
+                continue;
+            }
+            let elapsed = tick - STEP_INDEX;
+            assert!(elapsed != 1 || !within_lock, "{}: no phase step", case());
+            consecutive = if within_lock { consecutive + 1 } else { 0 };
+            if consecutive == SUSTAINED {
+                lock.get_or_insert(elapsed);
+            }
+            assert!(elapsed != DEADLINE || lock.is_some(), "{}: no lock", case());
+            if elapsed > SETTLING {
+                squared_error += error * error;
+            }
+        }
+        let elapsed = lock.expect("reacquisition was required at the deadline");
+        let rms = (squared_error / JITTER_SYMBOLS as f64).sqrt().to_degrees();
+        let result = format!("CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, reacquired after {elapsed} symbols, RMS {rms:.3} degrees");
+        eprintln!("{result}");
+        assert!(rms < 2.5, "{result} exceeds the residual jitter limit");
+    }
+    Ok(())
+}
