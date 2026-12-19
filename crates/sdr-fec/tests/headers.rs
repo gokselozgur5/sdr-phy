@@ -91,3 +91,40 @@ fn rejects_every_single_bit_flip_and_recovers_at_the_next_boundary() {
         }
     }
 }
+
+#[test]
+fn rejects_inconsistent_and_oversized_lengths_at_the_header_boundary() {
+    use sdr_dsp::PhyError;
+
+    let mut workspace = [0; FRAME.len()];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    for (header, reason) in [
+        ([9, 0, 0xff, 0xff], "frame length complement"),
+        ([10, 0, 0xf5, 0xff], "frame length exceeds workspace"),
+        ([0xff, 0xff, 0, 0], "frame length exceeds workspace"),
+    ] {
+        let mut tail = vec![header[3]];
+        tail.extend_from_slice(&FRAME);
+        let mut output = [SENTINEL; 10];
+
+        assert_eq!(
+            parser.feed(&header[..3], &mut output),
+            (3, Ok(None)),
+            "{header:02x?}"
+        );
+        assert_eq!(output, [SENTINEL; 10], "{header:02x?}");
+        let (consumed, result) = parser.feed(&tail, &mut output);
+        assert_eq!(
+            (consumed, result),
+            (1, Err(PhyError::InvalidParameter(reason))),
+            "{header:02x?}"
+        );
+        assert_eq!(output, [SENTINEL; 10], "{header:02x?}");
+        assert_eq!(
+            parser.feed(&tail[consumed..], &mut output),
+            (FRAME.len(), Ok(Some(PAYLOAD.len()))),
+            "{header:02x?}"
+        );
+        assert_eq!(&output, b"123456789\xa5", "{header:02x?}");
+    }
+}
