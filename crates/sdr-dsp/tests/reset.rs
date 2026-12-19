@@ -21,13 +21,44 @@ fn assert_sample(actual: Iq32, expected: Iq32, context: &str, input_index: usize
     );
 }
 
+fn check_chunks(
+    block: &mut impl DspBlock<In = Iq32, Out = Iq32>,
+    input: &[Iq32],
+    expected: &[(usize, Iq32)],
+    chunks: &[usize],
+    context: &str,
+) {
+    let mut start = 0;
+    for &len in chunks {
+        let end = start + len;
+        let first = expected.partition_point(|&(index, _)| index < start);
+        let last = expected.partition_point(|&(index, _)| index < end);
+        let expected = &expected[first..last];
+        let mut output = vec![SENTINEL; expected.len() + 3];
+        let chunk = &input[start..end];
+        assert_eq!(
+            block.process(chunk, &mut output),
+            Ok(expected.len()),
+            "{context}, input range {start}..{end}: {chunk:?}"
+        );
+        for (&actual, &(index, reference)) in output.iter().zip(expected) {
+            assert_sample(actual, reference, context, index);
+        }
+        assert_eq!(
+            output[expected.len()..],
+            [SENTINEL; 3],
+            "{context}, input range {start}..{end}"
+        );
+        start = end;
+    }
+    assert_eq!(start, input.len(), "{context}");
+}
+
 #[test]
 fn mixer_matches_absolute_phase() {
     let input = input();
     let (rate, frequency) = (12.5, -2.3);
-    let mut mixer = NcoMixer::new(rate, frequency).unwrap();
-    let mut output = [SENTINEL; 26];
-    assert_eq!(mixer.process(&input, &mut output), Ok(input.len()));
+    let mut expected_outputs = Vec::new();
     for (index, sample) in input.iter().enumerate() {
         let (sin, cos) = (std::f64::consts::TAU * index as f64 * frequency / rate).sin_cos();
         let (re, im) = (f64::from(sample.re), f64::from(sample.im));
@@ -35,7 +66,14 @@ fn mixer_matches_absolute_phase() {
             re: (re * cos - im * sin) as f32,
             im: (re * sin + im * cos) as f32,
         };
-        assert_sample(output[index], expected, "mixer", index);
+        expected_outputs.push((index, expected));
     }
-    assert_eq!(output[input.len()..], [SENTINEL; 3]);
+    let make = || NcoMixer::new(rate, frequency).unwrap();
+    check_chunks(
+        &mut make(),
+        &input,
+        &expected_outputs,
+        &[input.len()],
+        "mixer whole",
+    );
 }
