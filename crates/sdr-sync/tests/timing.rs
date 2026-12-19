@@ -343,3 +343,13 @@ fn mueller_muller_positive_clock_drift_seed_8fb3() -> Result<(), sdr_dsp::PhyErr
 fn mueller_muller_negative_clock_drift_seed_8fb3() -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(-200, 0x8fb3_45d2_4edd_515b)
 }
+
+#[test]
+fn gardner_negative_clock_drift_seed_d851() -> Result<(), sdr_dsp::PhyError> {
+    gardner_pull_in(-200, 0xd851_9253_ac1f_1160)
+}
+
+#[test]
+fn mueller_muller_positive_clock_drift_seed_42fe() -> Result<(), sdr_dsp::PhyError> {
+    mueller_muller_pull_in(200, 0x42fe_19b7_a100_962e)
+}
