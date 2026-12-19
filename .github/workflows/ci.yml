@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+      - name: Check formatting
+        run: cargo +stable fmt --all -- --check
+      - name: Lint workspace
+        run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test workspace
+        run: cargo +stable test --locked --workspace
+      - name: Test release workspace
+        run: cargo +stable test --locked --workspace --release
+      - name: Check WebAssembly target
+        run: cargo +stable check --locked -p sdr-dsp --target wasm32-unknown-unknown
