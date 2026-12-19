@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_fec::Whitener;
 
 #[test]
@@ -40,4 +41,32 @@ fn continues_across_partial_bytes_and_reverses() {
     assert_eq!(dewhitener.apply(&second, &mut second_source, 11), Ok(11));
     assert_eq!(first_source, [0xb5]);
     assert_eq!(second_source, [0xa3, 0x5f]);
+}
+
+#[test]
+fn rejects_zero_seed() {
+    assert!(matches!(
+        Whitener::new(0),
+        Err(PhyError::InvalidParameter("seed"))
+    ));
+}
+
+#[test]
+fn preserves_output_and_state_after_invalid_lengths() {
+    let mut whitener = Whitener::new(1).unwrap();
+    let mut output = [0xaa; 2];
+    assert_eq!(
+        whitener.apply(&[0; 2], &mut output[..1], 9),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(
+        whitener.apply(&[0], &mut output, 9),
+        Err(PhyError::InvalidParameter("bit_len"))
+    );
+    assert_eq!(output, [0xaa; 2]);
+    assert_eq!(whitener.apply(&[0; 2], &mut output, 16), Ok(16));
+    assert_eq!(output, [0x01, 0x8d]);
 }
