@@ -30,3 +30,52 @@ impl fmt::Display for CoarseFrequencyError {
 }
 
 impl std::error::Error for CoarseFrequencyError {}
+
+/// Estimates the signed frequency offset in cycles per sample from two
+/// consecutive, aligned copies of a preamble. Positive means increasing phase.
+/// For a period of N samples, the result is in [-1/(2N), 1/(2N)).
+/// Offsets separated by integer multiples of 1/N are indistinguishable.
+///
+/// Both periods need mean squared magnitude at least `min_mean_power`
+/// (finite and positive). The normalized correlation magnitude must be at
+/// least `min_correlation` (in (0, 1]).
+pub fn estimate_coarse_frequency(
+    first: &[sdr_dsp::Iq32],
+    second: &[sdr_dsp::Iq32],
+    min_mean_power: f64,
+    min_correlation: f64,
+) -> Result<f64, CoarseFrequencyError> {
+    use std::f64::consts::{PI, TAU};
+
+    if first.is_empty() || first.len() != second.len() {
+        return Err(CoarseFrequencyError::InvalidLength);
+    }
+    if !(min_mean_power.is_finite()
+        && min_mean_power > 0.0
+        && 0.0 < min_correlation
+        && min_correlation <= 1.0)
+    {
+        return Err(CoarseFrequencyError::InvalidThreshold);
+    }
+    let (mut real, mut imag, mut first_energy, mut second_energy) = (0.0_f64, 0.0, 0.0, 0.0);
+    for (a, b) in first.iter().zip(second) {
+        let (ar, ai, br, bi) = (a.re as f64, a.im as f64, b.re as f64, b.im as f64);
+        if ![ar, ai, br, bi].into_iter().all(f64::is_finite) {
+            return Err(CoarseFrequencyError::NonFiniteSample);
+        }
+        real += ar * br + ai * bi;
+        imag += ar * bi - ai * br;
+        first_energy += ar * ar + ai * ai;
+        second_energy += br * br + bi * bi;
+    }
+    let period = first.len() as f64;
+    if first_energy.min(second_energy) / period < min_mean_power {
+        return Err(CoarseFrequencyError::InsufficientPower);
+    }
+    if real.hypot(imag) / (first_energy * second_energy).sqrt() < min_correlation {
+        return Err(CoarseFrequencyError::InsufficientCorrelation);
+    }
+    let phase = imag.atan2(real);
+    let phase = if phase == PI { -PI } else { phase };
+    Ok(phase / (TAU * period))
+}
