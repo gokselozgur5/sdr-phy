@@ -562,13 +562,17 @@ fn check_raw_timing(
 
 fn raw_timing_cases() -> impl Iterator<Item = (i32, u64)> {
     const INCREMENT: u64 = 0x9e37_79b9_7f4a_7c15;
-    const ADDITIONAL_SEEDS: [u64; 6] = [
+    const ADDITIONAL_SEEDS: [u64; 10] = [
         0xd851_9253_ac1f_1160,
         0x42fe_19b7_a100_962e,
         0x6ff4_550f_ba81_78d6,
         0x95f6_1294_f863_f988,
         0x8b2f_791b_338e_4aa6,
         0xf7de_260a_0a95_336a,
+        0x724d_6be6_a357_0f5b,
+        0x8fe6_dfa7_0826_109a,
+        0xe869_4aab_c087_aa1e,
+        0x9d22_ec99_d80a_7feb,
     ];
     (0..33)
         .map(|index| SEED.wrapping_add(INCREMENT.wrapping_mul(index)))
