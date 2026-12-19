@@ -118,3 +118,25 @@ fn aligned_loopback_meets_evm_limit() -> Result<(), PhyError> {
     }
     Ok(())
 }
+
+#[test]
+fn one_sample_early_degrades_loopback_evm() -> Result<(), PhyError> {
+    let symbols = seeded_symbols();
+    let start = CASCADE_DELAY / SAMPLES_PER_SYMBOL;
+    let window = start..start + symbols.len();
+    for roll_off in ROLL_OFFS {
+        let aligned = matched_loopback(&symbols, roll_off, 0)?;
+        // A leading zero makes each retained index sample the waveform one sample early.
+        let early = matched_loopback(&symbols, roll_off, 1)?;
+        let aligned_evm = evm_db(&symbols, &aligned[window.clone()]);
+        let early_evm = evm_db(&symbols, &early[window.clone()]);
+        eprintln!(
+            "roll-off {roll_off}, expected delay {CASCADE_DELAY} samples, RMS EVM aligned {aligned_evm:.2} dB, one sample early {early_evm:.2} dB"
+        );
+        assert!(
+            early_evm > aligned_evm,
+            "roll-off {roll_off}, RMS EVM should increase from {aligned_evm:.2} dB with a one-sample offset, got {early_evm:.2} dB"
+        );
+    }
+    Ok(())
+}
