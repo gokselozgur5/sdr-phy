@@ -100,6 +100,30 @@ impl MuellerMullerTiming {
         advance
     }
 
+    /// Updates from a batch of already interpolated (sample, decision) pairs.
+    ///
+    /// Writes one (integer advance, fractional phase) pair per observation.
+    /// A short output buffer leaves the loop and output untouched.
+    /// Use [Self::push] when each interpolation depends on the preceding update.
+    pub fn process(
+        &mut self,
+        input: &[(Iq32, Iq32)],
+        output: &mut [(usize, f64)],
+    ) -> Result<usize, PhyError> {
+        if output.len() < input.len() {
+            return Err(PhyError::BufferTooSmall {
+                required: input.len(),
+                provided: output.len(),
+            });
+        }
+
+        for (&(sample, decision), position) in input.iter().zip(output) {
+            let advance = self.push(sample, decision);
+            *position = (advance, self.fractional_phase());
+        }
+        Ok(input.len())
+    }
+
     /// Restores the initial fraction and clears drift and decision history.
     pub fn reset(&mut self) {
         self.phase = self.initial_fraction;
