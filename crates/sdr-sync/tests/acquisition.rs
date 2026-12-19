@@ -1,0 +1,42 @@
+use sdr_dsp::{DspBlock, Iq32, PhyError};
+use sdr_sync::{acquisition::GardnerAcquisition, mueller::MuellerMullerTiming};
+
+#[test]
+fn gardner_reports_original_sample_positions_after_warmup() {
+    let mut timing = GardnerAcquisition::new(0.1, 5, 0.01, 0.001).unwrap();
+    let positions: Vec<_> = (0..15)
+        .filter_map(|index| timing.push(Iq32::default()).map(|center| (index, center)))
+        .collect();
+    assert_eq!(positions, [(8, 2.0), (10, 4.0), (12, 6.0), (14, 8.0)]);
+}
+
+#[test]
+fn mueller_starts_at_the_centered_prior_and_restores_it_on_reset() {
+    let mut timing = MuellerMullerTiming::centered_acquisition(0.1, 0.01).unwrap();
+    let anchor = Iq32 { re: 1.0, im: 0.0 };
+    timing.push(anchor, anchor);
+    assert_eq!(1.0 + 2.0 * timing.fractional_phase(), 2.0);
+    assert_eq!(timing.push(Iq32::default(), anchor), 1);
+    assert!(timing.fractional_phase() < 0.5);
+    timing.reset();
+    assert_eq!(timing.fractional_phase(), 0.5);
+}
+
+#[test]
+fn centered_constructors_retain_typed_validation() {
+    for (acq, count, kp, ki, field) in [
+        (f32::NAN, 1, 0.01, 0.001, "gain"),
+        (0.1, 0, 0.01, 0.001, "acquisition_centers"),
+        (0.1, 1, 0.0, 0.001, "proportional_gain"),
+        (0.1, 1, 0.01, f32::INFINITY, "integral_gain"),
+    ] {
+        assert_eq!(
+            GardnerAcquisition::new(acq, count, kp, ki).err(),
+            Some(PhyError::InvalidParameter(field))
+        );
+    }
+    assert_eq!(
+        MuellerMullerTiming::centered_acquisition(0.1, -0.01).err(),
+        Some(PhyError::InvalidParameter("integral_gain"))
+    );
+}
