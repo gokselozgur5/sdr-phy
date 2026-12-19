@@ -152,3 +152,50 @@ fn feedback_changes_the_interpolated_symbol_value() {
     assert_eq!(symbols.next().unwrap().re, 4.5);
     assert_eq!(symbols.next(), None);
 }
+
+#[test]
+fn scheduled_handoff_matches_a_linear_signal_trace() {
+    let acquisition_gain = 0.003_f32;
+    let proportional_gain = 0.0002_f32;
+    let integral_gain = 0.00001_f32;
+    let mut timing =
+        GardnerTiming::with_tracking(0.25, acquisition_gain, 3, proportional_gain, integral_gain)
+            .unwrap();
+    // A linear signal interpolates to its absolute sample position.
+    // Compute center positions directly, with no streaming interpolator.
+    let mut center = 1.25_f64;
+    let mut midpoint = 0.0;
+    let mut previous = 0.0;
+    let mut drift = 0.0_f64;
+    let mut index = 0;
+    for sample_index in 0..40 {
+        let symbol = timing.push(Iq32 {
+            re: sample_index as f32,
+            im: 0.0,
+        });
+        if sample_index != center.floor() as usize + 2 {
+            assert_eq!(symbol, None);
+            continue;
+        }
+        assert!((f64::from(symbol.unwrap().re) - center).abs() < 5e-6);
+        let error = if index == 0 {
+            0.0
+        } else {
+            (previous - center) * midpoint
+        };
+        assert!((timing.timing_error() - error).abs() < 2e-4);
+        let correction = if index < 3 {
+            f64::from(acquisition_gain) * error
+        } else {
+            drift = (drift + f64::from(integral_gain) * error).clamp(-0.002, 0.002);
+            drift + f64::from(proportional_gain) * error
+        };
+        let half_period = 1.0 + correction.clamp(-0.25, 0.25);
+        previous = center;
+        midpoint = center + half_period;
+        center = midpoint + half_period;
+        assert!((timing.fractional_phase() - center.fract()).abs() < 5e-6);
+        index += 1;
+    }
+    assert!(index > 3);
+}
