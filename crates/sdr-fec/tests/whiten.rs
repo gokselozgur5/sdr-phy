@@ -22,3 +22,22 @@ fn known_trace_and_round_trip() {
     );
     assert_eq!(recovered, source);
 }
+
+#[test]
+fn continues_across_partial_bytes_and_reverses() {
+    let mut whitener = Whitener::new(1).unwrap();
+    let mut first = [0; 1];
+    let mut second = [0; 2];
+    assert_eq!(whitener.apply(&[0xb5], &mut first, 5), Ok(5));
+    assert_eq!(first, [0xb4]);
+    assert_eq!(whitener.apply(&[0xa3, 0x5f], &mut second, 11), Ok(11));
+    assert_eq!(second, [0xcb, 0x5b]);
+
+    let mut dewhitener = Whitener::new(1).unwrap();
+    let mut first_source = [0; 1];
+    let mut second_source = [0; 2];
+    assert_eq!(dewhitener.apply(&first, &mut first_source, 5), Ok(5));
+    assert_eq!(dewhitener.apply(&second, &mut second_source, 11), Ok(11));
+    assert_eq!(first_source, [0xb5]);
+    assert_eq!(second_source, [0xa3, 0x5f]);
+}
