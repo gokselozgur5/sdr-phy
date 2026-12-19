@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_fec::ConvolutionalEncoder;
 
 #[test]
@@ -44,4 +45,48 @@ fn reset_discards_all_six_history_bits() {
     let mut encoded = [2; 12];
     assert_eq!(encoder.encode(&[0; 6], &mut encoded), Ok(12));
     assert_eq!(encoded, [0; 12]);
+}
+
+#[test]
+fn rejected_calls_preserve_history_and_output() {
+    let mut encoder = ConvolutionalEncoder::new();
+    for (input, capacity, error) in [
+        (&[0, 2][..], 4, PhyError::InvalidParameter("input bit")),
+        (
+            &[0, 1][..],
+            3,
+            PhyError::BufferTooSmall {
+                required: 4,
+                provided: 3,
+            },
+        ),
+    ] {
+        encoder.reset();
+        assert_eq!(encoder.encode(&[1], &mut [0; 2]), Ok(2));
+        let mut output = [2; 4];
+        assert_eq!(encoder.encode(input, &mut output[..capacity]), Err(error));
+        assert_eq!(output, [2; 4]);
+
+        let mut tail = [2; 12];
+        assert_eq!(encoder.terminate(&mut tail), Ok(12));
+        assert_eq!(tail, [0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1]);
+    }
+}
+
+#[test]
+fn short_termination_can_be_retried() {
+    let mut encoder = ConvolutionalEncoder::new();
+    assert_eq!(encoder.encode(&[1], &mut [0; 2]), Ok(2));
+
+    let mut tail = [2; 12];
+    assert_eq!(
+        encoder.terminate(&mut tail[..11]),
+        Err(PhyError::BufferTooSmall {
+            required: 12,
+            provided: 11
+        })
+    );
+    assert_eq!(tail, [2; 12]);
+    assert_eq!(encoder.terminate(&mut tail), Ok(12));
+    assert_eq!(tail, [0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1]);
 }
