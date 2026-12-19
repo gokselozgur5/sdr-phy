@@ -199,3 +199,45 @@ fn measurement_stops_at_bit_limit_with_no_errors() {
     );
     assert_eq!(result, (0, 1_000_000));
 }
+
+fn check_sweep(
+    mapper: &(impl ConstellationMapper + std::fmt::Debug),
+    detect: Detector,
+    start_db: u32,
+    (scale, weight): (f64, f64),
+    loss_limit_db: f64,
+    max_db: f64,
+) {
+    const SEED: u64 = 0x5344_525f_5048_5931;
+    eprintln!("{mapper:?} AWGN sweep");
+    let points = std::array::from_fn::<_, 41, _>(|index| {
+        let db = f64::from(start_db) + index as f64 * 0.25;
+        let (errors, bits) = measure(mapper, detect, db, SEED);
+        let ber = f64::from(errors) / f64::from(bits);
+        eprintln!("{mapper:?} {db:.2} dB: {errors}/{bits} errors, BER {ber:.3e}");
+        (db, ber)
+    });
+    let theory = theory_crossing(scale, weight, points[0].0, points[40].0);
+    let measured = measured_crossing(&points).unwrap_or_else(|| {
+        panic!("{mapper:?}: no positive measured bracket at BER {TARGET_BER:.0e}; theory {theory:.3} dB")
+    });
+    let loss = measured - theory;
+    eprintln!(
+        "{mapper:?} at BER {TARGET_BER:.0e}: measured {measured:.3} dB, theory {theory:.3} dB, loss {loss:+.3} dB"
+    );
+    assert!(
+        loss.abs() < loss_limit_db && measured <= max_db,
+        "{mapper:?}: measured {measured:.3} dB, loss {loss:+.3} dB, allowed deviation < {loss_limit_db} dB and crossing <= {max_db} dB"
+    );
+}
+
+#[test]
+fn coherent_psk_detection_tracks_awgn_theory() {
+    for psk in [Psk::Bpsk, Psk::Qpsk] {
+        let detect: Detector = match psk {
+            Psk::Bpsk => |s, v, l| Psk::Bpsk.demap_maxlog(s, v, l),
+            Psk::Qpsk => |s, v, l| Psk::Qpsk.demap_maxlog(s, v, l),
+        };
+        check_sweep(&psk, detect, 0, (2.0, 1.0), 0.5, 8.90);
+    }
+}
