@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_fec::{encode_frame, FrameParser};
 
 fn adjacent_frames(first: &[u8], second: &[u8]) -> (Vec<u8>, usize) {
@@ -42,4 +43,46 @@ fn distinguishes_empty_payload_from_incomplete_input() {
     assert_eq!(parser.feed(&stream[..7], &mut []), (7, Ok(None)));
     assert_eq!(parser.feed(&stream[7..], &mut []), (1, Ok(Some(0))));
     assert_eq!(parser.feed(&stream[boundary..], &mut []), (8, Ok(Some(0))));
+}
+
+#[test]
+fn rejects_bad_lengths_as_soon_as_the_header_is_complete() {
+    let (empty_frames, _) = adjacent_frames(b"", b"");
+    let mut workspace = [0; 8];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    let mut output = [0xa5];
+
+    for (header, reason) in [
+        ([0xff, 0xff, 0xff, 0xff], "frame length complement"),
+        ([0xff, 0xff, 0x00, 0x00], "frame length exceeds workspace"),
+    ] {
+        assert_eq!(parser.feed(&header[..3], &mut output), (3, Ok(None)));
+        let mut tail = vec![header[3]];
+        tail.extend_from_slice(&empty_frames[..8]);
+        assert_eq!(
+            parser.feed(&tail, &mut output),
+            (1, Err(PhyError::InvalidParameter(reason)))
+        );
+        assert_eq!(parser.feed(&tail[1..], &mut output), (8, Ok(Some(0))));
+        assert_eq!(output, [0xa5]);
+    }
+}
+
+#[test]
+fn rejects_corrupt_payload_before_publishing_and_leaves_next_frame() {
+    let (mut stream, boundary) = adjacent_frames(b"abc", b"de");
+    stream[4] ^= 1;
+    let mut workspace = [0; 11];
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    let mut output = [0xa5; 3];
+
+    let (consumed, result) = parser.feed(&stream, &mut output);
+    assert_eq!(consumed, boundary);
+    assert!(matches!(result, Err(PhyError::CrcMismatch { .. })));
+    assert_eq!(output, [0xa5; 3]);
+    assert_eq!(
+        parser.feed(&stream[consumed..], &mut output),
+        (10, Ok(Some(2)))
+    );
+    assert_eq!(&output, b"de\xa5");
 }
