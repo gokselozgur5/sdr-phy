@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+use sdr_dsp::{Iq32, PhyError};
+use sdr_mod::{ConstellationMapper, Psk};
+
 const TARGET_BER: f64 = 1e-4;
 
 fn gaussian_tail(x: f64) -> f64 {
@@ -73,4 +76,43 @@ fn reference_noise_is_seeded_and_has_unit_power_per_component() {
     for (sum, expected) in moments.into_iter().zip([0.0, 0.0, 1.0, 1.0, 0.0]) {
         assert!((sum / 16_384.0 - expected).abs() < 0.05);
     }
+}
+
+type Detector = fn(&[Iq32], f32, &mut [f32]) -> Result<usize, PhyError>;
+
+fn transmit(
+    mapper: &impl ConstellationMapper,
+    detect: Detector,
+    input: &[u8],
+    variance: f32,
+    noise: Iq32,
+) -> (Iq32, [f32; 4]) {
+    let mut samples = [Iq32::default()];
+    let mut llrs = [0.0; 4];
+    assert_eq!(mapper.map_bits(input, &mut samples), Ok(1), "{input:?}");
+    samples[0].re += noise.re;
+    samples[0].im += noise.im;
+    assert_eq!(
+        detect(&samples, variance, &mut llrs[..input.len()]),
+        Ok(input.len()),
+        "{input:?} {samples:?} with component variance {variance}"
+    );
+    assert!(
+        llrs.iter().all(|llr| llr.is_finite()),
+        "{input:?} {samples:?} produced {llrs:?} with component variance {variance}"
+    );
+    (samples[0], llrs)
+}
+
+#[test]
+fn hard_decision_favors_zero_at_an_exact_tie() {
+    let bpsk = Psk::Bpsk;
+    let (_, llrs) = transmit(
+        &bpsk,
+        |s, v, l| Psk::Bpsk.demap_maxlog(s, v, l),
+        &[0],
+        0.5,
+        Iq32 { re: -1.0, im: 0.0 },
+    );
+    assert_eq!(llrs[0].to_bits(), 0);
 }
