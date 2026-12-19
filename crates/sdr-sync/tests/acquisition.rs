@@ -156,3 +156,38 @@ fn linear_clock_matches_batch_regression_for_each_noisy_prefix() {
         }
     }
 }
+
+#[test]
+fn linear_clock_rejects_invalid_observations_without_advancing() {
+    let mut clock = LinearSymbolClock::default();
+    assert_eq!(clock.position_at(1), None);
+    clock.push(-f64::MAX).unwrap();
+    for position in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -f64::MAX] {
+        assert_eq!(
+            clock.push(position),
+            Err(PhyError::InvalidParameter("position"))
+        );
+    }
+    assert_eq!(
+        clock.push(f64::MAX),
+        Err(PhyError::InvalidParameter("clock fit"))
+    );
+    assert_eq!(clock.position_at(0), None);
+    assert_eq!(clock.position_at(1), Some(-f64::MAX));
+    assert_eq!(clock.position_at(2), None);
+    clock.push(0.0).unwrap();
+    assert_eq!(clock.position_at(2), Some(0.0));
+    assert_eq!(
+        clock.push(-1.0),
+        Err(PhyError::InvalidParameter("position"))
+    );
+    assert_eq!(clock.position_at(3), None);
+
+    clock.reset();
+    assert_eq!(clock.position_at(1), None);
+    clock.push(-4.0).unwrap();
+    clock.push(-2.0).unwrap();
+    assert_eq!(clock.position_at(1), Some(-4.0));
+    assert_eq!(clock.position_at(2), Some(-2.0));
+    assert_eq!(clock.position_at(usize::MAX), None);
+}
