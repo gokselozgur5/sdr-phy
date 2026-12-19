@@ -91,3 +91,53 @@ fn preserves_small_phase_and_wraps_small_negative_correction() {
     assert_eq!(timing.push(iq(-2.0, 0.0), iq(-1.0, 0.0)), 0);
     assert_eq!(timing.fractional_phase(), 1.0 - f64::EPSILON / 2.0);
 }
+
+#[test]
+fn rejects_invalid_gains_and_initial_fractions() {
+    use sdr_dsp::PhyError::InvalidParameter;
+
+    for invalid in [f64::NAN, f64::INFINITY, -0.125, 1.125] {
+        assert_eq!(
+            MuellerMullerTiming::new(invalid, 0.0).err(),
+            Some(InvalidParameter("proportional_gain"))
+        );
+        assert_eq!(
+            MuellerMullerTiming::new(0.0, invalid).err(),
+            Some(InvalidParameter("integral_gain"))
+        );
+    }
+
+    for invalid in [f64::NAN, f64::INFINITY, -0.125, 1.0] {
+        let timing = MuellerMullerTiming::new(0.0, 1.0).unwrap();
+        assert_eq!(
+            timing.with_initial_fraction(invalid).err(),
+            Some(InvalidParameter("initial_fraction"))
+        );
+    }
+}
+
+#[test]
+fn invalid_observations_discard_detector_history() {
+    let mut detector = MuellerMullerDetector::default();
+    let positive = iq(1.0, 0.0);
+    let negative = iq(-1.0, 0.0);
+    let invalid = iq(0.0, f32::NAN);
+    for (sample, decision) in [(invalid, positive), (positive, invalid)] {
+        detector.reset();
+        detector.push(positive, positive);
+        assert_eq!(detector.push(sample, decision), 0.0);
+        assert_eq!(detector.push(iq(-2.0, 0.0), negative), 0.0);
+        assert_eq!(detector.push(positive, positive), 1.0);
+    }
+}
+
+#[test]
+fn integral_correction_is_bounded_and_persists_without_detector_error() {
+    let mut timing = MuellerMullerTiming::new(0.0, 1.0).unwrap();
+    let decision = iq(1.0, 0.0);
+    timing.push(decision, decision);
+    timing.push(iq(8.0, 0.0), decision);
+    assert_eq!(timing.fractional_phase(), 0.25);
+    timing.push(iq(8.0, 0.0), decision);
+    assert_eq!(timing.fractional_phase(), 0.5);
+}
