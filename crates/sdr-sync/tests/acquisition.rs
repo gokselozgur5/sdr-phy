@@ -16,13 +16,25 @@ fn gardner_reports_original_sample_positions_after_warmup() {
 #[test]
 fn mueller_starts_at_the_centered_prior_and_restores_it_on_reset() {
     let mut timing = MuellerMullerTiming::centered_acquisition(0.1, 0.01).unwrap();
-    let anchor = Iq32 { re: 1.0, im: 0.0 };
-    timing.push(anchor, anchor);
-    assert_eq!(1.0 + 2.0 * timing.fractional_phase(), 2.0);
-    assert_eq!(timing.push(Iq32::default(), anchor), 1);
-    assert!(timing.fractional_phase() < 0.5);
-    timing.reset();
-    assert_eq!(timing.fractional_phase(), 0.5);
+    let first = Iq32 { re: 0.5, im: 0.75 };
+    let first_decision = Iq32 { re: 1.0, im: 1.0 };
+    let second = Iq32 { re: -0.75, im: 0.5 };
+    let second_decision = Iq32 { re: -1.0, im: 1.0 };
+    let center = |cursor: usize, fraction| 1.0 + 2.0 * (cursor as f64 + fraction);
+
+    for _ in 0..2 {
+        let mut cursor = 0;
+        assert_eq!(timing.fractional_phase(), 0.5);
+        assert_eq!(center(cursor, timing.fractional_phase()), 2.0);
+        cursor += timing.push(first, first_decision);
+        assert_eq!(cursor, 1);
+        assert_eq!(timing.fractional_phase(), 0.5);
+        assert_eq!(center(cursor, timing.fractional_phase()), 4.0);
+
+        timing.push(second, second_decision);
+        assert!(timing.fractional_phase() < 0.5);
+        timing.reset();
+    }
 }
 
 #[test]
