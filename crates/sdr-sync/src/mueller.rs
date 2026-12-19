@@ -94,10 +94,11 @@ impl MuellerMullerTiming {
         let error = self.detector.push(sample, decision);
         self.drift = (self.drift + self.integral_gain * error).clamp(-0.25, 0.25);
         let position =
-            self.phase + 1.0 + (self.drift + self.proportional_gain * error).clamp(-0.25, 0.25);
-        let advance = position as usize;
-        self.phase = position - advance as f64;
-        advance
+            self.phase + (self.drift + self.proportional_gain * error).clamp(-0.25, 0.25);
+        let whole = position.floor();
+        // Wrapping a tiny negative offset can round up to 1.0.
+        self.phase = (position - whole).min(1.0 - f64::EPSILON / 2.0);
+        (1 + whole as i32) as usize
     }
 
     /// Updates from a batch of already interpolated (sample, decision) pairs.
