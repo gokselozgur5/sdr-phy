@@ -212,3 +212,24 @@ fn payload_errors_count_once_per_affected_frame() {
     let first = counts.first.unwrap();
     assert_eq!((first.frame, first.bit), (1, 0));
 }
+
+fn wilson_95(errors: usize, trials: usize) -> (f64, f64) {
+    let n = trials as f64;
+    let p = errors as f64 / n;
+    let z = 1.959_963_984_540_054_f64;
+    let z2 = z * z;
+    let denominator = 1.0 + z2 / n;
+    let center = (p + z2 / (2.0 * n)) / denominator;
+    let radius = z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / denominator;
+    ((center - radius).max(0.0), (center + radius).min(1.0))
+}
+
+#[test]
+fn confidence_interval_keeps_uncertainty_with_zero_errors() {
+    let (lower, upper) = wilson_95(0, 768);
+    assert!(lower.abs() < 1e-12);
+    assert!((0.0049..0.0050).contains(&upper));
+    let (lower, upper) = wilson_95(768, 768);
+    assert!((0.9950..0.9951).contains(&lower));
+    assert!((upper - 1.0).abs() < 1e-12);
+}
