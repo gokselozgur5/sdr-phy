@@ -133,3 +133,36 @@ fn qpsk_channel_accounts_for_overhead_and_preserves_soft_sign() {
     assert!(soft.iter().any(|&decision| decision < 0));
     assert!(soft.iter().any(|&decision| decision > 0));
 }
+
+const TARGET_BER: f64 = 1e-5;
+
+fn uncoded_reference_db() -> f64 {
+    // Coherent, perfectly synchronized Gray QPSK in AWGN, with no overhead.
+    // BER = Q(sqrt(2 * Eb/N0)), where Q is the standard normal upper tail.
+    // Invert that relation over a bracket containing the target crossing.
+    let (mut low, mut high) = (0.0, 20.0);
+    for _ in 0..40 {
+        let mid = (low + high) * 0.5;
+        let x = (2.0 * 10_f64.powf(mid / 10.0)).sqrt();
+        let step = 10.0 / 4096.0;
+        let tail: f64 = (0..4096)
+            .map(|index| {
+                let z = x + (f64::from(index) + 0.5) * step;
+                (-0.5 * z * z).exp()
+            })
+            .sum();
+        if tail * step / TAU.sqrt() > TARGET_BER {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    (low + high) * 0.5
+}
+
+#[test]
+fn uncoded_reference_matches_the_normal_quantile() {
+    let quantile = 4.264_890_793_923_841_f64;
+    let expected_db = 10.0 * (quantile.powi(2) / 2.0).log10();
+    assert!((uncoded_reference_db() - expected_db).abs() < 1e-5);
+}
