@@ -6,6 +6,7 @@ use sdr_dsp::{DspBlock, Iq32, PhyError};
 /// estimates `x[n + fraction]` when `x[n+2]` arrives. The delay relative
 /// to the newest input is `2 - fraction` samples. The first three inputs
 /// only fill the neighborhood, and each subsequent input produces one output.
+#[derive(Clone)]
 pub struct CubicFarrow {
     fraction: f32,
     history: [Iq32; 3],
@@ -36,6 +37,11 @@ impl CubicFarrow {
 
     /// Consumes one sample and returns an output once four samples are available.
     pub fn push(&mut self, sample: Iq32) -> Option<Iq32> {
+        let window = self.push_window(sample)?;
+        Some(Self::interpolate(window, self.fraction))
+    }
+
+    pub(crate) fn push_window(&mut self, sample: Iq32) -> Option<[Iq32; 4]> {
         if self.filled < 3 {
             self.history[self.filled] = sample;
             self.filled += 1;
@@ -43,13 +49,17 @@ impl CubicFarrow {
         }
         let [a, b, c] = self.history;
         self.history = [b, c, sample];
-        if self.fraction == 0.0 {
-            return Some(b);
+        Some([a, b, c, sample])
+    }
+
+    pub(crate) fn interpolate([a, b, c, d]: [Iq32; 4], fraction: f32) -> Iq32 {
+        if fraction == 0.0 {
+            return b;
         }
-        if self.fraction == 1.0 {
-            return Some(c);
+        if fraction == 1.0 {
+            return c;
         }
-        let t = f64::from(self.fraction);
+        let t = f64::from(fraction);
         let cubic = |a: f32, b: f32, c: f32, d: f32| {
             let [a, b, c, d] = [a, b, c, d].map(f64::from);
             let slope = (-2.0 * a - 3.0 * b + 6.0 * c - d) / 6.0;
@@ -57,10 +67,10 @@ impl CubicFarrow {
             let cubic = (-a + 3.0 * b - 3.0 * c + d) / 6.0;
             (b + t * (slope + t * (quadratic + t * cubic))) as f32
         };
-        Some(Iq32 {
-            re: cubic(a.re, b.re, c.re, sample.re),
-            im: cubic(a.im, b.im, c.im, sample.im),
-        })
+        Iq32 {
+            re: cubic(a.re, b.re, c.re, d.re),
+            im: cubic(a.im, b.im, c.im, d.im),
+        }
     }
 }
 
