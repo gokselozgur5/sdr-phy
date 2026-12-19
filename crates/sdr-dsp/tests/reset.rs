@@ -113,3 +113,31 @@ fn mixer_matches_absolute_phase() {
     let make = || NcoMixer::new(rate, frequency).unwrap();
     check_stream(make, &input, &expected_outputs, "mixer");
 }
+
+const TAPS: [f32; 7] = [0.27, -0.43, 0.18, 0.61, -0.32, 0.13, -0.09];
+
+fn convolve(input: &[Iq32], index: usize) -> Iq32 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (&tap, sample) in TAPS.iter().zip(input[..=index].iter().rev()) {
+        re += f64::from(tap) * f64::from(sample.re);
+        im += f64::from(tap) * f64::from(sample.im);
+    }
+    Iq32 {
+        re: re as f32,
+        im: im as f32,
+    }
+}
+
+#[test]
+fn fir_stream_matches_direct_convolution() {
+    let input = input();
+    let expected: Vec<_> = (0..input.len())
+        .map(|index| (index, convolve(&input, index)))
+        .collect();
+    check_stream(
+        || sdr_dsp::Fir::new(&TAPS).unwrap(),
+        &input,
+        &expected,
+        "FIR",
+    );
+}
