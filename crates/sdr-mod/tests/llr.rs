@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_mod::{ConstellationMapper, Psk, Qam16};
 
 fn compare_exhaustive(mapper: &impl ConstellationMapper, points: &[(f64, f64, usize)]) {
@@ -89,4 +89,49 @@ fn sign_and_magnitude_boundaries_follow_mapping_order() {
             .map(|v| v > 0.0),
         [true, true, false, true]
     );
+}
+
+#[test]
+fn malformed_inputs_and_short_buffers_leave_output_untouched() {
+    let sample = Iq32 { re: 1.0, im: 0.0 };
+    let mappers: [&dyn ConstellationMapper; 3] = [&Psk::Bpsk, &Psk::Qpsk, &Qam16];
+    for mapper in mappers {
+        let mut output = [123.0; 8];
+        for variance in [0.0, -1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                mapper.demap_llr(&[sample], variance, &mut output),
+                Err(PhyError::InvalidParameter("noise variance"))
+            );
+        }
+        for invalid in [
+            Iq32 {
+                re: f32::NAN,
+                ..sample
+            },
+            Iq32 {
+                im: f32::INFINITY,
+                ..sample
+            },
+        ] {
+            assert_eq!(
+                mapper.demap_llr(&[sample, invalid], 1.0, &mut output),
+                Err(PhyError::InvalidParameter("symbols"))
+            );
+        }
+        let required = 2 * mapper.bits_per_symbol();
+        let provided = required - 1;
+        assert_eq!(
+            mapper.demap_llr(&[sample; 2], 1.0, &mut output[..provided]),
+            Err(PhyError::BufferTooSmall { required, provided })
+        );
+        assert_eq!(mapper.demap_llr(&[], 1.0, &mut output), Ok(0));
+        assert_eq!(output, [123.0; 8]);
+        assert_eq!(
+            mapper.demap_llr(&[sample; 2], 1.0, &mut output),
+            Ok(required)
+        );
+        let (first, second) = output[..required].split_at(required / 2);
+        assert_eq!(first, second);
+        assert!(output[required..].iter().all(|&v| v == 123.0));
+    }
 }
