@@ -116,3 +116,50 @@ fn hard_decision_favors_zero_at_an_exact_tie() {
     );
     assert_eq!(llrs[0].to_bits(), 0);
 }
+
+fn measure(mapper: &impl ConstellationMapper, detect: Detector, db: f64, seed: u64) -> (u32, u32) {
+    let width = mapper.bits_per_symbol();
+    let variance = 0.5 / (width as f64 * 10.0_f64.powf(db / 10.0));
+    let sigma = variance.sqrt();
+    let mut bits_rng = SplitMix64(seed);
+    let mut noise_rng = SplitMix64(bits_rng.next());
+    let (mut bits, mut errors) = (0, 0);
+    let mut input = [0; 4];
+    loop {
+        let word = bits_rng.next();
+        for (index, bit) in input[..width].iter_mut().enumerate() {
+            *bit = ((word >> (63 - index)) & 1) as u8;
+        }
+        let input = &input[..width];
+        let (i, q) = noise_rng.gaussian_pair();
+        let noise = Iq32 {
+            re: (i * sigma) as f32,
+            im: (q * sigma) as f32,
+        };
+        let (sample, llrs) = transmit(mapper, detect, input, variance as f32, noise);
+        for (&bit, &llr) in input.iter().zip(&llrs) {
+            if bit != u8::from(llr < 0.0) {
+                if errors == 0 {
+                    eprintln!("{db:.2} dB, seed {seed:#018x}, first error at bit {bits}: input {input:?}, received {sample:?}, LLRs {:?}", &llrs[..width]);
+                }
+                errors += 1;
+            }
+            bits += 1;
+            if errors == 200 || bits == 1_000_000 {
+                return (errors, bits);
+            }
+        }
+    }
+}
+
+#[test]
+fn measurement_stops_at_error_limit() {
+    let (errors, bits) = measure(
+        &Psk::Bpsk,
+        |s, v, l| Psk::Bpsk.demap_maxlog(s, v, l),
+        0.0,
+        0,
+    );
+    assert_eq!(errors, 200);
+    assert!(bits < 1_000_000);
+}
