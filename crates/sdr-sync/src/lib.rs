@@ -4,6 +4,7 @@
 
 pub mod acquisition;
 pub mod carrier;
+pub mod coarse;
 pub mod farrow;
 pub mod gain;
 pub mod gardner;
