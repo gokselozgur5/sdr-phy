@@ -505,3 +505,14 @@ fn primary_req018_gardner_raw_sample_times() {
         check_raw_timing("Gardner", ppm, SEED, positions, 3);
     }
 }
+
+#[test]
+fn primary_req018_mueller_muller_raw_sample_times() {
+    use sdr_sync::mueller::MuellerMullerTiming;
+
+    for ppm in [-200, 200] {
+        let positions = MuellerMullerTiming::centered_acquisition(0.008, 0.000016)
+            .and_then(|timing| mueller_muller_positions(ppm, SEED, timing, SYMBOLS));
+        check_raw_timing("Mueller-Muller", ppm, SEED, positions, 1);
+    }
+}
