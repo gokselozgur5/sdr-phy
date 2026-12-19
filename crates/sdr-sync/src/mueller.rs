@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 
 /// Causal Mueller and Muller timing error detector for one observation per symbol.
 #[derive(Clone, Default)]
@@ -38,4 +38,52 @@ impl MuellerMullerDetector {
 
 fn dot(a: Iq32, b: Iq32) -> f64 {
     f64::from(a.re) * f64::from(b.re) + f64::from(a.im) * f64::from(b.im)
+}
+
+/// Decision-directed timing feedback for samples already interpolated at symbol centers.
+pub struct MuellerMullerTiming {
+    detector: MuellerMullerDetector,
+    phase: f64,
+    drift: f64,
+    proportional_gain: f64,
+    integral_gain: f64,
+}
+
+impl MuellerMullerTiming {
+    /// Starts at phase zero with finite loop gains in [0, 1].
+    pub fn new(proportional_gain: f64, integral_gain: f64) -> Result<Self, PhyError> {
+        for (gain, name) in [
+            (proportional_gain, "proportional_gain"),
+            (integral_gain, "integral_gain"),
+        ] {
+            if !(0.0..=1.0).contains(&gain) {
+                return Err(PhyError::InvalidParameter(name));
+            }
+        }
+        Ok(Self {
+            detector: MuellerMullerDetector::default(),
+            phase: 0.0,
+            drift: 0.0,
+            proportional_gain,
+            integral_gain,
+        })
+    }
+
+    /// Returns the next interpolation fraction in [0, 1), in input samples.
+    pub fn fractional_phase(&self) -> f64 {
+        self.phase
+    }
+
+    /// Updates the loop and returns the number of input intervals to advance.
+    /// The next position uses this advance and the updated fractional phase.
+    /// Both accumulated drift and total period correction are bounded to ±0.25 samples.
+    pub fn push(&mut self, sample: Iq32, decision: Iq32) -> usize {
+        let error = self.detector.push(sample, decision);
+        self.drift = (self.drift + self.integral_gain * error).clamp(-0.25, 0.25);
+        let position =
+            self.phase + 1.0 + (self.drift + self.proportional_gain * error).clamp(-0.25, 0.25);
+        let advance = position as usize;
+        self.phase = position - advance as f64;
+        advance
+    }
 }
