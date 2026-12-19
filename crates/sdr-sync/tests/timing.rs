@@ -281,20 +281,22 @@ fn secondary_linear_symbol_clock_gardner_negative_clock_drift() -> Result<(), sd
     gardner_pull_in(-200, SEED)
 }
 
-fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
+fn mueller_muller_positions(
+    ppm: i32,
+    seed: u64,
+    mut timing: sdr_sync::mueller::MuellerMullerTiming,
+    length: usize,
+) -> Result<Vec<f64>, sdr_dsp::PhyError> {
     use sdr_dsp::{DspBlock, Iq32};
-    use sdr_sync::{farrow::CubicFarrow, mueller::MuellerMullerTiming};
+    use sdr_sync::farrow::CubicFarrow;
 
     const SAMPLES_PER_SYMBOL: usize = 2;
-    const LOOKAHEAD: usize = 144;
-    const INTERPOLATION_DELAY: usize = 1;
     let input = waveform(SAMPLES_PER_SYMBOL, ppm, seed);
-    let mut timing = MuellerMullerTiming::centered_acquisition(0.012, 0.000016)?;
     let mut farrow = CubicFarrow::new(0.0)?;
     let mut cursor = 0;
-    let mut raw_positions = Vec::with_capacity(SYMBOLS + LOOKAHEAD);
+    let mut raw_positions = Vec::with_capacity(length);
     raw_positions.push(1.0);
-    for _ in 1..SYMBOLS + LOOKAHEAD {
+    for _ in 1..length {
         // The loop advances in symbol intervals. Farrow interpolates the original
         // two samples per symbol before the detector receives one observation.
         let position =
@@ -316,6 +318,16 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
         raw_positions.push(left as f64 + f64::from(fraction));
         cursor += timing.push(sample, decision);
     }
+    Ok(raw_positions)
+}
+
+fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
+    use sdr_sync::mueller::MuellerMullerTiming;
+
+    const LOOKAHEAD: usize = 144;
+    const INTERPOLATION_DELAY: usize = 1;
+    let timing = MuellerMullerTiming::centered_acquisition(0.012, 0.000016)?;
+    let raw_positions = mueller_muller_positions(ppm, seed, timing, SYMBOLS + LOOKAHEAD)?;
     check_linear_symbol_clock(
         "Mueller and Muller",
         ppm,
