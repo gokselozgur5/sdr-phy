@@ -41,3 +41,43 @@ fn survivors_match_exhaustive_noisy_paths() {
         );
     }
 }
+
+#[test]
+fn extreme_stream_costs_stay_bounded() {
+    let mut trellis = ViterbiTrellis::new();
+    let mut noise = 1u32;
+    for time in 0..4096 {
+        let soft = [(); 2].map(|()| {
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            if noise >> 31 == 0 {
+                i8::MIN
+            } else {
+                i8::MAX
+            }
+        });
+        trellis.step(soft);
+        let metrics = trellis.metrics();
+        assert_eq!(metrics.iter().flatten().min(), Some(&0));
+        assert!(metrics.iter().flatten().all(|&cost| cost <= 6 * 256));
+        if time >= 5 {
+            assert!(metrics.iter().all(Option::is_some));
+        }
+    }
+}
+
+#[test]
+fn neutral_samples_choose_the_smaller_reachable_predecessor() {
+    let mut trellis = ViterbiTrellis::new();
+    let first = trellis.step([0, 0]);
+    assert_eq!(first[0], Some(0));
+    assert_eq!(first[32], Some(0));
+    assert_eq!(first.iter().flatten().count(), 2);
+    for _ in 1..6 {
+        trellis.step([0, 0]);
+    }
+    let survivors = trellis.step([0, 0]);
+    for (destination, survivor) in survivors.into_iter().enumerate() {
+        assert_eq!(survivor, Some(((destination & 31) << 1) as u8));
+    }
+    assert_eq!(*trellis.metrics(), [Some(0); TRELLIS_STATES]);
+}
