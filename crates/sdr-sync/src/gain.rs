@@ -30,7 +30,9 @@ impl RmsGain {
         })
     }
 
-    /// Applies gain using the updated power estimate. Nonfinite samples pass through unchanged.
+    /// Applies gain using the updated power estimate.
+    /// Finite samples saturate per component at `±f32::MAX`.
+    /// Nonfinite samples pass through unchanged.
     pub fn apply(&mut self, sample: Iq32) -> Iq32 {
         if !sample.re.is_finite() || !sample.im.is_finite() {
             return sample;
@@ -40,9 +42,10 @@ impl RmsGain {
         self.power = (1.0 - weight) * self.power + weight * (re * re + im * im);
         let gain = (self.target_rms as f64 / self.power.sqrt())
             .clamp(f64::from(self.limits[0]), f64::from(self.limits[1]));
+        let max = f64::from(f32::MAX);
         Iq32 {
-            re: (re * gain) as f32,
-            im: (im * gain) as f32,
+            re: (re * gain).clamp(-max, max) as f32,
+            im: (im * gain).clamp(-max, max) as f32,
         }
     }
 }
