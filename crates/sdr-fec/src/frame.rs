@@ -17,12 +17,7 @@ pub fn encode_frame(payload: &[u8], output: &mut [u8]) -> Result<usize, PhyError
         u16::try_from(payload.len()).map_err(|_| PhyError::InvalidParameter("payload length"))?;
     let payload_end = HEADER_LEN + usize::from(length);
     let required = payload_end + TRAILER_LEN;
-    if output.len() < required {
-        return Err(PhyError::BufferTooSmall {
-            required,
-            provided: output.len(),
-        });
-    }
+    require_capacity(required, output.len())?;
 
     output[..2].copy_from_slice(&length.to_le_bytes());
     output[2..HEADER_LEN].copy_from_slice(&(!length).to_le_bytes());
@@ -75,4 +70,11 @@ pub(crate) fn fill_to(buffer: &mut [u8], filled: &mut usize, input: &mut &[u8]) 
     *input = suffix;
     *filled += count;
     *filled == buffer.len()
+}
+
+pub(crate) fn require_capacity(required: usize, provided: usize) -> Result<(), PhyError> {
+    if provided < required {
+        return Err(PhyError::BufferTooSmall { required, provided });
+    }
+    Ok(())
 }
