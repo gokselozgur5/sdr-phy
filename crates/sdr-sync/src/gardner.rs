@@ -1,4 +1,4 @@
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 use crate::farrow::CubicFarrow;
 
@@ -7,6 +7,7 @@ use crate::farrow::CubicFarrow;
 pub struct GardnerTiming {
     farrow: CubicFarrow,
     next: f64,
+    initial_fraction: f64,
     at_center: bool,
     gain: f64,
     previous: Option<Iq32>,
@@ -32,6 +33,7 @@ impl GardnerTiming {
         Ok(Self {
             farrow: CubicFarrow::new(0.0)?,
             next: f64::from(initial_fraction),
+            initial_fraction: f64::from(initial_fraction),
             at_center: true,
             gain: f64::from(gain),
             previous: None,
@@ -68,5 +70,47 @@ impl GardnerTiming {
             self.error = if error.is_finite() { error } else { 0.0 };
             self.half_period = 1.0 + (self.gain * self.error).clamp(-0.25, 0.25);
         }
+    }
+}
+
+impl DspBlock for GardnerTiming {
+    type In = Iq32;
+    type Out = Iq32;
+
+    /// Consumes all input on success. A short buffer leaves state and output untouched.
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        // Centers are at least 1.5 input samples apart, so at most ceil(2n/3)
+        // can fall within n interpolation windows.
+        if output.len() < input.len() - input.len() / 3 {
+            let mut preview = self.clone();
+            let required = input
+                .iter()
+                .filter_map(|&sample| preview.push(sample))
+                .count();
+            if output.len() < required {
+                return Err(PhyError::BufferTooSmall {
+                    required,
+                    provided: output.len(),
+                });
+            }
+        }
+
+        let mut written = 0;
+        for symbol in input.iter().filter_map(|&sample| self.push(sample)) {
+            output[written] = symbol;
+            written += 1;
+        }
+        Ok(written)
+    }
+
+    /// Restores the initial timing and discards the interpolation and detector history.
+    fn reset(&mut self) {
+        self.farrow.reset();
+        self.next = self.initial_fraction;
+        self.at_center = true;
+        self.previous = None;
+        self.midpoint = Iq32::default();
+        self.error = 0.0;
+        self.half_period = 1.0;
     }
 }
