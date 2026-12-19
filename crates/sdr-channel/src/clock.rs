@@ -45,3 +45,20 @@ impl SampleClock {
         Ok((count, Self { next, ..self }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{SampleClock, NOMINAL_RATE};
+
+    #[test]
+    fn clock_offset_stays_within_one_output_period() {
+        for ppm in [-999_999, -333, 0, 333, i32::MAX] {
+            let mut clock = SampleClock::new(ppm).unwrap();
+            for intervals in (1..=257).cycle().take(10_000) {
+                let (_, next) = clock.plan(intervals).unwrap();
+                assert!((1..=NOMINAL_RATE).contains(&next.next));
+                clock = next;
+            }
+        }
+    }
+}
