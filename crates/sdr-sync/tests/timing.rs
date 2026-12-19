@@ -675,10 +675,18 @@ fn raw_timing_rejects_isolated_eighth_symbol_excursion() {
 #[test]
 fn raw_timing_rejects_localized_bias_after_transient_lock() {
     let mut errors = [0.0; SYMBOLS];
-    errors[..LOCK_WINDOW].fill(0.45);
+    errors[0] = 0.45;
     errors[LOCK_WINDOW + 474..][..1100].fill(0.06);
     assert!(rms(&errors) < MAX_RMS);
-    assert!(!raw_timing_metrics(&errors, 1).meets_requirements());
+
+    let metrics = raw_timing_metrics(&errors, 1);
+    assert_eq!(metrics.acquisition_symbols, Some(LOCK_WINDOW + 2));
+    assert!(metrics.steady_rms < MAX_RMS);
+    assert!(metrics.first_excursion.is_none());
+    assert!(metrics.first_sample_violation.is_none());
+    assert!(metrics.peak_long_window_rms >= MAX_RMS);
+    assert!(metrics.first_long_window_violation.is_some());
+    assert!(!metrics.meets_requirements());
 }
 
 #[test]
