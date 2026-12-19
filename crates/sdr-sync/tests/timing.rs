@@ -586,7 +586,7 @@ fn raw_timing_reports_isolated_late_outlier_separately_from_steady_rms() {
     let first_late_end = DEADLINE + LOCK_WINDOW - 1;
     errors[first_late_end] = 0.4;
     let metrics = raw_timing_metrics(&errors, 1);
-    assert!(metrics.meets_requirements());
+    assert!(!metrics.meets_requirements());
     assert!(metrics.peak_late_window_rms > MAX_RMS);
     assert_eq!(
         metrics.first_failing_late_window,
@@ -609,4 +609,39 @@ fn raw_timing_rejects_slips_and_nonfinite_errors_during_acquisition() {
         assert_eq!(metrics.steady_rms, 0.0);
         assert!(!metrics.meets_requirements());
     }
+}
+
+#[test]
+fn raw_timing_rejects_isolated_eighth_symbol_excursion() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[0] = 0.45;
+    errors[DEADLINE] = -0.126;
+    let metrics = raw_timing_metrics(&errors, 1);
+    assert!(metrics.steady_rms < MAX_RMS);
+    assert!(metrics.first_excursion.is_none());
+    assert!(!metrics.meets_requirements());
+}
+
+#[test]
+fn raw_timing_rejects_localized_bias_between_disjoint_window_starts() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[..LOCK_WINDOW].fill(0.45);
+    errors[LOCK_WINDOW + 474..][..1100].fill(0.06);
+    let acquired = &errors[LOCK_WINDOW..];
+    assert!(acquired
+        .chunks_exact(1024)
+        .all(|window| rms(window) < MAX_RMS));
+    assert!(rms(acquired) < MAX_RMS);
+    assert!(!raw_timing_metrics(&errors, 1).meets_requirements());
+}
+
+#[test]
+fn raw_timing_rejects_late_drift_with_low_whole_trace_rms() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[0] = 0.45;
+    for (index, error) in errors[SYMBOLS - 1024..].iter_mut().enumerate() {
+        *error = 0.035 + 0.02 * index as f64 / 1023.0;
+    }
+    assert!(rms(&errors) < MAX_RMS);
+    assert!(!raw_timing_metrics(&errors, 1).meets_requirements());
 }
