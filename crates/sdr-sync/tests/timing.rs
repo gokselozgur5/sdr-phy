@@ -287,7 +287,7 @@ fn mueller_muller_positions(
     mut timing: sdr_sync::mueller::MuellerMullerTiming,
     length: usize,
 ) -> Result<Vec<f64>, sdr_dsp::PhyError> {
-    use sdr_dsp::{DspBlock, Iq32};
+    use sdr_dsp::{DspBlock, Iq32, PhyError};
     use sdr_sync::farrow::CubicFarrow;
 
     const SAMPLES_PER_SYMBOL: usize = 2;
@@ -301,7 +301,11 @@ fn mueller_muller_positions(
         // two samples per symbol before the detector receives one observation.
         let position =
             1.0 + SAMPLES_PER_SYMBOL as f64 * (cursor as f64 + timing.fractional_phase());
-        let left = position.floor() as usize;
+        let left = position.floor();
+        if !position.is_finite() || left < 1.0 || left + 2.0 >= input.len() as f64 {
+            return Err(PhyError::InvalidParameter("Farrow support position"));
+        }
+        let left = left as usize;
         let fraction = (position - left as f64) as f32;
         // Replay exactly the four support samples, including when the loop
         // reuses or skips an interval. Only the interpolated output goes to M&M.
