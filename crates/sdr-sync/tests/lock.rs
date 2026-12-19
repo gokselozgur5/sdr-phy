@@ -147,3 +147,50 @@ fn tracking_starts_with_the_full_phase_step_at_zero_cfo() -> Result<(), sdr_dsp:
     assert!((recovered - phase).sin().abs() < 1e-12, "symbol {tick}");
     Ok(())
 }
+
+#[test]
+fn locks_for_both_cfo_signs_at_12_db() -> Result<(), sdr_dsp::PhyError> {
+    const DEADLINE: usize = 250;
+    const SUSTAINED: usize = 32;
+
+    // Fixed gains use the same bandwidth and frequency limit for both signs.
+    let gains = sdr_sync::carrier::CostasGains::new(0.05, 0.0005, 0.1)?;
+    for cycles in [-0.05, 0.05] {
+        let mut consecutive = 0;
+        let mut lock = None;
+        let mut branch = None;
+        for (tick, error, inverted) in track_burst(cycles, gains).take(DEADLINE - PREAMBLE) {
+            let case = || format!("CFO {cycles:+} cycles/symbol, seed {SEED:#018x}, symbol {tick}");
+            assert!(error.is_finite(), "{}: nonfinite residual", case());
+            if let Some((locked_at, locked_branch)) = lock {
+                assert_eq!(
+                    inverted,
+                    locked_branch,
+                    "{}: cycle slip after lock at symbol {locked_at}",
+                    case()
+                );
+            } else {
+                // Declare lock on the last of 32 consecutive symbols within
+                // 10 degrees of the same BPSK phase branch.
+                if error.abs() > 10_f64.to_radians() {
+                    consecutive = 0;
+                } else {
+                    consecutive = if branch == Some(inverted) {
+                        consecutive + 1
+                    } else {
+                        1
+                    };
+                }
+                branch = Some(inverted);
+                if consecutive == SUSTAINED {
+                    lock = Some((tick, inverted));
+                }
+            }
+        }
+        assert!(
+            lock.is_some(),
+            "CFO {cycles:+} cycles/symbol, seed {SEED:#018x}: no sustained lock by symbol {DEADLINE}"
+        );
+    }
+    Ok(())
+}
