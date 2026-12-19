@@ -532,3 +532,34 @@ fn primary_req018_mueller_muller_raw_sample_times() {
         check_raw_timing("Mueller-Muller", ppm, seed, positions, 1);
     }
 }
+
+#[test]
+fn raw_timing_records_transient_crossing_before_sustained_error() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[0] = 0.45;
+    errors[LOCK_WINDOW + 1..].fill(0.08);
+    let metrics = raw_timing_metrics(&errors, 3);
+    assert_eq!(metrics.acquisition_symbols, Some(LOCK_WINDOW + 1 + 3));
+    assert!(metrics.steady_rms >= MAX_RMS);
+    assert!(!metrics.meets_requirements());
+}
+
+#[test]
+fn raw_timing_sustained_bad_input_never_acquires() {
+    let mut errors = [0.05; SYMBOLS];
+    errors[0] = 0.45;
+    let metrics = raw_timing_metrics(&errors, 1);
+    assert_eq!(metrics.acquisition_symbols, None);
+    assert_eq!(metrics.failing_late_window_count, metrics.late_window_count);
+    assert!(!metrics.meets_requirements());
+}
+
+#[test]
+fn raw_timing_charges_detector_delay_at_deadline() {
+    let mut errors = [0.0; SYMBOLS];
+    errors[..DEADLINE - LOCK_WINDOW - 3].fill(0.45);
+    let on_time = raw_timing_metrics(&errors, 3);
+    assert_eq!(on_time.acquisition_symbols, Some(DEADLINE));
+    assert!(on_time.meets_requirements());
+    assert!(!raw_timing_metrics(&errors, 4).meets_requirements());
+}
