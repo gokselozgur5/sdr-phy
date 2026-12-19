@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+mod acquisition;
 pub mod carrier;
 pub mod farrow;
 pub mod gain;
