@@ -1,7 +1,7 @@
 use sdr_dsp::PhyError;
 
-const HEADER_LEN: usize = 4;
-const TRAILER_LEN: usize = 4;
+pub(crate) const HEADER_LEN: usize = 4;
+pub(crate) const TRAILER_LEN: usize = 4;
 
 /// Encodes one frame into a caller-provided buffer.
 ///
@@ -43,4 +43,36 @@ fn crc32(payload: &[u8]) -> u32 {
         }
     }
     !crc
+}
+
+pub(crate) fn frame_len(header: &[u8], capacity: usize) -> Result<usize, PhyError> {
+    let length = u16::from_le_bytes([header[0], header[1]]);
+    let complement = u16::from_le_bytes([header[2], header[3]]);
+    if complement != !length {
+        return Err(PhyError::InvalidParameter("frame length complement"));
+    }
+    let required = HEADER_LEN + usize::from(length) + TRAILER_LEN;
+    if required > capacity {
+        return Err(PhyError::InvalidParameter("frame length exceeds workspace"));
+    }
+    Ok(required)
+}
+
+pub(crate) fn validate_crc(frame: &[u8]) -> Result<(), PhyError> {
+    let (data, trailer) = frame.split_at(frame.len() - TRAILER_LEN);
+    let expected = u32::from_le_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
+    let computed = crc32(&data[HEADER_LEN..]);
+    if computed != expected {
+        return Err(PhyError::CrcMismatch { expected, computed });
+    }
+    Ok(())
+}
+
+pub(crate) fn fill_to(buffer: &mut [u8], filled: &mut usize, input: &mut &[u8]) -> bool {
+    let count = (buffer.len() - *filled).min(input.len());
+    let (prefix, suffix) = input.split_at(count);
+    buffer[*filled..*filled + count].copy_from_slice(prefix);
+    *input = suffix;
+    *filled += count;
+    *filled == buffer.len()
 }
