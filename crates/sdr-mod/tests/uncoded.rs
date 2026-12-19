@@ -35,3 +35,42 @@ fn coherent_awgn_reference_matches_tabulated_values() {
     assert!((theory_crossing(2.0, 1.0, 0.0, 10.0) - 8.40).abs() < 0.01);
     assert!((theory_crossing(0.8, 0.75, 4.0, 14.0) - 12.20).abs() < 0.02);
 }
+
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn open_unit(&mut self) -> f64 {
+        // Midpoints of 52-bit bins exclude both endpoints exactly.
+        ((self.next() >> 12) as f64 + 0.5) * (1.0 / (1_u64 << 52) as f64)
+    }
+
+    fn gaussian_pair(&mut self) -> (f64, f64) {
+        let radius = (-2.0 * self.open_unit().ln()).sqrt();
+        let (sin, cos) = (std::f64::consts::TAU * self.open_unit()).sin_cos();
+        (radius * cos, radius * sin)
+    }
+}
+
+#[test]
+fn reference_noise_is_seeded_and_has_unit_power_per_component() {
+    assert_eq!(SplitMix64(0).next(), 0xe220_a839_7b1d_cdaf);
+    let mut noise = SplitMix64(0);
+    let mut moments = [0.0; 5];
+    for _ in 0..16_384 {
+        let (i, q) = noise.gaussian_pair();
+        for (sum, sample) in moments.iter_mut().zip([i, q, i * i, q * q, i * q]) {
+            *sum += sample;
+        }
+    }
+    for (sum, expected) in moments.into_iter().zip([0.0, 0.0, 1.0, 1.0, 0.0]) {
+        assert!((sum / 16_384.0 - expected).abs() < 0.05);
+    }
+}
