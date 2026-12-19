@@ -1,6 +1,6 @@
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI};
 
-use sdr_dsp::RrcDesign;
+use sdr_dsp::{PhyError, RrcDesign};
 
 #[test]
 fn reference_designs_have_symmetric_unit_energy_taps() {
@@ -38,5 +38,51 @@ fn singular_taps_match_the_analytic_ratio_at_adjacent_roll_offs() {
             let ratio = f64::from(taps[index]) / f64::from(taps[40]);
             assert!((ratio - singular / center).abs() < 1e-7);
         }
+    }
+}
+
+#[test]
+fn invalid_design_parameters_are_rejected() {
+    for roll_off in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.01, 1.01] {
+        assert_eq!(
+            RrcDesign::new(roll_off, 8, 10).unwrap_err(),
+            PhyError::InvalidParameter("roll_off")
+        );
+    }
+    assert_eq!(
+        RrcDesign::new(0.25, 0, 10).unwrap_err(),
+        PhyError::InvalidParameter("samples_per_symbol")
+    );
+    for (samples_per_symbol, span) in [(8, 0), (3, 3), (usize::MAX, 2)] {
+        assert_eq!(
+            RrcDesign::new(0.25, samples_per_symbol, span).unwrap_err(),
+            PhyError::InvalidParameter("span")
+        );
+    }
+}
+
+#[test]
+fn short_output_is_rejected_without_writing() {
+    let design = RrcDesign::new(0.25, 8, 10).unwrap();
+    let mut taps = [1.0; 80];
+    assert_eq!(
+        design.write_taps(&mut taps),
+        Err(PhyError::BufferTooSmall {
+            required: 81,
+            provided: 80,
+        })
+    );
+    assert_eq!(taps, [1.0; 80]);
+}
+
+#[test]
+fn roll_off_endpoints_are_supported() {
+    for roll_off in [0.0, 1.0] {
+        let design = RrcDesign::new(roll_off, 1, 2).unwrap();
+        let mut taps = [f32::NAN; 3];
+        design.write_taps(&mut taps).unwrap();
+        let energy: f64 = taps.iter().map(|&tap| f64::from(tap).powi(2)).sum();
+        assert!((energy - 1.0).abs() < 1e-5);
+        assert_eq!(taps[0], taps[2]);
     }
 }
