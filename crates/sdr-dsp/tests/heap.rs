@@ -1,3 +1,9 @@
+//! Host allocation measurements for the steady-state DSP pipeline.
+//!
+//! Run with `--nocapture` to retain the workload and allocation counts.
+//! Record `rustc -vV` for the compiler used to build the test and the target
+//! triple (the host triple for a native build) alongside that output.
+
 #![forbid(unsafe_code)]
 
 use allocation_counter::measure;
@@ -64,4 +70,15 @@ fn steady_state_pipeline_uses_no_heap() -> Result<(), PhyError> {
     assert_eq!(stats.count_total, 0, "{stats:?}");
     assert_eq!(stats.count_current, 0, "{stats:?}");
     Ok(())
+}
+
+#[test]
+fn counter_detects_release_of_existing_allocation() {
+    let _ = measure(|| {});
+    let samples = black_box(Box::new(1_u32));
+    let control = measure(move || drop(samples));
+
+    assert_eq!(control.count_total, 0, "{control:?}");
+    assert_eq!(control.count_current, -1, "{control:?}");
+    assert_eq!(control.bytes_current, -4, "{control:?}");
 }
