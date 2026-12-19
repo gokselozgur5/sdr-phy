@@ -37,6 +37,10 @@ fn rrc_cascade_meets_passband_and_first_sidelobe_limits() -> Result<(), sdr_dsp:
         let mut taps = vec![f32::NAN; design.tap_count()];
         design.write_taps(&mut taps)?;
         let dc = cascade_gain(&taps, 0.0);
+        assert!(
+            dc.is_finite() && dc > 0.0,
+            "roll-off {roll_off}, span {SPAN}: invalid DC cascade gain {dc}"
+        );
 
         // README band edges in cycles per symbol, inclusive at both ends.
         let pass_edge = (1.0 - roll_off) / 2.0;
