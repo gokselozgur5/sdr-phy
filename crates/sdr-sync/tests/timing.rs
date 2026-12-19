@@ -178,7 +178,8 @@ fn fitted_errors(
     Ok(errors)
 }
 
-fn certify(
+// Secondary LinearSymbolClock diagnostic for the reconstructed clock.
+fn check_linear_symbol_clock(
     name: &str,
     ppm: i32,
     seed: u64,
@@ -250,7 +251,7 @@ fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
             .filter_map(|sample| timing.push(sample))
             .take(SYMBOLS + LOOKAHEAD - 1),
     );
-    certify(
+    check_linear_symbol_clock(
         "Gardner",
         ppm,
         seed,
@@ -261,12 +262,12 @@ fn gardner_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> {
 }
 
 #[test]
-fn gardner_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(200, SEED)
 }
 
 #[test]
-fn gardner_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(-200, SEED)
 }
 
@@ -305,7 +306,7 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
         raw_positions.push(left as f64 + f64::from(fraction));
         cursor += timing.push(sample, decision);
     }
-    certify(
+    check_linear_symbol_clock(
         "Mueller and Muller",
         ppm,
         seed,
@@ -316,61 +317,73 @@ fn mueller_muller_pull_in(ppm: i32, seed: u64) -> Result<(), sdr_dsp::PhyError> 
 }
 
 #[test]
-fn mueller_muller_positive_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_positive_clock_drift(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(200, SEED)
 }
 
 #[test]
-fn mueller_muller_negative_clock_drift() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_negative_clock_drift(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(-200, SEED)
 }
 
 #[test]
-fn gardner_positive_clock_drift_seed_f17b() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_positive_clock_drift_seed_f17b(
+) -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(200, 0xf17b_cc18_cf92_d546)
 }
 
 #[test]
-fn gardner_negative_clock_drift_seed_f17b() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_negative_clock_drift_seed_f17b(
+) -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(-200, 0xf17b_cc18_cf92_d546)
 }
 
 #[test]
-fn gardner_positive_clock_drift_seed_8fb3() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_positive_clock_drift_seed_8fb3(
+) -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(200, 0x8fb3_45d2_4edd_515b)
 }
 
 #[test]
-fn gardner_negative_clock_drift_seed_8fb3() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_negative_clock_drift_seed_8fb3(
+) -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(-200, 0x8fb3_45d2_4edd_515b)
 }
 
 #[test]
-fn mueller_muller_positive_clock_drift_seed_f17b() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_positive_clock_drift_seed_f17b(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(200, 0xf17b_cc18_cf92_d546)
 }
 
 #[test]
-fn mueller_muller_negative_clock_drift_seed_f17b() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_negative_clock_drift_seed_f17b(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(-200, 0xf17b_cc18_cf92_d546)
 }
 
 #[test]
-fn mueller_muller_positive_clock_drift_seed_8fb3() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_positive_clock_drift_seed_8fb3(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(200, 0x8fb3_45d2_4edd_515b)
 }
 
 #[test]
-fn mueller_muller_negative_clock_drift_seed_8fb3() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_negative_clock_drift_seed_8fb3(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(-200, 0x8fb3_45d2_4edd_515b)
 }
 
 #[test]
-fn gardner_negative_clock_drift_seed_d851() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_gardner_negative_clock_drift_seed_d851(
+) -> Result<(), sdr_dsp::PhyError> {
     gardner_pull_in(-200, 0xd851_9253_ac1f_1160)
 }
 
 #[test]
-fn mueller_muller_positive_clock_drift_seed_42fe() -> Result<(), sdr_dsp::PhyError> {
+fn secondary_linear_symbol_clock_mueller_muller_positive_clock_drift_seed_42fe(
+) -> Result<(), sdr_dsp::PhyError> {
     mueller_muller_pull_in(200, 0x42fe_19b7_a100_962e)
 }
