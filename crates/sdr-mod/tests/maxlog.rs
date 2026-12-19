@@ -37,3 +37,49 @@ fn matches_tabulated_nearest_bit_partitions() {
         assert!((actual - expected).abs() < 1e-6);
     }
 }
+
+#[test]
+fn ties_are_positive_zero_and_extreme_llrs_are_finite() {
+    let origin = Iq32 { re: -0.0, im: 0.0 };
+    let offset = Iq32 { re: 0.25, im: -0.5 };
+    let extreme = Iq32 {
+        re: f32::MAX,
+        im: -f32::MAX,
+    };
+    let mut llrs = [0.0; 12];
+    // For unit symbol energy, variance is 1 / (2 * bits * Eb/N0).
+    for variance in [0.5, 0.05, f32::from_bits(1), f32::MAX] {
+        assert_eq!(
+            Psk::Bpsk.demap_maxlog(&[origin, offset, extreme], variance, &mut llrs),
+            Ok(3)
+        );
+        assert_eq!(llrs[0].to_bits(), 0);
+        assert!(llrs[..3].iter().all(|llr| llr.is_finite()));
+    }
+    for variance in [0.25, 0.025, f32::from_bits(1), f32::MAX] {
+        assert_eq!(
+            Psk::Qpsk.demap_maxlog(&[origin, offset, extreme], variance, &mut llrs),
+            Ok(6)
+        );
+        assert_eq!([llrs[0].to_bits(), llrs[1].to_bits()], [0, 0]);
+        assert!(llrs[..6].iter().all(|llr| llr.is_finite()));
+    }
+    for variance in [
+        0.125 * 10.0_f32.powf(-0.4),
+        0.125 * 10.0_f32.powf(-1.4),
+        f32::from_bits(1),
+        f32::MAX,
+    ] {
+        assert_eq!(
+            Qam16.demap_maxlog(&[origin, offset, extreme], variance, &mut llrs),
+            Ok(12)
+        );
+        assert_eq!([llrs[0].to_bits(), llrs[2].to_bits()], [0, 0]);
+        assert!(llrs.iter().all(|llr| llr.is_finite()));
+    }
+    assert_eq!(
+        Qam16.demap_maxlog(&[extreme], f32::from_bits(1), &mut llrs),
+        Ok(4)
+    );
+    assert_eq!(llrs[..4], [f32::MAX, f32::MAX, -f32::MAX, f32::MAX]);
+}
