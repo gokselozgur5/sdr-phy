@@ -38,7 +38,8 @@ impl std::error::Error for CoarseFrequencyError {}
 ///
 /// Both periods need mean squared magnitude at least `min_mean_power`
 /// (finite and positive). The normalized correlation magnitude must be at
-/// least `min_correlation` (in (0, 1]).
+/// least `min_correlation` (in (0, 1]), with a relative roundoff allowance
+/// of four times `f64::EPSILON`. Zero correlation is always rejected.
 pub fn estimate_coarse_frequency(
     first: &[sdr_dsp::Iq32],
     second: &[sdr_dsp::Iq32],
@@ -72,7 +73,10 @@ pub fn estimate_coarse_frequency(
     if first_energy.min(second_energy) / period < min_mean_power {
         return Err(CoarseFrequencyError::InsufficientPower);
     }
-    if real.hypot(imag) / (first_energy * second_energy).sqrt() < min_correlation {
+    let correlation = real.hypot(imag) / (first_energy * second_energy).sqrt();
+    // Allow rounding in the magnitude, energy normalization, and division.
+    let roundoff = min_correlation * (4.0 * f64::EPSILON);
+    if correlation == 0.0 || min_correlation - correlation > roundoff {
         return Err(CoarseFrequencyError::InsufficientCorrelation);
     }
     let phase = imag.atan2(real);
