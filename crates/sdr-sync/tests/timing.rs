@@ -48,3 +48,15 @@ fn matched_pulse_handles_center_nyquist_zeros_and_singularities() {
     assert!((raised_cosine(-t) - raised_cosine(t + 1e-7)).abs() < 1e-7);
     assert!(Random(SEED).gaussian_pair().0.is_finite());
 }
+
+fn clock_time(index: f64, samples_per_symbol: usize, ppm: i32) -> f64 {
+    // Input index 1 is the nominal first interpolation point for both loops.
+    0.45 + (index - 1.0) / (samples_per_symbol as f64 * (1.0 + f64::from(ppm) * 1e-6))
+}
+
+#[test]
+fn sample_clock_starts_late_and_preserves_drift_direction() {
+    assert_eq!(clock_time(1.0, 2, 200), 0.45);
+    assert!(clock_time(201.0, 2, 200) < 100.45);
+    assert!(clock_time(201.0, 2, -200) > 100.45);
+}
