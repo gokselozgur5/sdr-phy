@@ -113,7 +113,7 @@ fn rms(errors: &[f64]) -> f64 {
     (errors.iter().map(|error| error.powi(2)).sum::<f64>() / errors.len() as f64).sqrt()
 }
 
-fn certify(name: &str, ppm: i32, errors: &[f64]) {
+fn certify(name: &str, ppm: i32, errors: &[f64], filter_latency: usize) {
     let case = format!("{name}, {ppm:+} ppm, seed {SEED:#018x}");
     assert_eq!(errors.len(), SYMBOLS, "{case}: incomplete timing trace");
     // Count the final observation of the first sustained qualifying window.
@@ -140,13 +140,14 @@ fn certify(name: &str, ppm: i32, errors: &[f64]) {
         .skip(DEADLINE)
         .find(|(_, error)| !error.is_finite() || error.abs() >= 0.5);
     let report = format!(
-        "{case}: convergence={convergence:?} observations, steady RMS={steady:.6} T, \
+        "{case}: convergence={convergence:?} observations, filter latency={filter_latency} symbols, \
+         steady RMS={steady:.6} T, \
          first failing window (end index, RMS)={first_bad_window:?}, \
          first half-symbol excursion (index, error)={first_slip:?}"
     );
     eprintln!("{report}");
     assert!(
-        convergence.is_some_and(|count| count <= DEADLINE)
+        convergence.is_some_and(|count| count + filter_latency <= DEADLINE)
             && steady < MAX_RMS
             && first_slip.is_none(),
         "{report}"
@@ -154,24 +155,41 @@ fn certify(name: &str, ppm: i32, errors: &[f64]) {
 }
 
 fn gardner_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
+    use sdr_dsp::{DspBlock, Fir, Iq32};
     use sdr_sync::gardner::GardnerTiming;
 
     const SAMPLES_PER_SYMBOL: usize = 2;
-    let mut timing = GardnerTiming::new(0.0, 0.025)?;
+    const FILTER_DELAY: usize = 6;
+    // Three cascaded band-edge stages emphasize timing energy around half the
+    // symbol rate. Only the timing detector sees the filtered waveform.
+    let taps = [
+        -1.0, 0.0, 6.0, 0.0, -15.0, 0.0, 20.0, 0.0, -15.0, 0.0, 6.0, 0.0, -1.0,
+    ]
+    .map(|tap| tap / 64.0);
+    let input = waveform(SAMPLES_PER_SYMBOL, ppm);
+    let mut filtered = vec![Iq32::default(); input.len()];
+    Fir::new(&taps)?.process(&input, &mut filtered)?;
+    let mut timing = GardnerTiming::with_tracking(0.0, 0.075, 128, 0.006, 0.00001)?;
     let mut errors = Vec::with_capacity(SYMBOLS);
-    for (index, sample) in waveform(SAMPLES_PER_SYMBOL, ppm).into_iter().enumerate() {
+    for (index, sample) in filtered.into_iter().skip(FILTER_DELAY).enumerate() {
         let fraction = timing.fractional_phase();
         if timing.push(sample).is_some() {
             // The newest sample is two input intervals past the left endpoint.
             let position = index as f64 - 2.0 + fraction;
             let error = clock_time(position, SAMPLES_PER_SYMBOL, ppm) - errors.len() as f64;
+            if errors.is_empty() {
+                assert_eq!(
+                    error, 0.45,
+                    "Gardner initial offset at {ppm:+} ppm, seed {SEED:#018x}"
+                );
+            }
             errors.push(error);
             if errors.len() == SYMBOLS {
                 break;
             }
         }
     }
-    certify("Gardner", ppm, &errors);
+    certify("Gardner", ppm, &errors, FILTER_DELAY / SAMPLES_PER_SYMBOL);
     Ok(())
 }
 
@@ -213,7 +231,7 @@ fn mueller_muller_pull_in(ppm: i32) -> Result<(), sdr_dsp::PhyError> {
         left += timing.push(sample, decision);
         errors.push(clock_time(position, SAMPLES_PER_SYMBOL, ppm) - symbol as f64);
     }
-    certify("Mueller and Muller", ppm, &errors);
+    certify("Mueller and Muller", ppm, &errors, 0);
     Ok(())
 }
 
