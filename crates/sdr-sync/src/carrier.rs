@@ -1,4 +1,4 @@
-use sdr_dsp::PhyError;
+use sdr_dsp::{Iq32, PhyError};
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -56,5 +56,51 @@ impl CostasGains {
     /// Returns the proportional gain, integral gain, and frequency limit.
     pub fn values(self) -> (f64, f64, f64) {
         (self.kp, self.ki, self.max_frequency)
+    }
+}
+
+/// Second-order decision-directed Costas loop for one sample per PSK symbol.
+///
+/// Positive input frequency rotates counterclockwise. The loop subtracts its
+/// phase estimate from the current symbol and applies feedback to the next one.
+pub struct CostasLoop {
+    psk: Psk,
+    gains: CostasGains,
+    phase: f64,
+    frequency: f64,
+}
+
+impl CostasLoop {
+    /// Starts at zero phase and frequency.
+    pub fn new(psk: Psk, gains: CostasGains) -> Self {
+        Self {
+            psk,
+            gains,
+            phase: 0.0,
+            frequency: 0.0,
+        }
+    }
+
+    /// Corrects one symbol. Zero and nonfinite input pass through while the
+    /// oscillator advances at the current frequency without feedback.
+    /// Finite output components saturate at the limits of `f32`.
+    pub fn track(&mut self, sample: Iq32) -> Iq32 {
+        let (re, im) = (f64::from(sample.re), f64::from(sample.im));
+        let mut corrected = sample;
+        let mut error = 0.0;
+        if re.is_finite() && im.is_finite() && (re != 0.0 || im != 0.0) {
+            let (sin, cos) = self.phase.sin_cos();
+            let (i, q) = (re * cos + im * sin, im * cos - re * sin);
+            error = self.psk.phase_error(q.atan2(i));
+            let max = f64::from(f32::MAX);
+            corrected = Iq32 {
+                re: i.clamp(-max, max) as f32,
+                im: q.clamp(-max, max) as f32,
+            };
+        }
+        let (kp, ki, limit) = self.gains.values();
+        self.frequency = (self.frequency + ki * error).clamp(-limit, limit);
+        self.phase = (self.phase + self.frequency + kp * error).rem_euclid(TAU);
+        corrected
     }
 }
