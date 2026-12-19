@@ -1,21 +1,47 @@
 use crate::frame::{fill_to, frame_len, require_capacity, validate_crc, HEADER_LEN, TRAILER_LEN};
 use sdr_dsp::PhyError;
 
-type FeedResult = (usize, Result<Option<usize>, PhyError>);
-
+/// Incrementally decodes frames produced by [`crate::encode_frame`].
+///
+/// The parser uses caller-provided storage for one encoded frame.
 pub struct FrameParser<'a> {
     workspace: &'a mut [u8],
     filled: usize,
 }
 
 impl<'a> FrameParser<'a> {
+    /// Creates a parser with space for at most `workspace.len() - 8` payload bytes,
+    /// capped at `u16::MAX`. Returns `BufferTooSmall` if fewer than eight bytes are available.
     pub fn new(workspace: &'a mut [u8]) -> Result<Self, PhyError> {
         require_capacity(HEADER_LEN + TRAILER_LEN, workspace.len())?;
         let filled = 0;
         Ok(Self { workspace, filled })
     }
 
-    pub fn feed(&mut self, mut input: &[u8], output: &mut [u8]) -> FeedResult {
+    /// Discards a partial frame or a verified frame awaiting output.
+    pub fn reset(&mut self) {
+        self.filled = 0;
+    }
+
+    /// Consumes a prefix of input and reports its length on every outcome.
+    ///
+    /// Returns `Ok(None)` when more input is needed and `Ok(Some(n))` after
+    /// writing one verified payload of `n` bytes. Any output suffix is untouched.
+    /// Errors and incomplete frames leave all output bytes untouched.
+    ///
+    /// A short output retains the verified frame. Retry with a larger output
+    /// and the unconsumed input suffix, or with empty input to drain the frame.
+    /// The retry consumes zero input bytes.
+    ///
+    /// On a malformed or oversized header, the parser consumes through the
+    /// header. On a checksum error, it consumes through the trailer. Both
+    /// errors reset the parser. Resume at the next known frame boundary when
+    /// the rejected bytes do not provide reliable framing.
+    pub fn feed(
+        &mut self,
+        mut input: &[u8],
+        output: &mut [u8],
+    ) -> (usize, Result<Option<usize>, PhyError>) {
         let supplied = input.len();
         let result = self.parse(&mut input, output);
         (supplied - input.len(), result)
@@ -29,6 +55,7 @@ impl<'a> FrameParser<'a> {
         }
         let end =
             frame_len(self.workspace, self.workspace.len()).inspect_err(|_| self.filled = 0)?;
+        // A full frame retained from a previous call already passed its CRC.
         if self.filled < end {
             if !fill_to(&mut self.workspace[..end], &mut self.filled, input) {
                 return Ok(None);
