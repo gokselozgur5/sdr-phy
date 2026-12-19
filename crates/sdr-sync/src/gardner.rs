@@ -10,6 +10,13 @@ fn validate_gain(name: &'static str, gain: f32) -> Result<(), PhyError> {
     }
 }
 
+#[derive(Clone)]
+struct Tracking {
+    acquisition_centers: usize,
+    proportional_gain: f64,
+    integral_gain: f64,
+    drift: f64,
+}
 /// Streaming symbol timing for complex baseband sampled at two samples per symbol.
 #[derive(Clone)]
 pub struct GardnerTiming {
@@ -18,6 +25,8 @@ pub struct GardnerTiming {
     initial_fraction: f64,
     at_center: bool,
     gain: f64,
+    tracking: Option<Tracking>,
+    centers: usize,
     previous: Option<Iq32>,
     midpoint: Iq32,
     error: f64,
@@ -42,11 +51,37 @@ impl GardnerTiming {
             initial_fraction: f64::from(initial_fraction),
             at_center: true,
             gain: f64::from(gain),
+            tracking: None,
+            centers: 0,
             previous: None,
             midpoint: Iq32::default(),
             error: 0.0,
             half_period: 1.0,
         })
+    }
+
+    /// Uses the acquisition gain until `acquisition_centers` centers have been emitted.
+    /// The first center counts. Finite positive gains delay later positions for positive error.
+    pub fn with_tracking(
+        initial_fraction: f32,
+        acquisition_gain: f32,
+        acquisition_centers: usize,
+        proportional_gain: f32,
+        integral_gain: f32,
+    ) -> Result<Self, PhyError> {
+        let mut timing = Self::new(initial_fraction, acquisition_gain)?;
+        if acquisition_centers == 0 {
+            return Err(PhyError::InvalidParameter("acquisition_centers"));
+        }
+        validate_gain("proportional_gain", proportional_gain)?;
+        validate_gain("integral_gain", integral_gain)?;
+        timing.tracking = Some(Tracking {
+            acquisition_centers,
+            proportional_gain: f64::from(proportional_gain),
+            integral_gain: f64::from(integral_gain),
+            drift: 0.0,
+        });
+        Ok(timing)
     }
 
     /// Returns the last detector error, or zero before the second center.
@@ -99,8 +134,17 @@ impl GardnerTiming {
                 * f64::from(self.midpoint.re)
                 + (f64::from(previous.im) - f64::from(center.im)) * f64::from(self.midpoint.im);
             self.error = if error.is_finite() { error } else { 0.0 };
-            self.half_period = 1.0 + (self.gain * self.error).clamp(-0.25, 0.25);
+            let correction = match &mut self.tracking {
+                Some(tracking) if self.centers >= tracking.acquisition_centers => {
+                    tracking.drift =
+                        (tracking.drift + tracking.integral_gain * self.error).clamp(-0.002, 0.002);
+                    tracking.drift + tracking.proportional_gain * self.error
+                }
+                _ => self.gain * self.error,
+            };
+            self.half_period = 1.0 + correction.clamp(-0.25, 0.25);
         }
+        self.centers = self.centers.saturating_add(1);
     }
 }
 
@@ -137,6 +181,10 @@ impl DspBlock for GardnerTiming {
     /// Restores the initial timing and discards the interpolation and detector history.
     fn reset(&mut self) {
         self.farrow.reset();
+        if let Some(tracking) = &mut self.tracking {
+            tracking.drift = 0.0;
+            self.centers = 0;
+        }
         self.next = self.initial_fraction;
         self.at_center = true;
         self.previous = None;
