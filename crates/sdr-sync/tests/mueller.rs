@@ -75,3 +75,19 @@ fn split_batch_and_short_buffer_retry_match_contiguous_processing() {
     assert_eq!(actual[3], (usize::MAX, -1.0));
     assert_eq!(split.process(&[], &mut []), Ok(0));
 }
+
+#[test]
+fn preserves_small_phase_and_wraps_small_negative_correction() {
+    let fraction = f64::EPSILON / 4.0;
+    let mut timing = MuellerMullerTiming::new(fraction, 0.0)
+        .unwrap()
+        .with_initial_fraction(fraction)
+        .unwrap();
+    assert_eq!(timing.push(iq(1.0, 0.0), iq(1.0, 0.0)), 1);
+    assert_eq!(timing.fractional_phase(), fraction);
+
+    let mut timing = timing.with_initial_fraction(0.0).unwrap();
+    timing.push(iq(1.0, 0.0), iq(1.0, 0.0));
+    assert_eq!(timing.push(iq(-2.0, 0.0), iq(-1.0, 0.0)), 0);
+    assert_eq!(timing.fractional_phase(), 1.0 - f64::EPSILON / 2.0);
+}
