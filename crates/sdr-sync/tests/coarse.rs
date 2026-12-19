@@ -43,6 +43,16 @@ fn recovers_signed_offsets_and_wraps_aliased_offsets() {
 }
 
 #[test]
+fn maps_exact_half_cycle_to_the_lower_endpoint() {
+    let first = [iq(1.0, 0.0); 2];
+    let second = [iq(-1.0, 0.0); 2];
+    assert_eq!(
+        estimate_coarse_frequency(&first, &second, 1.0, 1.0),
+        Ok(-0.25)
+    );
+}
+
+#[test]
 fn rejects_low_power_and_incoherent_periods() {
     let first = [iq(1.0, 0.0); 2];
     for low in [[iq(0.0, 0.0); 2], [iq(0.01, 0.0); 2]] {
