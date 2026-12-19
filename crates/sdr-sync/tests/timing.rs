@@ -473,6 +473,21 @@ impl RawTimingMetrics {
     }
 }
 
+// Primary REQ-018 measurement follows the timing row in docs/VERIFICATION.md
+// and the unwrapped clock check in #190. Both loops use the same two-sample
+// matched QPSK waveform with 12 dB Es/N0 at the symbol center. Gardner returns
+// centers using the phase before the emitting push, with filter and Farrow
+// support delays removed. Mueller-Muller records the position passed to
+// Farrow at its actual fraction precision and feeds back one sliced observation
+// per symbol. The independent clock is used only to score the positions.
+//
+// Symbol zero is the 0.45 T anchor. At each completed 64-symbol window,
+// compute RMS over the raw unwrapped errors through that observation. Charge
+// the detector delay to the first window below 0.04 T and require the adjusted
+// observation count to be at most 300. Check every post-anchor sample for
+// nonfinite errors and half-symbol excursions. The steady RMS uses symbols
+// 300 through 4095 inclusive. Late window statistics cover complete windows
+// within that same interval and report the first failing window's end index.
 fn check_raw_timing(
     name: &str,
     ppm: i32,
