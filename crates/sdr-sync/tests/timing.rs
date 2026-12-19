@@ -585,7 +585,7 @@ fn primary_req018_gardner_raw_sample_times() {
     use sdr_sync::acquisition::GardnerAcquisition;
 
     for (ppm, seed) in raw_timing_cases() {
-        let positions = GardnerAcquisition::new(0.024, 64, 0.016, 0.000016)
+        let positions = GardnerAcquisition::new(0.018, 144, 0.012, 0.000013)
             .map(|timing| gardner_positions(ppm, seed, timing, SYMBOLS));
         check_raw_timing("Gardner", ppm, seed, positions, 3);
     }
