@@ -258,21 +258,50 @@ fn measure(eb_n0_db: f64) -> ErrorCounts {
     counts
 }
 
-#[test]
-fn soft_viterbi_meets_payload_ber_and_gain_targets() {
-    let counts = measure(LIMIT_DB);
+fn measure_and_report(eb_n0_db: f64) -> f64 {
+    // Reuse the same seeded payload and noise draws at each SNR.
+    let counts = measure(eb_n0_db);
     let bits = FRAMES * PAYLOAD_BITS;
     let ber = counts.bits as f64 / bits as f64;
+    let fer = counts.frames as f64 / FRAMES as f64;
+    let (bit_low, bit_high) = wilson_95(counts.bits, bits);
+    let (frame_low, frame_high) = wilson_95(counts.frames, FRAMES);
+
+    // Decoded errors can cluster within a frame, so the bit interval is
+    // descriptive. The frame interval uses independent frame trials.
+    eprintln!(
+        "Seed {SEED:#018x}, payload Eb/N0 {eb_n0_db:.1} dB: \
+         BER {ber:.3e} ({}/{bits}), descriptive bit interval [{bit_low:.3e}, {bit_high:.3e}]; \
+         payload FER {fer:.3e} ({}/{FRAMES} independent frames), \
+         frame interval [{frame_low:.3e}, {frame_high:.3e}] (95% Wilson intervals)",
+        counts.bits, counts.frames
+    );
+    if let Some(BitError { frame, bit }) = counts.first {
+        eprintln!(
+            "First mismatch at {eb_n0_db:.1} dB: frame {frame}, payload bit {bit} (zero-based)"
+        );
+    }
+    ber
+}
+
+#[test]
+fn soft_viterbi_meets_payload_ber_and_gain_targets() {
+    measure_and_report(2.0);
+    let ber = measure_and_report(LIMIT_DB);
     assert!(
         ber <= TARGET_BER,
-        "Seed {SEED:#018x}, Eb/N0 {LIMIT_DB} dB: {}/{bits} payload bit errors, BER {ber:.3e}; first error {:?}",
-        counts.bits,
-        counts.first
+        "Seed {SEED:#018x}: observed payload BER {ber:.3e} exceeds {TARGET_BER:.3e} at {LIMIT_DB} dB"
     );
+
     let reference_db = uncoded_reference_db();
     let gain_db = reference_db - LIMIT_DB;
+    eprintln!(
+        "Coherent uncoded Gray QPSK in AWGN at BER {TARGET_BER:.0e}: {reference_db:.4} dB; \
+         measured passing point {LIMIT_DB} dB, gain at least {gain_db:.4} dB"
+    );
     assert!(
         gain_db >= MIN_GAIN_DB,
-        "Uncoded threshold {reference_db:.4} dB, measured passing point {LIMIT_DB} dB, gain {gain_db:.4} dB"
+        "Measured gain {gain_db:.4} dB is below the required {MIN_GAIN_DB} dB"
     );
+    measure_and_report(6.0);
 }
