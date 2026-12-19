@@ -74,3 +74,47 @@ fn evm_matches_known_complex_error() {
     let received = [Iq32 { re: 0.5, im: 1.0 }];
     assert!((evm_db(&reference, &received) - 20.0 * 0.5_f64.log10()).abs() < 1e-12);
 }
+
+const EVM_LIMIT_DB: f64 = -40.0;
+const ROLL_OFFS: [f64; 2] = [0.25, 0.35];
+
+fn seeded_symbols() -> [Iq32; 256] {
+    let mut state = 0x4d59_5df4_u32;
+    let scale = std::f32::consts::FRAC_1_SQRT_2;
+    let levels = [-scale, scale];
+    std::array::from_fn(|_| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        Iq32 {
+            re: levels[(state >> 31) as usize],
+            im: levels[((state >> 30) & 1) as usize],
+        }
+    })
+}
+
+#[test]
+fn aligned_loopback_meets_evm_limit() -> Result<(), PhyError> {
+    let symbols = seeded_symbols();
+    let start = CASCADE_DELAY / SAMPLES_PER_SYMBOL;
+    for roll_off in ROLL_OFFS {
+        let aligned = matched_loopback(&symbols, roll_off, 0)?;
+        let received = &aligned[start..start + symbols.len()];
+        let evm = evm_db(&symbols, received);
+        eprintln!(
+            "roll-off {roll_off}, expected delay {CASCADE_DELAY} samples, RMS EVM {evm:.2} dB"
+        );
+        if evm >= EVM_LIMIT_DB {
+            let first = symbols
+                .iter()
+                .zip(received)
+                .position(|(&sent, &actual)| {
+                    distance_squared(sent, actual) >= 1e-4 * distance_squared(sent, Iq32::default())
+                })
+                .expect("aggregate EVM exceeds the limit");
+            panic!(
+                "roll-off {roll_off}, RMS EVM {evm:.2} dB, first symbol above limit at {first}, input {:?}, output {:?}",
+                symbols[first], received[first]
+            );
+        }
+    }
+    Ok(())
+}
