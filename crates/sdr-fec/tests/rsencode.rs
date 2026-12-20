@@ -167,3 +167,16 @@ fn evaluates_all_syndromes_on_encoded_output() {
     output[254] ^= 0x80;
     assert_ne!(syndrome_bytes(&output), [0; 32]);
 }
+
+#[test]
+fn secondary_fixtures_have_zero_syndromes() {
+    let mut last = [0u8; 223];
+    last[222] = 1;
+    let mut first = [0u8; 223];
+    first[0] = 1;
+    for info in [[0; 223], [0xA5; 223], last, first] {
+        let mut output = [0u8; 255];
+        assert_eq!(encode_rs(&info, &mut output), Ok(255));
+        assert_eq!(syndrome_bytes(&output), [0; 32]);
+    }
+}
