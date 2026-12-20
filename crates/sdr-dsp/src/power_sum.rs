@@ -1,4 +1,4 @@
-use crate::Iq32;
+use crate::{Iq32, PhyError};
 
 /// Accumulates complex sample power with a scaled running sum.
 #[derive(Clone, Debug, Default)]
@@ -38,20 +38,26 @@ impl PowerSum {
         }
     }
 
-    /// Adds every sample in `samples` to the scaled running sum.
-    pub fn accumulate(&mut self, samples: &[Iq32]) {
+    /// Adds samples until the slice ends or a component is nonfinite.
+    ///
+    /// A rejected sample leaves the accepted prefix unchanged.
+    pub fn accumulate(&mut self, samples: &[Iq32]) -> Result<(), PhyError> {
         for &sample in samples {
-            self.add_finite(sample);
+            self.add_sample(sample)?;
         }
+        Ok(())
     }
 
-    fn add_finite(&mut self, sample: Iq32) {
+    fn add_sample(&mut self, sample: Iq32) -> Result<(), PhyError> {
         let re = f64::from(sample.re);
         let im = f64::from(sample.im);
+        if !re.is_finite() || !im.is_finite() {
+            return Err(PhyError::InvalidParameter("sample"));
+        }
         let power = re * re + im * im;
         self.len += 1;
         if power == 0.0 {
-            return;
+            return Ok(());
         }
         let magnitude = power.sqrt();
         if self.scale < magnitude {
@@ -66,5 +72,6 @@ impl PowerSum {
             let ratio = magnitude / self.scale;
             self.sumsq += ratio * ratio;
         }
+        Ok(())
     }
 }
