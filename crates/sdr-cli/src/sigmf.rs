@@ -100,3 +100,48 @@ pub fn validate_meta(meta: &RecordingMeta, sample_count: u64) -> Result<(), Sigm
     }
     Ok(())
 }
+
+/// Splits `[start, start + count)` at every capture frequency change.
+pub fn split_interval(
+    meta: &RecordingMeta,
+    sample_count: u64,
+    start: u64,
+    count: u64,
+) -> Result<Vec<IntervalSegment>, SigmfError> {
+    validate_meta(meta, sample_count)?;
+    let end = start
+        .checked_add(count)
+        .ok_or(SigmfError::InvalidParameter("interval"))?;
+    if end > sample_count {
+        return Err(SigmfError::IntervalBeyondDataset {
+            start,
+            count,
+            samples: sample_count,
+        });
+    }
+    let mut segments = Vec::new();
+    let mut cursor = start;
+    while cursor < end {
+        let index = meta
+            .captures
+            .iter()
+            .rposition(|capture| capture.sample_start <= cursor)
+            .ok_or(SigmfError::InvalidParameter("capture_offset"))?;
+        let next = meta
+            .captures
+            .get(index + 1)
+            .map(|capture| capture.sample_start)
+            .unwrap_or(sample_count)
+            .min(end);
+        if next <= cursor {
+            return Err(SigmfError::InvalidParameter("capture_offset"));
+        }
+        segments.push(IntervalSegment {
+            sample_start: cursor,
+            sample_count: next - cursor,
+            frequency_hz: meta.captures[index].frequency_hz,
+        });
+        cursor = next;
+    }
+    Ok(segments)
+}
