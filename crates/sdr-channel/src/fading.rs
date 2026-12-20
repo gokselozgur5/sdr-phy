@@ -1,5 +1,42 @@
 use crate::random::RandomSource;
 use sdr_dsp::{Iq32, PhyError};
+use std::f64::consts::TAU;
+
+fn open_unit(word: u64) -> f64 {
+    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+}
+
+fn gaussian_pair(rng: &mut RandomSource) -> (f64, f64) {
+    let radius = (-2.0 * open_unit(rng.next_u64()).ln()).sqrt();
+    let (sin, cos) = (TAU * open_unit(rng.next_u64())).sin_cos();
+    (radius * cos, radius * sin)
+}
+
+fn draw_gain(rng: &mut RandomSource, k_factor: f32, power: f32) -> Iq32 {
+    let power = f64::from(power);
+    if k_factor.is_infinite() {
+        return Iq32 {
+            re: power.sqrt() as f32,
+            im: 0.0,
+        };
+    }
+    let k = f64::from(k_factor);
+    let los = (power * k / (k + 1.0)).sqrt();
+    let scale = (0.5 * power / (k + 1.0)).sqrt();
+    let (scatter_i, scatter_q) = gaussian_pair(rng);
+    Iq32 {
+        re: (los + scale * scatter_i) as f32,
+        im: (scale * scatter_q) as f32,
+    }
+}
+
+fn draw_gains(rng: &mut RandomSource, k_factor: f32, paths: &[DelayedPath]) -> Box<[Iq32]> {
+    paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| draw_gain(rng, if i == 0 { k_factor } else { 0.0 }, p.power))
+        .collect()
+}
 
 /// One integer-delay multipath component with configured average power.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,14 +87,21 @@ impl RicianChannel {
         let history_len = max_delay
             .checked_add(1)
             .ok_or(PhyError::InvalidParameter("path delay"))?;
+        let mut rng = RandomSource::new(seed);
+        let gains = draw_gains(&mut rng, k_factor, paths);
         Ok(Self {
             seed,
             k_factor,
             paths: paths.into(),
-            gains: vec![Iq32::default(); paths.len()].into_boxed_slice(),
+            gains,
             history: vec![Iq32::default(); history_len].into_boxed_slice(),
             newest: 0,
-            rng: RandomSource::new(seed),
+            rng,
         })
+    }
+
+    /// Returns the current complex gain of each configured path.
+    pub fn gains(&self) -> &[Iq32] {
+        &self.gains
     }
 }
