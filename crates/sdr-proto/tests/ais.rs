@@ -1,3 +1,5 @@
+use sdr_proto::{AisDecoder, AisObservation};
+
 const PAYLOAD: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
 
 fn armor_bits(payload: &str) -> Vec<u8> {
@@ -82,6 +84,36 @@ fn gmsk_symbols(bits: &[u8]) -> Vec<f32> {
     symbols
 }
 
+fn blank() -> AisObservation {
+    AisObservation {
+        message_id: 0,
+        repeat: 0,
+        mmsi: 0,
+        nav_status: 0,
+        sog_tenths: 0,
+        longitude: 0,
+        latitude: 0,
+        cog_tenths: 0,
+        heading: 0,
+    }
+}
+
+fn recover(symbols: &[f32]) -> AisObservation {
+    let mut decoder = AisDecoder::new();
+    let mut out = [blank()];
+    let mut offset = 0usize;
+    while offset < symbols.len() {
+        let (used, result) = decoder.feed(&symbols[offset..], &mut out);
+        offset += used;
+        match result {
+            Ok(Some(1)) => return out[0],
+            Ok(None) => assert!(used > 0),
+            other => panic!("unexpected {other:?} {used}"),
+        }
+    }
+    panic!("recording produced no observation");
+}
+
 #[test]
 fn published_payload_packs_168_lsb_first_bits() {
     let bits = armor_bits(PAYLOAD);
@@ -96,4 +128,5 @@ fn published_payload_packs_168_lsb_first_bits() {
     let symbols = gmsk_symbols(&frame_bits());
     assert!(symbols.len() > 200);
     assert!(symbols.iter().all(|sample| sample.abs() == 1.0));
+    assert_eq!(recover(&symbols).mmsi, 366_053_209);
 }
