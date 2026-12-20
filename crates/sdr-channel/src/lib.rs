@@ -6,6 +6,7 @@ pub mod fading;
 pub mod noise;
 pub mod phase;
 pub mod random;
+pub mod snr_est;
 
 mod clock;
 pub mod skew;
