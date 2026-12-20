@@ -1,5 +1,5 @@
 use sdr_channel::noise::AwgnChannel;
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 const SEED: u64 = 0x5344_525F_5048_5931;
 const CORPUS: usize = 16_384;
@@ -45,4 +45,34 @@ fn corpus_mean_and_component_variances_match_noise_power() {
             "power {power} var Q {var_q}"
         );
     }
+}
+
+#[test]
+fn zero_noise_is_identity_and_invalid_power_is_rejected() {
+    let input = [
+        Iq32 { re: 0.5, im: -0.25 },
+        Iq32 { re: -1.0, im: 0.75 },
+        Iq32 { re: 0.0, im: 0.0 },
+    ];
+    let mut identity = AwgnChannel::new(SEED, 0.0).unwrap();
+    let mut output = [Iq32::default(); 3];
+    assert_eq!(identity.process(&input, &mut output).unwrap(), 3);
+    assert_eq!(output, input);
+
+    for power in [-1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(matches!(
+            AwgnChannel::new(SEED, power),
+            Err(PhyError::InvalidParameter("noise power"))
+        ));
+    }
+
+    let mut live = AwgnChannel::new(SEED, 1.0).unwrap();
+    let mut twin = AwgnChannel::new(SEED, 1.0).unwrap();
+    let zeros = [Iq32::default(); 8];
+    let mut first = [Iq32::default(); 8];
+    let mut second = [Iq32::default(); 8];
+    assert!(AwgnChannel::new(SEED, -0.5).is_err());
+    assert_eq!(live.process(&zeros, &mut first).unwrap(), 8);
+    assert_eq!(twin.process(&zeros, &mut second).unwrap(), 8);
+    assert_eq!(first, second);
 }
