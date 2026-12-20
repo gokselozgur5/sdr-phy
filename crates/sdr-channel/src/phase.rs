@@ -2,6 +2,15 @@ use crate::random::RandomSource;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
 use std::f64::consts::TAU;
 
+fn open_unit(word: u64) -> f64 {
+    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+}
+
+fn gaussian(rng: &mut RandomSource) -> f64 {
+    let radius = (-2.0 * open_unit(rng.next_u64()).ln()).sqrt();
+    radius * (TAU * open_unit(rng.next_u64())).cos()
+}
+
 /// Seeded carrier offset and Wiener oscillator phase noise.
 pub struct PhaseNoise {
     seed: u64,
@@ -54,6 +63,7 @@ impl DspBlock for PhaseNoise {
         let output = output
             .get_mut(..required)
             .ok_or(PhyError::BufferTooSmall { required, provided })?;
+        let sigma = f64::from(self.phase_std);
         for (&sample, rotated) in input.iter().zip(output.iter_mut()) {
             let (sin, cos) = (self.phase * TAU).sin_cos();
             *rotated = sample
@@ -61,7 +71,11 @@ impl DspBlock for PhaseNoise {
                     re: cos as f32,
                     im: sin as f32,
                 };
-            self.phase = (self.phase + self.step).rem_euclid(1.0);
+            let mut next = self.phase + self.step;
+            if sigma > 0.0 {
+                next += sigma * gaussian(&mut self.rng) / TAU;
+            }
+            self.phase = next.rem_euclid(1.0);
         }
         Ok(required)
     }
