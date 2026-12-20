@@ -34,6 +34,24 @@ fn crc16_x25(bytes: &[u8]) -> u16 {
     !crc
 }
 
+fn stuff(bits: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut ones = 0u8;
+    for &bit in bits {
+        out.push(bit);
+        if bit == 1 {
+            ones += 1;
+            if ones == 5 {
+                out.push(0);
+                ones = 0;
+            }
+        } else {
+            ones = 0;
+        }
+    }
+    out
+}
+
 #[test]
 fn published_payload_packs_168_lsb_first_bits() {
     let bits = armor_bits(PAYLOAD);
@@ -44,4 +62,5 @@ fn published_payload_packs_168_lsb_first_bits() {
     assert_eq!(bytes[0], 0x20);
     assert_eq!(crc16_x25(&bytes), 0x2fe6);
     assert_eq!(crc16_x25(b"123456789"), 0x906e);
+    assert_eq!(stuff(&[1, 1, 1, 1, 1, 1]), vec![1, 1, 1, 1, 1, 0, 1]);
 }
