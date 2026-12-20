@@ -18,4 +18,4 @@ pub use iq::Iq32;
 pub use nco::NcoMixer;
 pub use ring::IqRing;
 pub use rrc::RrcDesign;
-pub use vector::{fir_product, FIR_VECTOR_WIDTH};
+pub use vector::{fir_product, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE};
