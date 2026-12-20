@@ -35,6 +35,7 @@ pub struct IqRing {
     write_pos: AtomicUsize,
     read_pos: AtomicUsize,
     grant_live: AtomicBool,
+    high_water: AtomicUsize,
 }
 
 impl IqRing {
@@ -50,6 +51,7 @@ impl IqRing {
             write_pos: AtomicUsize::new(0),
             read_pos: AtomicUsize::new(0),
             grant_live: AtomicBool::new(false),
+            high_water: AtomicUsize::new(0),
         })
     }
 
@@ -65,6 +67,16 @@ impl IqRing {
         let write = self.write.load(Ordering::Acquire);
         let read = self.read.load(Ordering::Acquire);
         write.wrapping_sub(read)
+    }
+
+    /// Returns the peak published occupancy observed since construction.
+    pub fn high_water(&self) -> usize {
+        self.high_water.load(Ordering::Relaxed)
+    }
+
+    fn note_high_water(&self) {
+        self.high_water
+            .fetch_max(self.occupancy(), Ordering::Relaxed);
     }
 
     /// Seeds wrapping counters so tests can cross `usize` overflow.
@@ -96,6 +108,7 @@ impl IqRing {
             .store((write_pos + accepted) % capacity, Ordering::Relaxed);
         self.write
             .store(write.wrapping_add(accepted), Ordering::Release);
+        self.note_high_water();
         accepted
     }
 
@@ -150,5 +163,6 @@ impl IqRing {
             .store((write_pos + count) % self.capacity(), Ordering::Relaxed);
         self.write
             .store(write.wrapping_add(count), Ordering::Release);
+        self.note_high_water();
     }
 }
