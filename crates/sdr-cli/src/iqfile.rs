@@ -52,7 +52,7 @@ pub fn decode_cu8_pairs(bytes: &[u8], output: &mut [Iq32]) -> Result<usize, IqFi
             provided: output.len(),
         });
     }
-    for (pair, sample) in bytes.chunks_exact(2).zip(output.iter_mut()) {
+    for (pair, sample) in bytes.as_chunks::<2>().0.iter().zip(output.iter_mut()) {
         *sample = Iq32 {
             re: decode_cu8(pair[0]),
             im: decode_cu8(pair[1]),
