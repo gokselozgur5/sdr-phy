@@ -1,0 +1,39 @@
+use sdr_proto::crc16_hdlc;
+
+fn encode_address(callsign: &[u8; 6], ssid: u8, last: bool) -> [u8; 7] {
+    let mut raw = [0u8; 7];
+    for i in 0..6 {
+        raw[i] = callsign[i] << 1;
+    }
+    raw[6] = 0x60 | ((ssid & 0x0f) << 1) | u8::from(last);
+    raw
+}
+
+fn ui_packet(addresses: &[[u8; 7]], info: &[u8]) -> Vec<u8> {
+    let mut packet = Vec::new();
+    for address in addresses {
+        packet.extend_from_slice(address);
+    }
+    packet.push(0x03);
+    packet.push(0xf0);
+    packet.extend_from_slice(info);
+    packet
+}
+
+fn with_fcs(packet: &[u8]) -> Vec<u8> {
+    let mut frame = packet.to_vec();
+    frame.extend_from_slice(&crc16_hdlc(packet).to_le_bytes());
+    frame
+}
+
+#[test]
+fn stored_ui_packet_appends_little_endian_fcs() {
+    let dest = encode_address(b"APZ001", 0, false);
+    let src = encode_address(b"N0CALL", 7, true);
+    assert_eq!(dest[0], b'A' << 1);
+    assert_eq!(src[6] & 1, 1);
+    let packet = ui_packet(&[dest, src], b">1200");
+    let frame = with_fcs(&packet);
+    assert_eq!(frame.len(), packet.len() + 2);
+    assert_eq!(&frame[packet.len()..], crc16_hdlc(&packet).to_le_bytes());
+}
