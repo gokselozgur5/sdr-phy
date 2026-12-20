@@ -135,8 +135,56 @@ impl AisReassembler {
             let len = pack_armor(armor, fragment.fill_bits, &mut packed)?;
             return self.emit(&packed[..len], output);
         }
+        self.store_multipart(fragment, output)
+    }
+
+    fn store_multipart(
+        &mut self,
+        fragment: &AisFragment,
+        output: &mut [u8],
+    ) -> Result<Option<usize>, PhyError> {
+        let index = group_index(fragment);
+        let slot = &mut self.groups[index];
+        if !slot.occupied {
+            store_part(slot, fragment);
+            slot.occupied = true;
+            slot.total = fragment.total;
+            slot.last_tick = fragment.tick;
+            return Ok(None);
+        }
+        let part_index = usize::from(fragment.number - 1);
+        if slot.parts[part_index].is_some() {
+            return Ok(None);
+        }
+        store_part(slot, fragment);
+        slot.last_tick = fragment.tick;
+        let _ = output;
         Ok(None)
     }
+}
+
+fn channel_bucket(channel: Option<AisChannel>) -> usize {
+    match channel {
+        None => 0,
+        Some(AisChannel::A) => 1,
+        Some(AisChannel::B) => 2,
+    }
+}
+
+fn group_index(fragment: &AisFragment) -> usize {
+    let sequential_id = fragment.sequential_id.unwrap_or(0);
+    channel_bucket(fragment.channel) * 10 + usize::from(sequential_id)
+}
+
+fn store_part(slot: &mut GroupSlot, fragment: &AisFragment) {
+    let mut armor = [0u8; AIS_MAX_FRAGMENT_ARMOR];
+    let len = usize::from(fragment.armor_len);
+    armor[..len].copy_from_slice(&fragment.armor[..len]);
+    slot.parts[usize::from(fragment.number - 1)] = Some(StoredPart {
+        armor,
+        armor_len: fragment.armor_len,
+        fill_bits: fragment.fill_bits,
+    });
 }
 
 fn armor_legal(byte: u8) -> bool {
