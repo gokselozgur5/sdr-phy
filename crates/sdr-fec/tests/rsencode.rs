@@ -66,3 +66,27 @@ fn preserves_information_and_matches_golden_parity() {
         &[0x9E, 0xE7, 0x4A, 0x9B, 0x27, 0xF4, 0x3A, 0xCE]
     );
 }
+
+fn parity_of(info: &[u8; 223]) -> [u8; 32] {
+    let mut output = [0u8; 255];
+    assert_eq!(encode_rs(info, &mut output), Ok(255));
+    assert_eq!(&output[..223], info);
+    output[223..].try_into().unwrap()
+}
+
+#[test]
+fn secondary_fixtures_lock_degree_order_and_constant_bytes() {
+    assert_eq!(parity_of(&[0; 223]), [0; 32]);
+    assert_eq!(parity_of(&[0xA5; 223]), [0xA5; 32]);
+
+    let mut last = [0u8; 223];
+    last[222] = 1;
+    let mut g31_to_g0 = [0u8; 32];
+    g31_to_g0.copy_from_slice(&GENERATOR[..32]);
+    g31_to_g0.reverse();
+    assert_eq!(parity_of(&last), g31_to_g0);
+
+    let mut first = [0u8; 223];
+    first[0] = 1;
+    assert_eq!(&parity_of(&first), &GENERATOR[..32]);
+}
