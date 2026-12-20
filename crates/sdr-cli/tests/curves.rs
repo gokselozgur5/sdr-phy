@@ -1,4 +1,7 @@
+use sdr_channel::noise::AwgnChannel;
 use sdr_channel::random::RandomSource;
+use sdr_dsp::{DspBlock, Iq32};
+use sdr_mod::Psk;
 use std::process::Command;
 
 const SEED: u64 = 0x5344_525F_5048_5931;
@@ -94,4 +97,50 @@ fn independent_payload_fill_and_noise_power_are_deterministic() {
     assert_eq!(first, second);
     assert!(first.iter().all(|&bit| bit <= 1));
     assert_eq!(noise_power(1, 0.0), 1.0);
+}
+
+fn reference_bpsk_point(
+    ebn0_db: f64,
+    fill_symbols: usize,
+    process_symbols: usize,
+) -> (u64, Vec<u8>) {
+    let power = noise_power(1, ebn0_db);
+    let variance = (0.5 * f64::from(power)).max(f64::from(f32::MIN_POSITIVE)) as f32;
+    let mut bits_rng = RandomSource::new(SEED);
+    let mut channel = AwgnChannel::new(SEED.wrapping_add(1), power).expect("awgn");
+    let mut payload = Vec::new();
+    while payload.len() < 64 {
+        let start = payload.len();
+        payload.resize(start + (64 - start).min(fill_symbols), 0);
+        fill_bits(&mut bits_rng, &mut payload[start..]);
+    }
+    let mut symbols = vec![Iq32::default(); payload.len()];
+    Psk::Bpsk.map_bits(&payload, &mut symbols).expect("map");
+    let mut noisy = vec![Iq32::default(); symbols.len()];
+    let mut offset = 0;
+    while offset < symbols.len() {
+        let end = (offset + process_symbols).min(symbols.len());
+        channel
+            .process(&symbols[offset..end], &mut noisy[offset..end])
+            .expect("awgn process");
+        offset = end;
+    }
+    let mut llrs = vec![0.0; payload.len()];
+    Psk::Bpsk
+        .demap_maxlog(&noisy, variance, &mut llrs)
+        .expect("demap");
+    let decided: Vec<u8> = llrs.iter().map(|llr| u8::from(*llr < 0.0)).collect();
+    let errors = payload
+        .iter()
+        .zip(&decided)
+        .filter(|(tx, rx)| tx != rx)
+        .count() as u64;
+    (errors, decided)
+}
+
+#[test]
+fn independent_bpsk_error_counts_match_cli_curve_points() {
+    let points = parse_curve(&cli_curve("bpsk", "0", "2", "2"));
+    assert_eq!(reference_bpsk_point(0.0, 32, 32).0, points[0].2);
+    assert_eq!(reference_bpsk_point(2.0, 32, 32).0, points[1].2);
 }
