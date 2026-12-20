@@ -70,3 +70,23 @@ fn tones_and_seeded_inputs_match_direct_dft() {
         .collect();
     assert_close(&transform(len, &seeded), &dft(&seeded));
 }
+
+#[test]
+fn inverse_transform_normalizes_and_recovers_the_input() {
+    let len = 16;
+    let mut impulse = vec![Iq32::default(); len];
+    impulse[0] = Iq32 { re: 1.0, im: 0.0 };
+    let mut inverse = Fft::inverse(len).unwrap();
+    let mut bins = vec![Iq32::default(); len];
+    assert_eq!(inverse.process(&impulse, &mut bins), Ok(len));
+    let expected = Iq32 {
+        re: 1.0 / len as f32,
+        im: 0.0,
+    };
+    assert_close(&bins, &vec![expected; len]);
+
+    let spectrum = transform(len, &impulse);
+    let mut recovered = vec![Iq32::default(); len];
+    assert_eq!(inverse.process(&spectrum, &mut recovered), Ok(len));
+    assert_close(&recovered, &impulse);
+}
