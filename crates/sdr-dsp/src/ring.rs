@@ -52,6 +52,13 @@ impl IqRing {
         self.slots.len()
     }
 
+    /// Seeds wrapping counters so tests can cross `usize` overflow.
+    #[doc(hidden)]
+    pub fn seed_counters(&self, write: usize, read: usize) {
+        self.write.store(write, Ordering::Relaxed);
+        self.read.store(read, Ordering::Relaxed);
+    }
+
     /// Writes as many leading samples as free slots allow.
     ///
     /// A full ring accepts none. Unread samples are never overwritten.
