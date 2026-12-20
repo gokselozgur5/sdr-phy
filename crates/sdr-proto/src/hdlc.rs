@@ -43,6 +43,20 @@ impl HdlcDecoder {
         self.in_frame = false;
     }
 
+    fn open_frame(&mut self) {
+        self.nbits = 0;
+        self.ones = 0;
+        self.in_frame = true;
+        self.shift = 0;
+    }
+
+    fn hunt(&mut self) {
+        self.nbits = 0;
+        self.ones = 0;
+        self.in_frame = false;
+        self.shift = 0;
+    }
+
     fn destuff(&mut self, stuffed: usize) -> Result<usize, PhyError> {
         let mut ones = 0u8;
         let mut current = 0u8;
@@ -74,6 +88,23 @@ impl HdlcDecoder {
             return Err(PhyError::InvalidParameter("octet alignment"));
         }
         Ok(len)
+    }
+
+    fn close_frame(&mut self) -> Result<Option<usize>, PhyError> {
+        if self.nbits < 8 {
+            self.open_frame();
+            return Ok(None);
+        }
+        let stuffed = self.nbits - 8;
+        let closed = self.destuff(stuffed);
+        self.open_frame();
+        let len = closed?;
+        if len == 0 {
+            return Ok(None);
+        }
+        fcs_ok(&self.frame[..len])?;
+        self.pending_len = Some(len);
+        Ok(Some(len))
     }
 }
 
