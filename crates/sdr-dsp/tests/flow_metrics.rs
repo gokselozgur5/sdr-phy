@@ -1,4 +1,6 @@
+use allocation_counter::measure;
 use sdr_dsp::{Iq32, IqRing};
+use std::hint::black_box;
 
 fn sample(index: u32) -> Iq32 {
     Iq32 {
@@ -64,4 +66,37 @@ fn replay_paced_wraparound() {
     }
     assert_eq!(produced - consumed, queued as u32);
     assert!(ring.high_water() > 0);
+}
+
+#[test]
+fn accepted_and_rejected_counts_stay_allocation_free() {
+    let ring = IqRing::new(2).expect("capacity");
+    assert_eq!(ring.push(&[sample(1), sample(2), sample(3)]), 2);
+    assert_eq!(ring.accepted(), 2);
+    assert_eq!(ring.rejected(), 1);
+    assert_eq!(ring.push(&[sample(4), sample(5)]), 0);
+    assert_eq!(ring.accepted(), 2);
+    assert_eq!(ring.rejected(), 3);
+
+    let mut one = [SENTINEL; 1];
+    assert_eq!(ring.pop(&mut one), 1);
+    assert_eq!(ring.push(&[sample(6), sample(7)]), 1);
+    assert_eq!(ring.accepted(), 3);
+    assert_eq!(ring.rejected(), 4);
+    assert_eq!(ring.occupancy(), 2);
+    assert_eq!(ring.high_water(), 2);
+
+    let incoming = [sample(8), sample(9)];
+    let mut outgoing = [SENTINEL; 2];
+    let _ = measure(|| {});
+    let stats = measure(|| {
+        black_box(ring.occupancy());
+        black_box(ring.high_water());
+        black_box(ring.accepted());
+        black_box(ring.rejected());
+        black_box(ring.push(&incoming));
+        black_box(ring.pop(&mut outgoing));
+    });
+    assert_eq!(stats.count_total, 0, "{stats:?}");
+    assert_eq!(stats.count_current, 0, "{stats:?}");
 }
