@@ -51,9 +51,6 @@ pub fn interval_end(start: u64, count: u64) -> Result<u64, CaptureSliceError> {
 /// Returns the complete sample count of a cu8 capture, or the EOF length.
 pub fn capture_sample_count(path: impl AsRef<Path>) -> Result<u64, CaptureSliceError> {
     let bytes = fs::metadata(path)?.len();
-    if !bytes.is_multiple_of(CU8_PAIR_BYTES) {
-        return Err(CaptureSliceError::IncompletePair { offset: bytes - 1 });
-    }
     Ok(bytes / CU8_PAIR_BYTES)
 }
 
@@ -88,8 +85,17 @@ pub fn read_interval(
     interval_end(start, count)?
         .checked_mul(CU8_PAIR_BYTES)
         .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })?;
-    let samples = capture_sample_count(path.as_ref())?;
-    require_interval_in_file(start, count, samples)?;
+    let bytes = fs::metadata(path.as_ref())?.len();
+    let samples = bytes / CU8_PAIR_BYTES;
+    if let Err(error) = require_interval_in_file(start, count, samples) {
+        if matches!(error, CaptureSliceError::IntervalBeyondEof { .. })
+            && !bytes.is_multiple_of(CU8_PAIR_BYTES)
+            && start <= samples
+        {
+            return Err(CaptureSliceError::IncompletePair { offset: bytes - 1 });
+        }
+        return Err(error);
+    }
     let want = usize::try_from(count).map_err(|_| CaptureSliceError::InvalidParameter("count"))?;
     let mut output = vec![Iq32::default(); want];
     if want == 0 {
