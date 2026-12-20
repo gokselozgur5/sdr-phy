@@ -62,6 +62,12 @@ pub struct AisReassembler {
     pending_len: Option<usize>,
 }
 
+impl Default for AisReassembler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AisReassembler {
     /// Starts with no incomplete groups and no pending payload.
     pub fn new() -> Self {
@@ -70,5 +76,15 @@ impl AisReassembler {
             pending: [0; AIS_MAX_PAYLOAD_BYTES],
             pending_len: None,
         }
+    }
+
+    /// Drops every incomplete group and any pending payload.
+    pub fn reset(&mut self) {
+        *self = Self::new();
+    }
+
+    /// Returns the number of incomplete groups, `0..=30`.
+    pub fn pending_groups(&self) -> usize {
+        self.groups.iter().filter(|slot| slot.occupied).count()
     }
 }
