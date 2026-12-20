@@ -151,4 +151,43 @@ impl FormatConverter {
     pub fn pending_len(&self) -> usize {
         self.pending_len
     }
+
+    /// Appends `bytes` and writes every complete pair into `output`.
+    ///
+    /// A short output leaves pending bytes and `output` unchanged. A leftover
+    /// half pair stays pending for the next call.
+    pub fn push(&mut self, bytes: &[u8], output: &mut [sdr_dsp::Iq32]) -> Result<usize, FormatError> {
+        let pair_len = self.format.pair_len();
+        let samples = (self.pending_len + bytes.len()) / pair_len;
+        if output.len() < samples {
+            return Err(FormatError::BufferTooSmall {
+                required: samples,
+                provided: output.len(),
+            });
+        }
+        let mut written = 0;
+        for &byte in bytes {
+            self.pending[self.pending_len] = byte;
+            self.pending_len += 1;
+            self.offset += 1;
+            if self.pending_len == pair_len {
+                output[written] =
+                    decode_pair(self.format, self.order, &self.pending[..pair_len])?;
+                written += 1;
+                self.pending_len = 0;
+            }
+        }
+        Ok(written)
+    }
+
+    /// Rejects a leftover partial pair at end of stream.
+    pub fn finish(&self) -> Result<(), FormatError> {
+        if self.pending_len == 0 {
+            Ok(())
+        } else {
+            Err(FormatError::IncompletePair {
+                offset: self.offset - self.pending_len as u64,
+            })
+        }
+    }
 }
