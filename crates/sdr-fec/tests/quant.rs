@@ -1,4 +1,5 @@
-use sdr_fec::{quantize_likelihood, quantize_likelihoods, SOFT_BIT_SCALE};
+use sdr_dsp::PhyError;
+use sdr_fec::{quantize_likelihood, quantize_likelihoods, ViterbiTrellis, SOFT_BIT_SCALE};
 
 fn scalar_quantizer(llr: f32) -> i8 {
     (-4.0 * llr).round().clamp(-127.0, 127.0) as i8
@@ -27,4 +28,46 @@ fn batch_matches_scalar_sign_saturation_and_zero_at_every_position() {
         [-127, 127, -127, 127]
     );
     assert_eq!(output[16], 99);
+}
+
+#[test]
+fn saturated_traces_keep_finite_metrics_and_reject_nonfinite_likelihoods() {
+    let mut soft = [0; 2];
+    assert_eq!(quantize_likelihoods(&[80.0, -80.0], &mut soft), Ok(2));
+    assert_eq!(soft, [-127, 127]);
+    let mut trellis = ViterbiTrellis::new();
+    for _ in 0..4096 {
+        trellis.step(soft);
+        let metrics = trellis.metrics();
+        assert_eq!(metrics.iter().flatten().min(), Some(&0));
+        assert!(metrics.iter().flatten().all(|&cost| cost <= 6 * 256));
+    }
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert_eq!(
+            quantize_likelihood(bad),
+            Err(PhyError::InvalidParameter("likelihood"))
+        );
+        let mut output = [7; 2];
+        assert_eq!(
+            quantize_likelihoods(&[1.0, bad], &mut output),
+            Err(PhyError::InvalidParameter("likelihood"))
+        );
+        assert_eq!(output, [7, 7]);
+    }
+}
+
+#[test]
+fn short_output_preserves_buffer_for_retry() {
+    let mut output = [3; 1];
+    assert_eq!(
+        quantize_likelihoods(&[2.0, -2.0], &mut output),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1
+        })
+    );
+    assert_eq!(output, [3]);
+    let mut retry = [3; 2];
+    assert_eq!(quantize_likelihoods(&[2.0, -2.0], &mut retry), Ok(2));
+    assert_eq!(retry, [-8, 8]);
 }
