@@ -42,6 +42,39 @@ impl HdlcDecoder {
         self.ones = 0;
         self.in_frame = false;
     }
+
+    fn destuff(&mut self, stuffed: usize) -> Result<usize, PhyError> {
+        let mut ones = 0u8;
+        let mut current = 0u8;
+        let mut bit_index = 0u8;
+        let mut len = 0usize;
+        for i in 0..stuffed {
+            let bit = self.bits[i];
+            if bit == 1 {
+                ones = ones.saturating_add(1);
+            } else if ones == 5 {
+                ones = 0;
+                continue;
+            } else {
+                ones = 0;
+            }
+            current |= bit << bit_index;
+            bit_index += 1;
+            if bit_index == 8 {
+                if len == MAX_FRAME {
+                    return Err(PhyError::InvalidParameter("frame length"));
+                }
+                self.frame[len] = current;
+                len += 1;
+                current = 0;
+                bit_index = 0;
+            }
+        }
+        if bit_index != 0 {
+            return Err(PhyError::InvalidParameter("octet alignment"));
+        }
+        Ok(len)
+    }
 }
 
 use sdr_dsp::PhyError;
