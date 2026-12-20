@@ -1,4 +1,4 @@
-use sdr_fec::{gf_add, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
+use sdr_fec::{gf_add, gf_div, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 
 #[test]
 fn field_constants_addition_and_multiply_identities() {
@@ -52,4 +52,37 @@ fn products_and_inverses_reject_the_dvb_field() {
     assert_ne!(gf_inv(0x02), Ok(0x8E));
     assert_eq!(gf_inv(0x87), Ok(0x77));
     assert_ne!(gf_inv(0x87), Ok(0xB0));
+}
+
+#[test]
+fn golden_inverses_and_division() {
+    let inverses = [
+        (0x01, 0x01),
+        (0x02, 0xC3),
+        (0x03, 0x82),
+        (0x04, 0xA2),
+        (0x53, 0x4D),
+        (0xCA, 0x6A),
+        (0x87, 0x77),
+        (0x80, 0xEE),
+        (0xFF, 0x4F),
+        (0x1D, 0x64),
+    ];
+    for (a, expected) in inverses {
+        assert_eq!(gf_inv(a), Ok(expected));
+    }
+    let first = [
+        0x01, 0xC3, 0x82, 0xA2, 0x7E, 0x41, 0x5A, 0x51, 0x36, 0x3F, 0xAC, 0xE3, 0x68, 0x2D, 0x2A,
+        0xEB,
+    ];
+    for (index, expected) in first.iter().enumerate() {
+        assert_eq!(gf_inv((index as u8) + 1), Ok(*expected));
+    }
+    assert_eq!(gf_div(0x53, 0xCA), Ok(0x7B));
+    assert_eq!(gf_div(0xCA, 0x53), Ok(0x49));
+    assert_eq!(gf_div(0x01, 0x02), Ok(0xC3));
+    assert_eq!(gf_div(0x00, 0x02), Ok(0x00));
+    assert_eq!(gf_div(0x87, 0x01), Ok(0x87));
+    assert_eq!(gf_div(0xFF, 0xFF), Ok(0x01));
+    assert_eq!(gf_div(0xA8, 0xCA), Ok(0x53));
 }
