@@ -81,6 +81,8 @@ pub struct PipeReader<R> {
     limit: Option<usize>,
     offset: u64,
     eof: bool,
+    cancelled: bool,
+    closed: Option<StopReason>,
 }
 
 impl<R: Read> PipeReader<R> {
@@ -95,6 +97,8 @@ impl<R: Read> PipeReader<R> {
             limit: None,
             offset: 0,
             eof: false,
+            cancelled: false,
+            closed: None,
         }
     }
 
@@ -113,8 +117,18 @@ impl<R: Read> PipeReader<R> {
         self.limit = Some(records);
     }
 
+    /// Requests a graceful stop. Later reads return zero records.
+    pub fn cancel(&mut self) {
+        if self.closed.is_none() {
+            self.cancelled = true;
+        }
+    }
+
     /// Writes complete records into `output`. A short slice is backpressure.
     pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
+        if self.cancelled || self.closed.is_some() {
+            return Ok(0);
+        }
         let mut written = 0;
         while written < output.len() {
             if self.limit.is_some_and(|limit| self.accepted >= limit) {
