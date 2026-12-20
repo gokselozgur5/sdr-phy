@@ -1,5 +1,16 @@
 use crate::random::RandomSource;
-use sdr_dsp::PhyError;
+use sdr_dsp::{DspBlock, Iq32, PhyError};
+use std::f64::consts::TAU;
+
+fn open_unit(word: u64) -> f64 {
+    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+}
+
+fn gaussian_pair(rng: &mut RandomSource) -> (f64, f64) {
+    let radius = (-2.0 * open_unit(rng.next_u64()).ln()).sqrt();
+    let (sin, cos) = (TAU * open_unit(rng.next_u64())).sin_cos();
+    (radius * cos, radius * sin)
+}
 
 /// Seeded additive white Gaussian noise for offline IQ streams.
 ///
@@ -31,5 +42,35 @@ impl AwgnChannel {
     /// Restarts the random stream at its original seed.
     pub fn reset(&mut self) {
         self.rng.reset();
+    }
+}
+
+impl DspBlock for AwgnChannel {
+    type In = Iq32;
+    type Out = Iq32;
+
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        let required = input.len();
+        let provided = output.len();
+        let output = output
+            .get_mut(..required)
+            .ok_or(PhyError::BufferTooSmall { required, provided })?;
+        if self.power == 0.0 {
+            output.copy_from_slice(input);
+            return Ok(required);
+        }
+        let scale = (0.5 * f64::from(self.power)).sqrt();
+        for (sample, noisy) in input.iter().zip(output.iter_mut()) {
+            let (noise_i, noise_q) = gaussian_pair(&mut self.rng);
+            *noisy = Iq32 {
+                re: (f64::from(sample.re) + scale * noise_i) as f32,
+                im: (f64::from(sample.im) + scale * noise_q) as f32,
+            };
+        }
+        Ok(required)
+    }
+
+    fn reset(&mut self) {
+        AwgnChannel::reset(self);
     }
 }
