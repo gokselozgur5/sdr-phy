@@ -42,3 +42,37 @@ fn every_product_matches_independent_reduction() {
         );
     }
 }
+
+const LOG_ZERO: u8 = 255;
+
+#[test]
+fn nonzero_cycle_keeps_zero_log_as_sentinel() {
+    assert_eq!(sdr_fec::GF_PRIMITIVE, 0x02);
+    let mut log = [LOG_ZERO; 256];
+    let mut value = 1u8;
+    let mut smallest = None;
+    for exp in 0..255u8 {
+        if value == 0 || log[value as usize] != LOG_ZERO {
+            if smallest.is_none() {
+                smallest = Some(value);
+            }
+        } else {
+            log[value as usize] = exp;
+        }
+        let next = gf_mul(value, sdr_fec::GF_PRIMITIVE);
+        if next != independent_mul(value, sdr_fec::GF_PRIMITIVE) && smallest.is_none() {
+            smallest = Some(value);
+        }
+        value = next;
+    }
+    assert_eq!(value, 1);
+    assert_eq!(log[0], LOG_ZERO);
+    assert_eq!(log[1], 0);
+    assert_ne!(log[0], log[1]);
+    for a in 1..=255u8 {
+        assert_ne!(log[a as usize], LOG_ZERO);
+    }
+    if let Some(input) = smallest {
+        panic!("cycle mismatch at smallest input {input:#04x}");
+    }
+}
