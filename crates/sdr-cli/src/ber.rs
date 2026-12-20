@@ -2,6 +2,23 @@
 
 use sdr_dsp::PhyError;
 
+fn complex_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
+    if !ebn0_db.is_finite() {
+        return Err(BerError::InvalidParameter("ebn0"));
+    }
+    let snr = 10.0_f64.powf(ebn0_db / 10.0);
+    let power = 1.0 / (modulation.bits_per_symbol() as f64 * snr);
+    if !power.is_finite() || power < 0.0 {
+        return Err(BerError::InvalidParameter("noise power"));
+    }
+    Ok(power as f32)
+}
+
+/// Returns the complex AWGN power for one Eb/N0 point.
+pub fn point_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
+    complex_noise_power(modulation, ebn0_db)
+}
+
 /// Errors from validating or running a BER sweep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BerError {
