@@ -193,20 +193,22 @@ fn fifo_and_accepted_counts_hold_through_counter_wraparound() {
     let push_pace = [3usize, 1, 4, 0, 2, 5];
     let pop_pace = [1usize, 4, 0, 2, 5, 3];
     for capacity in 1..=4 {
-        let ring = IqRing::new(capacity).expect("capacity");
+        let mut ops = Vec::new();
         let mut model = Model::new(capacity);
         let mut produced = 0u32;
         for step in 0..80 {
-            compare_push(
-                &ring,
-                &mut model,
-                &mut produced,
-                push_pace[step % push_pace.len()],
-            )
-            .expect("push");
-            compare_pop(&ring, &mut model, pop_pace[step % pop_pace.len()]).expect("pop");
+            let push = push_pace[step % push_pace.len()];
+            let incoming: Vec<_> = (0..push)
+                .map(|offset| sample(produced + offset as u32))
+                .collect();
+            produced += model.push(&incoming) as u32;
+            let pop = pop_pace[step % pop_pace.len()];
+            let mut outgoing = vec![Iq32::default(); pop];
+            model.pop(&mut outgoing);
+            ops.push(Op::Push(push));
+            ops.push(Op::Pop(pop));
         }
-        compare_pop(&ring, &mut model, capacity).expect("drain");
+        replay(capacity, &ops);
         assert!(
             produced as usize > capacity * 8,
             "capacity {capacity} produced {produced}, expected repeated wraparound"
