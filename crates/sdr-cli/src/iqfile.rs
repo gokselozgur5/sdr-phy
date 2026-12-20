@@ -1,5 +1,6 @@
 //! Bounded reads of interleaved unsigned 8-bit IQ files.
 
+use sdr_dsp::Iq32;
 use std::io;
 
 /// Offset-binary center used by unsigned RTL-SDR captures.
@@ -30,4 +31,30 @@ impl From<io::Error> for IqFileError {
 /// lies between codes `127` and `128`.
 pub fn decode_cu8(component: u8) -> f32 {
     (f32::from(component) - CU8_CENTER) / CU8_CENTER
+}
+
+/// Decodes complete interleaved pairs from `bytes` into `output`.
+///
+/// An odd leftover byte is rejected at its slice offset and is not given a
+/// fabricated quadrature component. A short output leaves `output` unchanged.
+pub fn decode_cu8_pairs(bytes: &[u8], output: &mut [Iq32]) -> Result<usize, IqFileError> {
+    if bytes.len() % 2 != 0 {
+        return Err(IqFileError::IncompletePair {
+            offset: (bytes.len() - 1) as u64,
+        });
+    }
+    let samples = bytes.len() / 2;
+    if output.len() < samples {
+        return Err(IqFileError::BufferTooSmall {
+            required: samples,
+            provided: output.len(),
+        });
+    }
+    for (pair, sample) in bytes.chunks_exact(2).zip(output.iter_mut()) {
+        *sample = Iq32 {
+            re: decode_cu8(pair[0]),
+            im: decode_cu8(pair[1]),
+        };
+    }
+    Ok(samples)
 }
