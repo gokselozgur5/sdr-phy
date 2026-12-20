@@ -3,6 +3,7 @@
 mod block;
 mod decimate;
 mod delay;
+mod fft;
 mod fir;
 mod interp;
 mod iq;
@@ -16,6 +17,7 @@ mod vector;
 pub use block::{DspBlock, PhyError};
 pub use decimate::Decimator;
 pub use delay::fir_group_delay;
+pub use fft::Fft;
 pub use fir::Fir;
 pub use interp::Interpolator;
 pub use iq::Iq32;
