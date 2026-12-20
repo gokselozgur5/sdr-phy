@@ -12,7 +12,7 @@ mod whiten;
 
 pub use conv::ConvolutionalEncoder;
 pub use frame::encode_frame;
-pub use gf::{gf_add, GF_FIELD_POLY, GF_PRIMITIVE};
+pub use gf::{gf_add, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 pub use parse::FrameParser;
 pub use traceback::decode_terminated;
 pub use trellis::{SurvivorRow, ViterbiTrellis, TRELLIS_STATES};
