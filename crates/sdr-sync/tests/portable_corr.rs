@@ -153,3 +153,26 @@ fn kernels_match_on_very_small_complex_products() {
     assert_kernel_parity(&small, &small);
     assert_kernel_parity(&small, &rotated);
 }
+
+#[test]
+fn representable_extreme_references_keep_finite_scores() {
+    for magnitude in [f32::MAX, f32::MIN_POSITIVE, f32::from_bits(1)] {
+        let reference = [
+            iq(magnitude, 0.0),
+            iq(0.0, magnitude),
+            iq(-magnitude, 0.0),
+            iq(0.0, -magnitude),
+        ];
+        let tap_energy = energy(&reference);
+        assert!(tap_energy.is_finite() && tap_energy > 0.0);
+        for value in [
+            independent_score(&reference, &reference, tap_energy),
+            score_scalar(&reference, &reference, tap_energy),
+            score(&reference, &reference, tap_energy),
+        ] {
+            assert!(value.is_finite(), "magnitude {magnitude:?} score {value:?}");
+            assert_eq!(value, 1.0);
+        }
+        assert_kernel_parity(&reference, &reference);
+    }
+}
