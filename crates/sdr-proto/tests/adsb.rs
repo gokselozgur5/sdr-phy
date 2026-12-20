@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_proto::{decode_frame, AdsbDecoder, AdsbObservation};
 
 const FRAME: [u8; 14] = [
@@ -45,4 +46,52 @@ fn published_frame_matches_fields_and_parity() {
         (samples.len(), Ok(Some(1)))
     );
     assert_eq!(output[0], parsed);
+}
+
+#[test]
+fn rejects_incomplete_windows_and_damaged_frames() {
+    let samples = ppm_fixture(&FRAME);
+    let mut decoder = AdsbDecoder::new();
+    let mut output = [AdsbObservation {
+        downlink_format: 0,
+        capability: 0,
+        icao: 0,
+        type_code: 0,
+        parity: 0,
+        len: 0,
+        bytes: [0xa5; 14],
+    }];
+    let sentinel = output[0];
+    assert_eq!(
+        decoder.feed(&samples[..samples.len() - 1], &mut output),
+        (samples.len() - 1, Ok(None))
+    );
+    assert_eq!(output[0], sentinel);
+
+    let mut damaged = FRAME;
+    damaged[13] ^= 1;
+    assert!(matches!(
+        decode_frame(&damaged),
+        Err(PhyError::CrcMismatch { .. })
+    ));
+    let bad = ppm_fixture(&damaged);
+    let mut decoder = AdsbDecoder::new();
+    let (consumed, result) = decoder.feed(&bad, &mut output);
+    assert_eq!(consumed, bad.len());
+    assert!(matches!(result, Err(PhyError::CrcMismatch { .. })));
+    assert_eq!(output[0], sentinel);
+
+    let mut decoder = AdsbDecoder::new();
+    assert_eq!(
+        decoder.feed(&samples, &mut []),
+        (
+            samples.len(),
+            Err(PhyError::BufferTooSmall {
+                required: 1,
+                provided: 0
+            })
+        )
+    );
+    assert_eq!(decoder.feed(&[], &mut output), (0, Ok(Some(1))));
+    assert_eq!(output[0].icao, 0x0048_40d6);
 }
