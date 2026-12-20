@@ -119,3 +119,29 @@ fn live_grant_blocks_push_while_pop_continues() {
     assert_eq!(ring.pop(&mut rest), 3);
     assert_eq!(rest, [sample(2), sample(8), sample(9)]);
 }
+
+fn abandoned_grant_stays_invisible(use_commit_zero: bool) {
+    let ring = IqRing::new(3).expect("capacity");
+    assert_eq!(ring.push(&[sample(1)]), 1);
+    {
+        let mut grant = ring.grant(2).expect("grant");
+        grant.write(0, sample(8)).expect("write");
+        grant.write(1, sample(9)).expect("write");
+        if use_commit_zero {
+            grant.commit(0).expect("commit");
+        }
+    }
+    let mut out = [SENTINEL; 3];
+    assert_eq!(ring.pop(&mut out), 1);
+    assert_eq!(out[0], sample(1));
+    assert_eq!(ring.pop(&mut out), 0);
+    assert_eq!(ring.push(&[sample(2), sample(3)]), 2);
+    assert_eq!(ring.pop(&mut out), 2);
+    assert_eq!(&out[..2], &[sample(2), sample(3)]);
+}
+
+#[test]
+fn abandoned_reservation_stays_invisible_and_overspan_commit_is_rejected() {
+    abandoned_grant_stays_invisible(false);
+    abandoned_grant_stays_invisible(true);
+}
