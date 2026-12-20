@@ -53,7 +53,8 @@ impl Fft {
         let mut width = 2;
         while width <= self.len {
             let half = width / 2;
-            let step = -TAU / width as f64;
+            let sign = if self.inverse { 1.0 } else { -1.0 };
+            let step = sign * TAU / width as f64;
             for start in (0..self.len).step_by(width) {
                 for offset in 0..half {
                     let (sin, cos) = (step * offset as f64).sin_cos();
@@ -76,6 +77,17 @@ impl Fft {
             width *= 2;
         }
     }
+
+    fn normalize(&self, samples: &mut [Iq32]) {
+        if !self.inverse {
+            return;
+        }
+        let scale = 1.0 / self.len as f32;
+        for sample in samples {
+            sample.re *= scale;
+            sample.im *= scale;
+        }
+    }
 }
 
 impl DspBlock for Fft {
@@ -95,6 +107,7 @@ impl DspBlock for Fft {
         output[..self.len].copy_from_slice(input);
         self.rearrange(&mut output[..self.len]);
         self.butterflies(&mut output[..self.len]);
+        self.normalize(&mut output[..self.len]);
         Ok(self.len)
     }
 
