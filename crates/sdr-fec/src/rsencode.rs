@@ -44,15 +44,19 @@ pub fn encode_rs(info: &[u8], output: &mut [u8]) -> Result<usize, PhyError> {
     output[..RS_K].copy_from_slice(info);
     let mut remainder = [0u8; RS_2T];
     for &byte in info {
-        let feedback = byte ^ remainder[0];
-        remainder.copy_within(1.., 0);
-        remainder[RS_2T - 1] = 0;
-        for i in 0..RS_2T {
-            remainder[RS_2T - 1 - i] ^= crate::gf_mul(feedback, RS_CODE_GENERATOR[i]);
-        }
+        absorb_byte(&mut remainder, byte);
     }
     output[RS_K..RS_N].copy_from_slice(&remainder);
     Ok(RS_N)
+}
+
+fn absorb_byte(remainder: &mut [u8; RS_2T], byte: u8) {
+    let feedback = byte ^ remainder[0];
+    remainder.copy_within(1.., 0);
+    remainder[RS_2T - 1] = 0;
+    for i in 0..RS_2T {
+        remainder[RS_2T - 1 - i] ^= crate::gf_mul(feedback, RS_CODE_GENERATOR[i]);
+    }
 }
 
 /// Streaming Reed-Solomon parity register for one RS(255,223) information block.
