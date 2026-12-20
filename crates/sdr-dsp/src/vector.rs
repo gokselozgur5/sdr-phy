@@ -19,20 +19,20 @@ pub fn fir_product(taps: &[f32], window: &[Iq32], width: usize) -> Iq32 {
 
 fn product_lanes<const LANES: usize>(taps: &[f32], window: &[Iq32]) -> Iq32 {
     let n = taps.len().min(window.len());
-    let mut acc_re = [0.0_f32; LANES];
-    let mut acc_im = [0.0_f32; LANES];
+    let mut sum = Iq32::default();
     let mut index = 0;
     while index + LANES <= n {
+        let mut prod_re = [0.0_f32; LANES];
+        let mut prod_im = [0.0_f32; LANES];
         for lane in 0..LANES {
-            acc_re[lane] += taps[index + lane] * window[index + lane].re;
-            acc_im[lane] += taps[index + lane] * window[index + lane].im;
+            prod_re[lane] = taps[index + lane] * window[index + lane].re;
+            prod_im[lane] = taps[index + lane] * window[index + lane].im;
+        }
+        for lane in 0..LANES {
+            sum.re += prod_re[lane];
+            sum.im += prod_im[lane];
         }
         index += LANES;
-    }
-    let mut sum = Iq32::default();
-    for lane in 0..LANES {
-        sum.re += acc_re[lane];
-        sum.im += acc_im[lane];
     }
     let tail = product_scalar(&taps[index..n], &window[index..n]);
     sum.re += tail.re;
