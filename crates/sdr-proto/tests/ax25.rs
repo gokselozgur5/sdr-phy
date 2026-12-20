@@ -1,4 +1,4 @@
-use sdr_proto::crc16_hdlc;
+use sdr_proto::{crc16_hdlc, Ax25Decoder, Ax25Observation};
 
 fn encode_address(callsign: &[u8; 6], ssid: u8, last: bool) -> [u8; 7] {
     let mut raw = [0u8; 7];
@@ -67,4 +67,33 @@ fn framed_bits(packet: &[u8]) -> Vec<u8> {
     stuff_frame(&with_fcs(packet), &mut bits);
     push_flag(&mut bits);
     bits
+}
+
+fn blank() -> Ax25Observation {
+    Ax25Observation {
+        destination: [0; 6],
+        dest_ssid: 0,
+        source: [0; 6],
+        source_ssid: 0,
+        address_count: 0,
+        control: 0,
+        payload_len: 0,
+        payload: [0; 257],
+    }
+}
+
+fn recover(bits: &[u8]) -> (usize, Ax25Observation) {
+    let mut decoder = Ax25Decoder::new();
+    let mut out = [blank()];
+    let mut offset = 0usize;
+    while offset < bits.len() {
+        let (used, result) = decoder.feed(&bits[offset..], &mut out);
+        offset += used;
+        match result {
+            Ok(Some(1)) => return (offset, out[0]),
+            Ok(None) => assert!(used > 0),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    panic!("vector produced no observation");
 }
