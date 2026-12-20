@@ -95,3 +95,35 @@ fn rejects_incomplete_windows_and_damaged_frames() {
     assert_eq!(decoder.feed(&[], &mut output), (0, Ok(Some(1))));
     assert_eq!(output[0].icao, 0x0048_40d6);
 }
+
+#[test]
+fn first_byte_manchester_error_resyncs_to_next_frame() {
+    let mut stuck = vec![0.0; 32];
+    for &i in &[0usize, 2, 7, 9] {
+        stuck[i] = 1.0;
+    }
+    stuck[16..].fill(1.0);
+    let mut decoder = AdsbDecoder::new();
+    let mut output = [AdsbObservation {
+        downlink_format: 0,
+        capability: 0,
+        icao: 0,
+        type_code: 0,
+        parity: 0,
+        len: 0,
+        bytes: [0; 14],
+    }];
+    let (consumed, result) = decoder.feed(&stuck, &mut output);
+    assert_eq!(consumed, stuck.len());
+    assert!(matches!(
+        result,
+        Err(PhyError::InvalidParameter("pulse window"))
+    ));
+
+    let samples = ppm_fixture(&FRAME);
+    assert_eq!(
+        decoder.feed(&samples, &mut output),
+        (samples.len(), Ok(Some(1)))
+    );
+    assert_eq!(output[0].icao, 0x0048_40d6);
+}
