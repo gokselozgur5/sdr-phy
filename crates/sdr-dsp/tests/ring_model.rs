@@ -214,4 +214,25 @@ fn fifo_and_accepted_counts_hold_through_counter_wraparound() {
             "capacity {capacity} produced {produced}, expected repeated wraparound"
         );
     }
+
+    let capacity = 3;
+    let ring = IqRing::new(capacity).expect("capacity");
+    let mut model = Model::new(capacity);
+    let mut produced = 0u32;
+    compare_push(&ring, &mut model, &mut produced, 2).expect("prefix");
+    let write = usize::MAX - 1;
+    ring.seed_counters(write, write - 2);
+    let before = produced;
+    compare_push(&ring, &mut model, &mut produced, 2).expect("fill");
+    compare_pop(&ring, &mut model, 1).expect("free");
+    compare_push(&ring, &mut model, &mut produced, 1).expect("wrap store");
+    compare_pop(&ring, &mut model, 1).expect("after wrap");
+    compare_push(&ring, &mut model, &mut produced, 1).expect("post-wrap store");
+    compare_pop(&ring, &mut model, capacity).expect("drain");
+    assert!(
+        produced - before >= 2,
+        "capacity 3 accepted {}, expected pushes across usize wrap",
+        produced - before
+    );
+    assert_eq!(write.wrapping_add((produced - before) as usize), 1);
 }
