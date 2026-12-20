@@ -1,0 +1,50 @@
+use sdr_dsp::Iq32;
+use sdr_sync::correlate::{score, score_scalar};
+
+const SEED: u64 = 0x5344_525F_5048_5931;
+
+fn mix(state: &mut u64) -> f64 {
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut bits = *state;
+    bits = (bits ^ (bits >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    bits = (bits ^ (bits >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    (((bits ^ (bits >> 31)) >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+}
+
+fn recording() -> (Vec<Iq32>, Vec<Iq32>) {
+    let reference: Vec<_> = (0..13)
+        .map(|i| Iq32 {
+            re: (0.37 * i as f64).cos() as f32,
+            im: (0.37 * i as f64).sin() as f32,
+        })
+        .collect();
+    let mut state = SEED;
+    let mut samples: Vec<_> = (0..80)
+        .map(|_| {
+            let radius = (-2.0 * mix(&mut state).ln()).sqrt();
+            let (sin, cos) = (std::f64::consts::TAU * mix(&mut state)).sin_cos();
+            Iq32 {
+                re: (0.15 * radius * cos) as f32,
+                im: (0.15 * radius * sin) as f32,
+            }
+        })
+        .collect();
+    for (offset, tap) in reference.iter().enumerate() {
+        samples[11 + offset].re += tap.re;
+        samples[11 + offset].im += tap.im;
+    }
+    (reference, samples)
+}
+#[test]
+fn matches_scalar_scores_on_seeded_noise() {
+    let (reference, samples) = recording();
+    let energy = reference.iter().fold(0.0, |sum, s| {
+        sum + f64::from(s.re).powi(2) + f64::from(s.im).powi(2)
+    });
+    for start in 0..=samples.len() - reference.len() {
+        let window = &samples[start..start + reference.len()];
+        let vector = score(&reference, window, energy);
+        let scalar = score_scalar(&reference, window, energy);
+        assert_eq!(vector, scalar, "seed {SEED:#018x} lag {start}");
+    }
+}
