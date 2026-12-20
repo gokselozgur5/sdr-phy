@@ -4,6 +4,7 @@
 
 pub mod fading;
 pub mod noise;
+pub mod phase;
 pub mod random;
 
 mod clock;
