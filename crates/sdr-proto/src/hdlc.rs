@@ -44,6 +44,8 @@ impl HdlcDecoder {
     }
 }
 
+use sdr_dsp::PhyError;
+
 /// CRC-16/X.25 frame-check value used by HDLC, AX.25 and AIS.
 pub fn crc16_hdlc(bytes: &[u8]) -> u16 {
     let mut crc = 0xffffu16;
@@ -55,4 +57,20 @@ pub fn crc16_hdlc(bytes: &[u8]) -> u16 {
         }
     }
     !crc
+}
+
+fn fcs_ok(frame: &[u8]) -> Result<(), PhyError> {
+    if frame.len() < 2 {
+        return Err(PhyError::InvalidParameter("frame length"));
+    }
+    let split = frame.len() - 2;
+    let expected = u16::from_le_bytes([frame[split], frame[split + 1]]);
+    let computed = crc16_hdlc(&frame[..split]);
+    if computed != expected {
+        return Err(PhyError::CrcMismatch {
+            expected: u32::from(expected),
+            computed: u32::from(computed),
+        });
+    }
+    Ok(())
 }
