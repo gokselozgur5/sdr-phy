@@ -97,3 +97,39 @@ pub struct PointReport {
     /// Bits counted at this point.
     pub bits: u64,
 }
+
+/// Rejects empty sweeps and ranges that cannot produce a measurement.
+pub fn validate_sweep(spec: SweepSpec) -> Result<(), BerError> {
+    let finite = spec.start_db.is_finite() && spec.stop_db.is_finite() && spec.step_db.is_finite();
+    if !finite {
+        return Err(BerError::InvalidParameter("ebn0"));
+    }
+    if spec.max_bits == 0 || spec.max_errors == 0 {
+        return Err(BerError::ImpossibleRange);
+    }
+    if spec.step_db <= 0.0 || spec.start_db > spec.stop_db {
+        return Err(BerError::ImpossibleRange);
+    }
+    if spec.max_bits % spec.modulation.bits_per_symbol() as u64 != 0 {
+        return Err(BerError::InvalidParameter("max_bits"));
+    }
+    Ok(())
+}
+
+/// Expands an inclusive Eb/N0 grid. An empty result is rejected.
+pub fn expand_sweep(spec: SweepSpec) -> Result<Vec<f64>, BerError> {
+    validate_sweep(spec)?;
+    let mut points = Vec::new();
+    let mut db = spec.start_db;
+    while db <= spec.stop_db + 1e-12 {
+        points.push(db);
+        db += spec.step_db;
+        if points.len() > 10_000 {
+            return Err(BerError::ImpossibleRange);
+        }
+    }
+    if points.is_empty() {
+        return Err(BerError::EmptySweep);
+    }
+    Ok(points)
+}
