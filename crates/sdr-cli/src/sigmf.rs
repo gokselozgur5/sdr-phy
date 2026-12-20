@@ -67,3 +67,36 @@ pub enum SigmfError {
         samples: u64,
     },
 }
+
+/// Rejects missing sample rates, decreasing captures and overrun annotations.
+pub fn validate_meta(meta: &RecordingMeta, sample_count: u64) -> Result<(), SigmfError> {
+    if !meta.sample_rate_hz.is_finite() || meta.sample_rate_hz <= 0.0 {
+        return Err(SigmfError::InvalidParameter("sample_rate"));
+    }
+    if meta.captures.is_empty() {
+        return Err(SigmfError::InvalidParameter("captures"));
+    }
+    let mut previous = None;
+    for (index, capture) in meta.captures.iter().enumerate() {
+        if !capture.frequency_hz.is_finite() {
+            return Err(SigmfError::InvalidParameter("frequency"));
+        }
+        if capture.sample_start > sample_count {
+            return Err(SigmfError::InvalidParameter("capture_offset"));
+        }
+        if previous.is_some_and(|offset| capture.sample_start < offset) {
+            return Err(SigmfError::DecreasingCaptureOffset { index });
+        }
+        previous = Some(capture.sample_start);
+    }
+    for (index, annotation) in meta.annotations.iter().enumerate() {
+        let end = annotation
+            .sample_start
+            .checked_add(annotation.sample_count)
+            .ok_or(SigmfError::AnnotationBeyondDataset { index })?;
+        if end > sample_count {
+            return Err(SigmfError::AnnotationBeyondDataset { index });
+        }
+    }
+    Ok(())
+}
