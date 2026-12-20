@@ -1,6 +1,6 @@
 use sdr_cli::ber::{
-    count_errors, expand_sweep, format_report, report_bytes, run_cli, run_sweep, BerError,
-    Modulation, SweepSpec,
+    count_errors, expand_sweep, format_report, report_bytes, run_cli, run_sweep, write_reports,
+    BerError, Modulation, PointReport, SweepSpec,
 };
 
 fn small_sweep() -> SweepSpec {
@@ -69,4 +69,26 @@ fn rejects_empty_sweeps_impossible_ranges_and_missing_samples() {
         })
     );
     assert_eq!(count_errors(&[0, 1, 1], &[0, 1, 1]), Ok(0));
+}
+
+#[test]
+fn short_output_preserves_report_bytes() {
+    let reports = [PointReport {
+        seed: 7,
+        modulation: Modulation::Qpsk,
+        errors: 3,
+        bits: 64,
+    }];
+    let mut short = [0_u8; 4];
+    match write_reports(&reports, &mut short) {
+        Err(BerError::BufferTooSmall { required, provided }) => {
+            assert!(required > 4);
+            assert_eq!(provided, 4);
+        }
+        other => panic!("expected short buffer, got {other:?}"),
+    }
+    assert_eq!(short, [0_u8; 4]);
+    let mut full = [0_u8; 32];
+    let written = write_reports(&reports, &mut full).expect("full buffer");
+    assert_eq!(&full[..written], b"7 qpsk 3 64\n");
 }
