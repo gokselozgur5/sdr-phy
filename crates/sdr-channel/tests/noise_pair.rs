@@ -23,6 +23,13 @@ fn correlation(left: &[f64], right: &[f64]) -> f64 {
     covariance(left, right) / scale
 }
 
+fn pair_is_independent(left: &[f64], right: &[f64]) -> bool {
+    let bound = sample_bound(left.len());
+    let cov = covariance(left, right);
+    let scale = (covariance(left, left) * covariance(right, right)).sqrt();
+    cov.abs() < bound * scale && correlation(left, right).abs() < bound
+}
+
 #[test]
 fn independent_moments_match_hand_computed_pairs() {
     let left = [1.0, -1.0, 1.0, -1.0];
@@ -38,4 +45,25 @@ fn sample_size_aware_bound_falls_below_one_at_twenty_six() {
     assert_eq!(sample_bound(25), 1.0);
     assert!(sample_bound(26) < 1.0);
     assert!(sample_bound(16_384) < sample_bound(1_024));
+}
+
+fn tiled_pair(count: usize) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let mut left = Vec::with_capacity(count);
+    let mut orthogonal = Vec::with_capacity(count);
+    let mut copied = Vec::with_capacity(count);
+    for index in 0..count {
+        let value = if index % 2 == 0 { 1.0 } else { -1.0 };
+        left.push(value);
+        copied.push(value);
+        orthogonal.push(if index % 4 < 2 { 1.0 } else { -1.0 });
+    }
+    (left, orthogonal, copied)
+}
+
+#[test]
+fn copied_hand_stream_fails_zero_lag_independence() {
+    let (left, orthogonal, copied) = tiled_pair(32);
+    assert!(pair_is_independent(&left, &orthogonal));
+    assert!(!pair_is_independent(&left, &copied));
+    assert_eq!(correlation(&left, &copied), 1.0);
 }
