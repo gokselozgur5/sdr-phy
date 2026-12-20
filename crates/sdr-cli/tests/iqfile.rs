@@ -1,4 +1,4 @@
-use sdr_cli::iqfile::{decode_cu8, IqFileError, IqFileReader};
+use sdr_cli::iqfile::{IqFileError, IqFileReader};
 use sdr_dsp::Iq32;
 use std::fs;
 use std::path::PathBuf;
@@ -25,8 +25,8 @@ fn decodes_zero_midpoint_and_full_scale_pairs() {
     assert_eq!(
         output[1],
         Iq32 {
-            re: decode_cu8(127),
-            im: decode_cu8(128),
+            re: (127.0 - 127.5) / 127.5,
+            im: (128.0 - 127.5) / 127.5,
         }
     );
     assert_eq!(output[2], Iq32 { re: 1.0, im: 1.0 });
@@ -50,5 +50,26 @@ fn rejects_incomplete_final_pair_with_source_offset() {
         other => panic!("expected incomplete pair, got {other:?}"),
     }
     assert_eq!(output[1], sentinel);
+    let _ = fs::remove_file(path);
+}
+
+#[test]
+fn short_output_preserves_stream_state() {
+    let bytes = [0, 255, 255, 0];
+    let path = write_fixture("short", &bytes);
+    let mut reader = IqFileReader::open(&path, 8).expect("open fixture");
+    let mut output = [Iq32::default(); 2];
+
+    match reader.read(2, &mut output[..1]) {
+        Err(IqFileError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        }) => {}
+        other => panic!("expected short buffer, got {other:?}"),
+    }
+    assert_eq!(reader.offset(), 0);
+    assert_eq!(reader.read(2, &mut output).expect("retry"), 2);
+    assert_eq!(output[0], Iq32 { re: -1.0, im: 1.0 });
+    assert_eq!(output[1], Iq32 { re: 1.0, im: -1.0 });
     let _ = fs::remove_file(path);
 }
