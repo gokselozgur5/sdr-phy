@@ -138,5 +138,24 @@ fn pinned_corpus_covariance_and_lagged_correlations_stay_inside_bounds() {
     assert_eq!(samples[0].im.to_bits(), 0x3e01_1a4b);
     let (left, right) = components(&samples);
     assert!(pair_is_independent(&left, &right));
-    assert!(streams_are_independent(&left, &right));
+    if !streams_are_independent(&left, &right) {
+        panic!(
+            "smallest dependent prefix {:?}",
+            smallest_dependent_prefix(&left, &right)
+        );
+    }
+}
+
+fn smallest_dependent_prefix(left: &[f64], right: &[f64]) -> Option<usize> {
+    (2..=left.len()).find(|&count| !streams_are_independent(&left[..count], &right[..count]))
+}
+
+#[test]
+fn copied_quadrature_stream_triggers_independence_check() {
+    let samples = seeded_noise(CORPUS);
+    let (left, _) = components(&samples);
+    let copied = left.clone();
+    assert_eq!(correlation(&left, &copied), 1.0);
+    assert!(!streams_are_independent(&left, &copied));
+    assert_eq!(smallest_dependent_prefix(&left, &copied), Some(25));
 }
