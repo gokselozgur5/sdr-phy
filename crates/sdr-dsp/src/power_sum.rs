@@ -1,3 +1,5 @@
+use crate::Iq32;
+
 /// Accumulates complex sample power with a scaled running sum.
 #[derive(Clone, Debug, Default)]
 pub struct PowerSum {
@@ -33,6 +35,36 @@ impl PowerSum {
             0.0
         } else {
             self.scale * self.scale * self.sumsq
+        }
+    }
+
+    /// Adds every sample in `samples` to the scaled running sum.
+    pub fn accumulate(&mut self, samples: &[Iq32]) {
+        for &sample in samples {
+            self.add_finite(sample);
+        }
+    }
+
+    fn add_finite(&mut self, sample: Iq32) {
+        let re = f64::from(sample.re);
+        let im = f64::from(sample.im);
+        let power = re * re + im * im;
+        self.len += 1;
+        if power == 0.0 {
+            return;
+        }
+        let magnitude = power.sqrt();
+        if self.scale < magnitude {
+            let ratio = if self.scale == 0.0 {
+                0.0
+            } else {
+                self.scale / magnitude
+            };
+            self.sumsq = 1.0 + self.sumsq * ratio * ratio;
+            self.scale = magnitude;
+        } else {
+            let ratio = magnitude / self.scale;
+            self.sumsq += ratio * ratio;
         }
     }
 }
