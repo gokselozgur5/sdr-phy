@@ -1,4 +1,5 @@
 use crate::{DspBlock, Iq32, PhyError};
+use core::f64::consts::TAU;
 
 /// A fixed-length radix-two FFT or inverse FFT of `Iq32` samples.
 pub struct Fft {
@@ -47,6 +48,34 @@ impl Fft {
             }
         }
     }
+
+    fn butterflies(&self, samples: &mut [Iq32]) {
+        let mut width = 2;
+        while width <= self.len {
+            let half = width / 2;
+            let step = -TAU / width as f64;
+            for start in (0..self.len).step_by(width) {
+                for offset in 0..half {
+                    let (sin, cos) = (step * offset as f64).sin_cos();
+                    let twiddle = Iq32 {
+                        re: cos as f32,
+                        im: sin as f32,
+                    };
+                    let even = samples[start + offset];
+                    let odd = samples[start + offset + half] * twiddle;
+                    samples[start + offset] = Iq32 {
+                        re: even.re + odd.re,
+                        im: even.im + odd.im,
+                    };
+                    samples[start + offset + half] = Iq32 {
+                        re: even.re - odd.re,
+                        im: even.im - odd.im,
+                    };
+                }
+            }
+            width *= 2;
+        }
+    }
 }
 
 impl DspBlock for Fft {
@@ -65,6 +94,7 @@ impl DspBlock for Fft {
         }
         output[..self.len].copy_from_slice(input);
         self.rearrange(&mut output[..self.len]);
+        self.butterflies(&mut output[..self.len]);
         Ok(self.len)
     }
 
