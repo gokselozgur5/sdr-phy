@@ -14,6 +14,15 @@ pub enum IqSampleFormat {
     Cs16,
 }
 
+impl IqSampleFormat {
+    fn pair_len(self) -> usize {
+        match self {
+            Self::Cu8 => 2,
+            Self::Cs16 => 4,
+        }
+    }
+}
+
 /// Byte order of multi-byte integer components.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ByteOrder {
@@ -78,4 +87,35 @@ fn decode_pair(
             im: decode_cs16(parse_cs16([bytes[2], bytes[3]], order)?),
         },
     })
+}
+
+/// Decodes complete interleaved pairs from `bytes` into `output`.
+///
+/// A leftover partial pair is rejected and is not given a fabricated
+/// quadrature component. A short output leaves `output` unchanged.
+pub fn convert_pairs(
+    format: IqSampleFormat,
+    order: ByteOrder,
+    bytes: &[u8],
+    output: &mut [sdr_dsp::Iq32],
+) -> Result<usize, FormatError> {
+    require_explicit_order(order)?;
+    let pair_len = format.pair_len();
+    if !bytes.len().is_multiple_of(pair_len) {
+        return Err(FormatError::IncompletePair {
+            offset: (bytes.len() - bytes.len() % pair_len) as u64,
+        });
+    }
+    let samples = bytes.len() / pair_len;
+    if output.len() < samples {
+        return Err(FormatError::BufferTooSmall {
+            required: samples,
+            provided: output.len(),
+        });
+    }
+    for (index, sample) in output.iter_mut().enumerate().take(samples) {
+        let start = index * pair_len;
+        *sample = decode_pair(format, order, &bytes[start..start + pair_len])?;
+    }
+    Ok(samples)
 }
