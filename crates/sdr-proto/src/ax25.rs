@@ -76,3 +76,29 @@ fn parse_addresses(
         offset,
     ))
 }
+
+/// Parses destination, source, control, and payload from a destuffed AX.25 packet.
+pub fn decode_ax25(packet: &[u8]) -> Result<Ax25Observation, PhyError> {
+    let (destination, dest_ssid, source, source_ssid, address_count, offset) =
+        parse_addresses(packet)?;
+    if offset >= packet.len() {
+        return Err(PhyError::InvalidParameter("control"));
+    }
+    let control = packet[offset];
+    let payload_bytes = &packet[offset + 1..];
+    if payload_bytes.len() > AX25_MAX_INFO + 1 {
+        return Err(PhyError::InvalidParameter("payload"));
+    }
+    let mut payload = [0u8; AX25_MAX_INFO + 1];
+    payload[..payload_bytes.len()].copy_from_slice(payload_bytes);
+    Ok(Ax25Observation {
+        destination,
+        dest_ssid,
+        source,
+        source_ssid,
+        address_count,
+        control,
+        payload_len: payload_bytes.len() as u16,
+        payload,
+    })
+}
