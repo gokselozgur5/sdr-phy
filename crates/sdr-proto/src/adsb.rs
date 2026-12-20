@@ -136,4 +136,51 @@ impl AdsbDecoder {
         self.filled = 0;
         self.pending = None;
     }
+
+    fn drop_prefix(&mut self, n: usize) {
+        self.buf.copy_within(n..self.filled, 0);
+        self.filled -= n;
+    }
+
+    fn try_frame(&mut self) -> Result<Option<AdsbObservation>, PhyError> {
+        if self.filled < PREAMBLE_SAMPLES {
+            return Ok(None);
+        }
+        match preamble_at(&self.buf[..self.filled]) {
+            Ok(false) => {
+                self.drop_prefix(1);
+                return Ok(None);
+            }
+            Err(err) => {
+                self.drop_prefix(1);
+                return Err(err);
+            }
+            Ok(true) => {}
+        }
+        if self.filled < PREAMBLE_SAMPLES + 16 {
+            return Ok(None);
+        }
+        let mut first = [0u8; 1];
+        ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], 1, &mut first)?;
+        let nbytes = if first[0] >> 3 >= 16 { 14 } else { 7 };
+        let need = PREAMBLE_SAMPLES + nbytes * 16;
+        if self.filled < need {
+            return Ok(None);
+        }
+        let mut frame = [0u8; 14];
+        if let Err(err) = ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], nbytes, &mut frame) {
+            self.drop_prefix(need);
+            return Err(err);
+        }
+        match decode_frame(&frame[..nbytes]) {
+            Ok(obs) => {
+                self.drop_prefix(need);
+                Ok(Some(obs))
+            }
+            Err(err) => {
+                self.drop_prefix(need);
+                Err(err)
+            }
+        }
+    }
 }
