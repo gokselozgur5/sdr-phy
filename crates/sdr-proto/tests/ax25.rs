@@ -1,4 +1,4 @@
-use sdr_proto::{crc16_hdlc, Ax25Decoder, Ax25Observation};
+use sdr_proto::{crc16_hdlc, decode_ax25, Ax25Decoder, Ax25Observation};
 
 fn encode_address(callsign: &[u8; 6], ssid: u8, last: bool) -> [u8; 7] {
     let mut raw = [0u8; 7];
@@ -96,4 +96,21 @@ fn recover(bits: &[u8]) -> (usize, Ax25Observation) {
         }
     }
     panic!("vector produced no observation");
+}
+
+#[test]
+fn rate_1200_fixture_recovers_addresses_and_payload() {
+    let dest = encode_address(b"APZ001", 0, false);
+    let src = encode_address(b"N0CALL", 7, true);
+    let packet = ui_packet(&[dest, src], b">1200");
+    let parsed = decode_ax25(&packet).expect("1200 packet");
+    assert_eq!(&parsed.destination, b"APZ001");
+    assert_eq!(parsed.dest_ssid, 0);
+    assert_eq!(&parsed.source, b"N0CALL");
+    assert_eq!(parsed.source_ssid, 7);
+    assert_eq!(parsed.address_count, 2);
+    assert_eq!(parsed.control, 0x03);
+    assert_eq!(&parsed.payload[..parsed.payload_len as usize], b"\xf0>1200");
+    let (_, streamed) = recover(&framed_bits(&packet));
+    assert_eq!(streamed, parsed);
 }
