@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 
+mod chirp;
 mod llr;
 mod maxlog;
 mod psk;
 mod qam;
 
+pub use chirp::Chirp;
 pub use psk::Psk;
 pub use qam::Qam16;
 
