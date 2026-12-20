@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod ber;
+pub mod capture_slice;
 pub mod format_convert;
 pub mod iqfile;
 pub mod pipe;
