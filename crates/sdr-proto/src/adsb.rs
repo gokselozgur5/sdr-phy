@@ -99,7 +99,7 @@ pub fn ppm_bytes(samples: &[f32], nbytes: usize, out: &mut [u8]) -> Result<(), P
     if samples.len() < nbytes * 16 || out.len() < nbytes {
         return Err(PhyError::InvalidParameter("pulse window"));
     }
-    for i in 0..nbytes {
+    for (i, slot) in out.iter_mut().enumerate().take(nbytes) {
         let mut byte = 0u8;
         for bit in 0..8 {
             let base = (i * 8 + bit) * 2;
@@ -110,7 +110,7 @@ pub fn ppm_bytes(samples: &[f32], nbytes: usize, out: &mut [u8]) -> Result<(), P
                     _ => return Err(PhyError::InvalidParameter("pulse window")),
                 };
         }
-        out[i] = byte;
+        *slot = byte;
     }
     Ok(())
 }
