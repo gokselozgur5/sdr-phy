@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_proto::{crc16_hdlc, HdlcDecoder};
 
 fn with_fcs(payload: &[u8]) -> Vec<u8> {
@@ -50,4 +51,32 @@ fn leading_flags_stuffed_runs_and_two_frames() {
     let (_, result) = decoder.feed(&bits[used..], &mut out);
     assert_eq!(result, Ok(Some(second.len())));
     assert_eq!(&out[..second.len()], second.as_slice());
+}
+
+#[test]
+fn abort_and_bad_checksum_resync_to_the_next_flag() {
+    let good = with_fcs(&[0x42, 0x43]);
+    let mut bad = with_fcs(&[0x42, 0x43]);
+    bad[3] ^= 1;
+    let mut bits = vec![1, 1, 1, 1, 1, 1, 1];
+    push_flag(&mut bits);
+    stuff_frame(&bad, &mut bits);
+    push_flag(&mut bits);
+    stuff_frame(&good, &mut bits);
+    push_flag(&mut bits);
+
+    let mut decoder = HdlcDecoder::new();
+    let mut out = [0xa5; 8];
+    let sentinel = out;
+    let (used, result) = decoder.feed(&bits, &mut out);
+    assert_eq!(result, Err(PhyError::InvalidParameter("abort")));
+    assert_eq!(out, sentinel);
+
+    let (used_bad, result) = decoder.feed(&bits[used..], &mut out);
+    assert!(matches!(result, Err(PhyError::CrcMismatch { .. })));
+    assert_eq!(out, sentinel);
+
+    let (_, result) = decoder.feed(&bits[used + used_bad..], &mut out);
+    assert_eq!(result, Ok(Some(good.len())));
+    assert_eq!(&out[..good.len()], good.as_slice());
 }
