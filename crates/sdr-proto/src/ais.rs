@@ -1,4 +1,4 @@
-use crate::HdlcDecoder;
+use crate::{HdlcDecoder, MAX_FRAME};
 use sdr_dsp::PhyError;
 
 /// Recovers one NRZI bit from consecutive sliced GMSK levels.
@@ -67,11 +67,19 @@ pub fn decode_payload(payload: &[u8]) -> Result<AisObservation, PhyError> {
     })
 }
 
+fn slice_level(sample: f32) -> Result<bool, PhyError> {
+    if !sample.is_finite() {
+        return Err(PhyError::InvalidParameter("sample"));
+    }
+    Ok(sample >= 0.0)
+}
+
 /// Streaming AIS decoder for stored 9600 GMSK symbol recordings.
 pub struct AisDecoder {
     hdlc: HdlcDecoder,
     previous: Option<bool>,
     pending: Option<AisObservation>,
+    frame: [u8; MAX_FRAME],
 }
 
 impl Default for AisDecoder {
@@ -87,6 +95,7 @@ impl AisDecoder {
             hdlc: HdlcDecoder::new(),
             previous: None,
             pending: None,
+            frame: [0; MAX_FRAME],
         }
     }
 
@@ -95,5 +104,20 @@ impl AisDecoder {
         self.hdlc.reset();
         self.previous = None;
         self.pending = None;
+    }
+
+    /// Consumes one GMSK symbol and returns a closed observation when ready.
+    pub fn take_symbol(&mut self, sample: f32) -> Result<Option<AisObservation>, PhyError> {
+        let level = slice_level(sample)?;
+        let Some(previous) = self.previous.replace(level) else {
+            return Ok(None);
+        };
+        let bit = nrzi_bit(previous, level);
+        match self.hdlc.feed(&[bit], &mut self.frame) {
+            (_, Ok(Some(len))) if len >= 2 => decode_payload(&self.frame[..len - 2]).map(Some),
+            (_, Ok(Some(_))) => Err(PhyError::InvalidParameter("frame length")),
+            (_, Ok(None)) => Ok(None),
+            (_, Err(err)) => Err(err),
+        }
     }
 }
