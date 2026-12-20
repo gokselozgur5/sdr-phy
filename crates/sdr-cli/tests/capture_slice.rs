@@ -1,4 +1,4 @@
-use sdr_cli::capture_slice::read_interval;
+use sdr_cli::capture_slice::{read_interval, CaptureSliceError};
 use sdr_cli::iqfile::IqFileReader;
 use sdr_dsp::Iq32;
 use std::fs;
@@ -33,5 +33,26 @@ fn matches_nonzero_start_and_final_partial_block() {
     let sliced = read_interval(&path, 3, 5, 2).expect("interval");
     assert_eq!(sliced, decoded[3..8]);
     assert_eq!(sliced.len(), 5);
+    let _ = fs::remove_file(path);
+}
+
+#[test]
+fn rejects_byte_offset_overflow_and_reports_eof_sample_count() {
+    let path = write_ramp("eof", 4);
+    match read_interval(&path, u64::MAX, 1, 2) {
+        Err(CaptureSliceError::ByteOffsetOverflow {
+            start: u64::MAX,
+            count: 1,
+        }) => {}
+        other => panic!("expected byte-offset overflow, got {other:?}"),
+    }
+    match read_interval(&path, 2, 4, 2) {
+        Err(CaptureSliceError::IntervalBeyondEof {
+            start: 2,
+            count: 4,
+            samples: 4,
+        }) => {}
+        other => panic!("expected eof sample count, got {other:?}"),
+    }
     let _ = fs::remove_file(path);
 }
