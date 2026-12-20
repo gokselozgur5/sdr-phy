@@ -68,3 +68,21 @@ fn single_sentence_fragment_emits_original_bytes() {
     assert_eq!(out, BYTES_A);
     assert_eq!(reasm.pending_groups(), 0);
 }
+
+#[test]
+fn interleave_two_multipart_recordings_recovers_original_bytes() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let a1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let a2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 3);
+    let b1 = fragment(2, 1, Some(2), Some(AisChannel::A), 0, "15M67FC000G?uf", 2);
+    let b2 = fragment(2, 2, Some(2), Some(AisChannel::A), 0, "bE`FepT@3n00Sb", 4);
+    assert_eq!(reasm.push(&a1, &mut out), Ok(None));
+    assert_eq!(reasm.push(&b1, &mut out), Ok(None));
+    assert_eq!(reasm.pending_groups(), 2);
+    assert_eq!(reasm.push(&a2, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
+    assert_eq!(reasm.push(&b2, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_B);
+    assert_eq!(reasm.pending_groups(), 0);
+}
