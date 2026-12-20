@@ -35,9 +35,7 @@ fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
     Ok((callsign, ssid, raw[6] & 1 == 1))
 }
 
-fn parse_addresses(
-    data: &[u8],
-) -> Result<([u8; 6], u8, [u8; 6], u8, u8, usize), PhyError> {
+fn parse_addresses(data: &[u8]) -> Result<([u8; 6], u8, [u8; 6], u8, u8, usize), PhyError> {
     let mut offset = 0usize;
     let mut count = 0usize;
     let mut destination = [b' '; 6];
