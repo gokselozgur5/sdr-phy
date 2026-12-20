@@ -88,6 +88,8 @@ fn report_header(input: &[Iq32], setup_ns: u128) {
     };
     let re_min = input.iter().map(|s| s.re).fold(f32::INFINITY, f32::min);
     let re_max = input.iter().map(|s| s.re).fold(f32::NEG_INFINITY, f32::max);
+    let im_min = input.iter().map(|s| s.im).fold(f32::INFINITY, f32::min);
+    let im_max = input.iter().map(|s| s.im).fold(f32::NEG_INFINITY, f32::max);
     eprintln!("target={}", std::env::consts::ARCH);
     eprintln!(
         "build_flags=profile:{profile} debug_assertions={}",
@@ -98,7 +100,7 @@ fn report_header(input: &[Iq32], setup_ns: u128) {
         "workload=taps:{TAP_LENS:?} blocks:{BLOCK_LENS:?} samples:{}",
         input.len()
     );
-    eprintln!("distribution=synthetic re:[{re_min},{re_max}] period:9/7");
+    eprintln!("distribution=synthetic re:[{re_min},{re_max}] im:[{im_min},{im_max}] period:9/7");
 }
 
 #[test]
@@ -118,6 +120,7 @@ fn synthetic_fixture_covers_short_taps_and_blocks() {
 #[test]
 fn supported_tap_and_block_sizes_share_warmed_input() {
     let input = warmed_input();
+    let _ = filter_blocks(&taps(TAP_LENS[0]), &input, BLOCK_LENS[0], WIDTHS[0]);
     for &tap_len in &TAP_LENS {
         let kernel = taps(tap_len);
         for &block in &BLOCK_LENS {
@@ -142,9 +145,29 @@ fn vector_widths_match_scalar_and_report_per_sample_cost() {
         let kernel = taps(tap_len);
         for &block in &BLOCK_LENS {
             let scalar = filter_blocks(&kernel, &input, block, WIDTHS[0]);
+            let mut history = vec![Iq32::default(); kernel.len()];
+            let mut window = vec![Iq32::default(); kernel.len()];
+            let mut actual = vec![Iq32::default(); input.len()];
             for &width in &WIDTHS {
+                filter_into(
+                    &kernel,
+                    &input,
+                    block,
+                    width,
+                    &mut history,
+                    &mut window,
+                    &mut actual,
+                );
                 let start = Instant::now();
-                let actual = filter_blocks(&kernel, black_box(&input), block, width);
+                filter_into(
+                    &kernel,
+                    black_box(&input),
+                    block,
+                    width,
+                    &mut history,
+                    &mut window,
+                    &mut actual,
+                );
                 let ns = start.elapsed().as_nanos() as f64 / input.len() as f64;
                 eprintln!("taps={tap_len} block={block} width={width} ns_per_sample={ns:.3}");
                 for (got, want) in actual.iter().zip(&scalar) {
