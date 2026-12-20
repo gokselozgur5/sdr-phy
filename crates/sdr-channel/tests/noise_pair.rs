@@ -1,3 +1,8 @@
+use sdr_channel::noise::AwgnChannel;
+use sdr_dsp::{DspBlock, Iq32};
+
+const SEED: u64 = 0x5344_525F_5048_5931;
+const CORPUS: usize = 16_384;
 const SIGMAS: f64 = 5.0;
 const MAX_LAG: usize = 16;
 
@@ -106,4 +111,32 @@ fn lagged_correlation_matches_hand_computed_shifts() {
 fn copied_hand_stream_fails_lagged_independence() {
     let (left, _, copied) = tiled_pair(32);
     assert!(!streams_are_independent(&left, &copied));
+}
+
+fn components(samples: &[Iq32]) -> (Vec<f64>, Vec<f64>) {
+    let mut left = Vec::with_capacity(samples.len());
+    let mut right = Vec::with_capacity(samples.len());
+    for sample in samples {
+        left.push(f64::from(sample.re));
+        right.push(f64::from(sample.im));
+    }
+    (left, right)
+}
+
+fn seeded_noise(count: usize) -> Vec<Iq32> {
+    let zeros = vec![Iq32::default(); count];
+    let mut output = vec![Iq32::default(); count];
+    let mut channel = AwgnChannel::new(SEED, 1.0).unwrap();
+    assert_eq!(channel.process(&zeros, &mut output).unwrap(), count);
+    output
+}
+
+#[test]
+fn pinned_corpus_covariance_and_lagged_correlations_stay_inside_bounds() {
+    let samples = seeded_noise(CORPUS);
+    assert_eq!(samples[0].re.to_bits(), 0x3f81_61ae);
+    assert_eq!(samples[0].im.to_bits(), 0x3e01_1a4b);
+    let (left, right) = components(&samples);
+    assert!(pair_is_independent(&left, &right));
+    assert!(streams_are_independent(&left, &right));
 }
