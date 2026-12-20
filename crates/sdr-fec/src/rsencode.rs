@@ -1,3 +1,5 @@
+use sdr_dsp::PhyError;
+
 /// Reed-Solomon codeword length in bytes.
 pub const RS_N: usize = 255;
 
@@ -22,3 +24,33 @@ pub const RS_CODE_GENERATOR: [u8; 33] = [
     0x71, 0x20, 0xAB, 0x56, 0x36, 0x2A, 0x08, 0xA5, 0x61, 0xEB, 0x0D, 0x1E, 0x10, 0x56, 0x7F, 0x5B,
     0x01,
 ];
+
+/// Encodes one systematic RS(255,223) codeword into a caller-provided buffer.
+///
+/// `info` must contain exactly 223 bytes. On success the first 223 output
+/// bytes equal `info` and the next 32 bytes are the parity suffix. Returns
+/// 255. Any unused output suffix remains untouched.
+pub fn encode_rs(info: &[u8], output: &mut [u8]) -> Result<usize, PhyError> {
+    if info.len() != RS_K {
+        return Err(PhyError::InvalidParameter("information length"));
+    }
+    if output.len() < RS_N {
+        return Err(PhyError::BufferTooSmall {
+            required: RS_N,
+            provided: output.len(),
+        });
+    }
+
+    output[..RS_K].copy_from_slice(info);
+    let mut remainder = [0u8; RS_2T];
+    for &byte in info {
+        let feedback = byte ^ remainder[0];
+        remainder.copy_within(1.., 0);
+        remainder[RS_2T - 1] = 0;
+        for i in 0..RS_2T {
+            remainder[RS_2T - 1 - i] ^= crate::gf_mul(feedback, RS_CODE_GENERATOR[i]);
+        }
+    }
+    output[RS_K..RS_N].copy_from_slice(&remainder);
+    Ok(RS_N)
+}
