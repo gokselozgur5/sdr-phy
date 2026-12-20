@@ -186,5 +186,6 @@ impl IqRing {
         self.write
             .store(write.wrapping_add(count), Ordering::Release);
         self.note_high_water();
+        self.note_flow(count, count);
     }
 }
