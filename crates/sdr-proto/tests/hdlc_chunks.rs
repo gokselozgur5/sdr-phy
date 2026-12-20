@@ -23,7 +23,36 @@ fn recover(bits: &[u8]) -> Vec<u8> {
     panic!("recorded bits produced no frame");
 }
 
+fn recover_split(bits: &[u8], split: usize) -> Vec<u8> {
+    let mut decoder = HdlcDecoder::new();
+    let mut out = [0xa5; 8];
+    let (used, result) = decoder.feed(&bits[..split], &mut out);
+    if let Ok(Some(len)) = result {
+        return out[..len].to_vec();
+    }
+    assert_eq!(result, Ok(None));
+    assert_eq!(used, split);
+    let mut offset = split;
+    while offset < bits.len() {
+        let (used, result) = decoder.feed(&bits[offset..], &mut out);
+        offset += used;
+        if let Ok(Some(len)) = result {
+            return out[..len].to_vec();
+        }
+        assert_eq!(result, Ok(None));
+        assert!(used > 0);
+    }
+    panic!("split bits produced no frame");
+}
+
 #[test]
 fn recorded_frame_recovers_independent_bytes() {
     assert_eq!(recover(FRAME_BITS), EXPECTED);
+}
+
+#[test]
+fn opening_flag_splits_recover_identical_bytes() {
+    for split in 1..8 {
+        assert_eq!(recover_split(FRAME_BITS, split), EXPECTED);
+    }
 }
