@@ -1,4 +1,4 @@
-use sdr_dsp::{Iq32, IqRing};
+use sdr_dsp::{Iq32, IqRing, PhyError};
 
 fn sample(index: u32) -> Iq32 {
     Iq32 {
@@ -45,4 +45,36 @@ fn fifo_order_holds_across_repeated_wraparound() {
     consumed += taken as u32;
     assert_eq!(produced, consumed);
     assert!(consumed > 40, "expected several wraparound cycles");
+}
+
+const SENTINEL: Iq32 = Iq32 {
+    re: 91.0,
+    im: -73.0,
+};
+
+#[test]
+fn full_and_empty_rings_keep_defined_bounds() {
+    assert_eq!(
+        IqRing::new(0).err(),
+        Some(PhyError::InvalidParameter("capacity"))
+    );
+
+    let ring = IqRing::new(2).expect("capacity");
+    let mut empty = [SENTINEL; 3];
+    assert_eq!(ring.pop(&mut empty), 0);
+    assert_eq!(empty, [SENTINEL; 3]);
+
+    let first = sample(1);
+    let second = sample(2);
+    let third = sample(3);
+    assert_eq!(ring.push(&[first, second, third]), 2);
+    assert_eq!(ring.push(&[third]), 0);
+
+    let mut short = [SENTINEL];
+    assert_eq!(ring.pop(&mut short), 1);
+    assert_eq!(short[0], first);
+
+    let mut rest = [SENTINEL; 2];
+    assert_eq!(ring.pop(&mut rest), 1);
+    assert_eq!(rest, [second, SENTINEL]);
 }
