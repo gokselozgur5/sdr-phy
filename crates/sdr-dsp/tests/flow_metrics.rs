@@ -34,4 +34,34 @@ fn replay_schedules_cover_full_queue_and_empty_read() {
     assert_eq!(one[0], sample(1));
     assert_eq!(ring.occupancy(), 3);
     assert_eq!(ring.high_water(), 4);
+    replay_paced_wraparound();
+}
+
+fn replay_paced_wraparound() {
+    let ring = IqRing::new(5).expect("capacity");
+    let push_pace = [3usize, 1, 4, 2, 5, 0, 2];
+    let pop_pace = [1usize, 4, 2, 0, 3, 5, 1];
+    let mut produced = 0u32;
+    let mut consumed = 0u32;
+    let mut queued = 0usize;
+    for step in 0..40 {
+        let want_push = push_pace[step % push_pace.len()];
+        let incoming: Vec<_> = (0..want_push)
+            .map(|offset| sample(produced + offset as u32))
+            .collect();
+        let accepted = ring.push(&incoming);
+        produced += accepted as u32;
+        queued += accepted;
+        assert_eq!(ring.occupancy(), queued);
+        let want_pop = pop_pace[step % pop_pace.len()];
+        let mut outgoing = vec![SENTINEL; want_pop];
+        let taken = ring.pop(&mut outgoing);
+        consumed += taken as u32;
+        queued -= taken;
+        assert_eq!(ring.occupancy(), queued);
+        assert!(ring.high_water() <= 5);
+        assert!(ring.high_water() >= queued);
+    }
+    assert_eq!(produced - consumed, queued as u32);
+    assert!(ring.high_water() > 0);
 }
