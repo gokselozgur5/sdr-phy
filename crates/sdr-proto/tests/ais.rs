@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_proto::{AisDecoder, AisObservation};
 
 const PAYLOAD: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
@@ -129,4 +130,42 @@ fn published_payload_packs_168_lsb_first_bits() {
     assert!(symbols.len() > 200);
     assert!(symbols.iter().all(|sample| sample.abs() == 1.0));
     assert_eq!(recover(&symbols).mmsi, 366_053_209);
+}
+
+fn recover_next(decoder: &mut AisDecoder, symbols: &[f32], out: &mut [AisObservation]) -> usize {
+    let mut offset = 0usize;
+    while offset < symbols.len() {
+        let (used, result) = decoder.feed(&symbols[offset..], out);
+        offset += used;
+        match result {
+            Ok(Some(1)) => return offset,
+            Ok(None) => assert!(used > 0),
+            Err(PhyError::CrcMismatch { .. }) => {}
+            Err(PhyError::InvalidParameter("octet alignment")) => {}
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    panic!("recording produced no observation");
+}
+
+#[test]
+fn message_boundaries_and_field_recovery() {
+    let mut bits = frame_bits();
+    bits.extend(frame_bits());
+    let recording = gmsk_symbols(&bits);
+    let mut decoder = AisDecoder::new();
+    let mut out = [blank()];
+    let used = recover_next(&mut decoder, &recording, &mut out);
+    assert_eq!(out[0].message_id, 1);
+    assert_eq!(out[0].repeat, 0);
+    assert_eq!(out[0].mmsi, 366_053_209);
+    assert_eq!(out[0].nav_status, 3);
+    assert_eq!(out[0].sog_tenths, 0);
+    assert_eq!(out[0].longitude, -73_404_971);
+    assert_eq!(out[0].latitude, 22_681_271);
+    assert_eq!(out[0].cog_tenths, 2193);
+    assert_eq!(out[0].heading, 1);
+    recover_next(&mut decoder, &recording[used..], &mut out);
+    assert_eq!(out[0].mmsi, 366_053_209);
+    assert_eq!(out[0].latitude, 22_681_271);
 }
