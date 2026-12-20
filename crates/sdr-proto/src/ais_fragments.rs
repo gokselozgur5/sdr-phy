@@ -30,3 +30,45 @@ pub struct AisFragment {
     pub armor_len: u8,
     pub tick: u64,
 }
+
+#[derive(Clone, Copy)]
+struct StoredPart {
+    armor: [u8; AIS_MAX_FRAGMENT_ARMOR],
+    armor_len: u8,
+    fill_bits: u8,
+}
+
+#[derive(Clone, Copy)]
+struct GroupSlot {
+    occupied: bool,
+    total: u8,
+    last_tick: u64,
+    parts: [Option<StoredPart>; AIS_MAX_SENTENCES as usize],
+}
+
+impl GroupSlot {
+    const EMPTY: Self = Self {
+        occupied: false,
+        total: 0,
+        last_tick: 0,
+        parts: [None; AIS_MAX_SENTENCES as usize],
+    };
+}
+
+/// Bounded reassembler for stored multipart AIS fragments.
+pub struct AisReassembler {
+    groups: [GroupSlot; AIS_GROUP_CAPACITY],
+    pending: [u8; AIS_MAX_PAYLOAD_BYTES],
+    pending_len: Option<usize>,
+}
+
+impl AisReassembler {
+    /// Starts with no incomplete groups and no pending payload.
+    pub fn new() -> Self {
+        Self {
+            groups: [GroupSlot::EMPTY; AIS_GROUP_CAPACITY],
+            pending: [0; AIS_MAX_PAYLOAD_BYTES],
+            pending_len: None,
+        }
+    }
+}
