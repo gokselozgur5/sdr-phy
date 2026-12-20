@@ -200,4 +200,18 @@ fn truncated_and_damaged_frames_leave_the_result_unchanged() {
     }
     assert!(saw_error);
     assert_eq!(out[0], sentinel);
+
+    let mut decoder = AisDecoder::new();
+    assert_eq!(
+        decoder.feed(&symbols, &mut []),
+        (
+            symbols.len(),
+            Err(PhyError::BufferTooSmall {
+                required: 1,
+                provided: 0
+            })
+        )
+    );
+    assert_eq!(decoder.feed(&[], &mut out), (0, Ok(Some(1))));
+    assert_eq!(out[0].mmsi, 366_053_209);
 }
