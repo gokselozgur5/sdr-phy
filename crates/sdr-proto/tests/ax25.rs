@@ -37,3 +37,34 @@ fn stored_ui_packet_appends_little_endian_fcs() {
     assert_eq!(frame.len(), packet.len() + 2);
     assert_eq!(&frame[packet.len()..], crc16_hdlc(&packet).to_le_bytes());
 }
+
+fn push_flag(bits: &mut Vec<u8>) {
+    bits.extend_from_slice(&[0, 1, 1, 1, 1, 1, 1, 0]);
+}
+
+fn stuff_frame(frame: &[u8], bits: &mut Vec<u8>) {
+    let mut ones = 0u8;
+    for &byte in frame {
+        for i in 0..8 {
+            let bit = (byte >> i) & 1;
+            bits.push(bit);
+            if bit == 1 {
+                ones += 1;
+                if ones == 5 {
+                    bits.push(0);
+                    ones = 0;
+                }
+            } else {
+                ones = 0;
+            }
+        }
+    }
+}
+
+fn framed_bits(packet: &[u8]) -> Vec<u8> {
+    let mut bits = Vec::new();
+    push_flag(&mut bits);
+    stuff_frame(&with_fcs(packet), &mut bits);
+    push_flag(&mut bits);
+    bits
+}
