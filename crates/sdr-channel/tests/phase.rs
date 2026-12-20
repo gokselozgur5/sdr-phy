@@ -1,6 +1,6 @@
 use sdr_channel::phase::PhaseNoise;
 use sdr_channel::random::RandomSource;
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 use std::f64::consts::TAU;
 
 const SEED: u64 = 0x5344_525F_5048_5931;
@@ -56,4 +56,35 @@ fn seeded_phase_recurrence_matches_independent_walk() {
         );
         phase = (phase + 1.3 / 8.0 + 0.05 * gaussian(&mut rng) / TAU).rem_euclid(1.0);
     }
+}
+
+#[test]
+fn chunks_keep_phase_and_reset_replays() {
+    let input = [Iq32 { re: 0.5, im: -0.25 }; 5];
+    let mut whole = PhaseNoise::new(SEED, 8.0, 1.3, 0.05).unwrap();
+    let mut split = PhaseNoise::new(SEED, 8.0, 1.3, 0.05).unwrap();
+    let mut expected = [Iq32::default(); 5];
+    let mut actual = [Iq32::default(); 5];
+    assert_eq!(whole.process(&input, &mut expected).unwrap(), 5);
+    assert_eq!(split.process(&input[..2], &mut actual[..2]).unwrap(), 2);
+    assert_eq!(split.process(&input[2..], &mut actual[2..]).unwrap(), 3);
+    assert_eq!(actual, expected);
+
+    let sentinel = Iq32 { re: 7.0, im: 8.0 };
+    let mut held = [sentinel; 5];
+    let mut live = PhaseNoise::new(SEED, 8.0, 1.3, 0.05).unwrap();
+    assert_eq!(
+        live.process(&input, &mut held[..2]),
+        Err(PhyError::BufferTooSmall {
+            required: 5,
+            provided: 2,
+        })
+    );
+    assert_eq!(held, [sentinel; 5]);
+    assert_eq!(live.process(&input, &mut held).unwrap(), 5);
+    assert_eq!(held, expected);
+    live.reset();
+    let mut replay = [sentinel; 5];
+    assert_eq!(live.process(&input, &mut replay).unwrap(), 5);
+    assert_eq!(replay, expected);
 }
