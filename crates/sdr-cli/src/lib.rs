@@ -8,3 +8,4 @@ pub mod format_convert;
 pub mod iqfile;
 pub mod pipe;
 pub mod sigmf;
+pub mod wav;
