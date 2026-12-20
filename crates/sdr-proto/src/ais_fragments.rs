@@ -158,8 +158,51 @@ impl AisReassembler {
         }
         store_part(slot, fragment);
         slot.last_tick = fragment.tick;
-        let _ = output;
-        Ok(None)
+        let complete = slot.parts[..usize::from(slot.total)]
+            .iter()
+            .all(Option::is_some);
+        if complete {
+            self.assemble_group(index, output)
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn assemble_group(
+        &mut self,
+        index: usize,
+        output: &mut [u8],
+    ) -> Result<Option<usize>, PhyError> {
+        let slot = self.groups[index];
+        let mut armor = [0u8; AIS_MAX_ASSEMBLED_ARMOR];
+        let mut armor_len = 0usize;
+        for number in 0..slot.total {
+            let Some(part) = slot.parts[usize::from(number)] else {
+                self.groups[index] = GroupSlot::EMPTY;
+                return Err(PhyError::InvalidParameter("assembled length"));
+            };
+            let len = usize::from(part.armor_len);
+            if armor_len.saturating_add(len) > AIS_MAX_ASSEMBLED_ARMOR {
+                self.groups[index] = GroupSlot::EMPTY;
+                return Err(PhyError::InvalidParameter("assembled length"));
+            }
+            armor[armor_len..armor_len + len].copy_from_slice(&part.armor[..len]);
+            armor_len += len;
+        }
+        let fill_bits = slot.parts[usize::from(slot.total - 1)]
+            .map(|part| part.fill_bits)
+            .unwrap_or(0);
+        let mut packed = [0u8; AIS_MAX_PAYLOAD_BYTES];
+        match pack_armor(&armor[..armor_len], fill_bits, &mut packed) {
+            Ok(len) => {
+                self.groups[index] = GroupSlot::EMPTY;
+                self.emit(&packed[..len], output)
+            }
+            Err(err) => {
+                self.groups[index] = GroupSlot::EMPTY;
+                Err(err)
+            }
+        }
     }
 }
 
