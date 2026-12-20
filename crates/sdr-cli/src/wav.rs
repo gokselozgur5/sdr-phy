@@ -93,12 +93,18 @@ fn walk_chunks(file: &mut File, file_len: u64) -> Result<(u64, u32), WavError> {
             parse_fmt(file, payload, size)?;
             fmt_seen = true;
         } else if &chunk[0..4] == b"data" {
+            if !size.is_multiple_of(u32::from(FRAME_BYTES)) {
+                return Err(WavError::MisalignedFrame { data_bytes: size });
+            }
             data = Some((payload, size));
         }
         cursor = payload + u64::from(size) + u64::from(size % 2);
     }
-    if cursor != file_len || !fmt_seen {
+    if cursor != file_len {
         return Err(WavError::TruncatedChunk { offset: cursor });
+    }
+    if !fmt_seen {
+        return Err(WavError::UnsupportedFormat("fmt"));
     }
     data.ok_or(WavError::UnsupportedFormat("data"))
 }
