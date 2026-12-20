@@ -105,4 +105,52 @@ impl<R: Read> PipeReader<R> {
     pub fn offset(&self) -> u64 {
         self.offset
     }
+
+    /// Writes complete records into `output`. A short slice is backpressure.
+    pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
+        let mut written = 0;
+        while written < output.len() {
+            match self.next_record()? {
+                Some(sample) => {
+                    output[written] = sample;
+                    written += 1;
+                    self.accepted += 1;
+                }
+                None => break,
+            }
+        }
+        Ok(written)
+    }
+
+    fn next_record(&mut self) -> Result<Option<Iq32>, PipeError> {
+        let need = self.format.record_len();
+        while self.pending_len < need {
+            if self.eof {
+                return self.finish_partial();
+            }
+            let n = self
+                .source
+                .read(&mut self.pending[self.pending_len..need])?;
+            if n == 0 {
+                self.eof = true;
+                return self.finish_partial();
+            }
+            self.pending_len += n;
+            self.offset += n as u64;
+        }
+        let sample = decode_record(self.format, &self.pending[..need]);
+        self.pending_len = 0;
+        Ok(Some(sample))
+    }
+
+    fn finish_partial(&self) -> Result<Option<Iq32>, PipeError> {
+        if self.pending_len == 0 {
+            Ok(None)
+        } else {
+            Err(PipeError::TruncatedRecord {
+                offset: self.offset - self.pending_len as u64,
+                pending: self.pending_len,
+            })
+        }
+    }
 }
