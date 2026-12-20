@@ -18,6 +18,13 @@ impl Slot {
         self.re.store(sample.re.to_bits(), Ordering::Relaxed);
         self.im.store(sample.im.to_bits(), Ordering::Relaxed);
     }
+
+    fn load(&self) -> Iq32 {
+        Iq32 {
+            re: f32::from_bits(self.re.load(Ordering::Relaxed)),
+            im: f32::from_bits(self.im.load(Ordering::Relaxed)),
+        }
+    }
 }
 
 /// Fixed-capacity FIFO of IQ samples for one producer and one consumer.
@@ -62,5 +69,23 @@ impl IqRing {
         self.write
             .store(write.wrapping_add(accepted), Ordering::Release);
         accepted
+    }
+
+    /// Reads up to `output.len()` samples in FIFO order.
+    ///
+    /// An empty ring writes none. A short buffer leaves unread samples queued.
+    /// Unwritten output slots stay unchanged. Returns the written count.
+    pub fn pop(&self, output: &mut [Iq32]) -> usize {
+        let write = self.write.load(Ordering::Acquire);
+        let read = self.read.load(Ordering::Relaxed);
+        let available = write.wrapping_sub(read);
+        let taken = output.len().min(available);
+        let capacity = self.capacity();
+        for (offset, slot) in output[..taken].iter_mut().enumerate() {
+            let index = read.wrapping_add(offset) % capacity;
+            *slot = self.slots[index].load();
+        }
+        self.read.store(read.wrapping_add(taken), Ordering::Release);
+        taken
     }
 }
