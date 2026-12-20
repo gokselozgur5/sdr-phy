@@ -46,3 +46,28 @@ fn odd_length_filters_match_the_scalar_reference() {
         }
     }
 }
+
+#[test]
+fn odd_length_filters_match_scalar_across_chunk_boundaries() {
+    let taps = [0.5, -0.25, 0.125, 0.75, -0.5];
+    let input: Vec<_> = (0..23).map(sample).collect();
+    let expected = scalar_fir(&taps, &input);
+    let chunks = [1usize, 2, 3, 4, 7, 6];
+    let mut fir = Fir::new(&taps).unwrap();
+    let mut actual = vec![Iq32::default(); input.len()];
+    let mut offset = 0;
+    for &chunk in chunks.iter().cycle() {
+        if offset == input.len() {
+            break;
+        }
+        let end = (offset + chunk).min(input.len());
+        assert_eq!(
+            fir.process(&input[offset..end], &mut actual[offset..end]),
+            Ok(end - offset)
+        );
+        offset = end;
+    }
+    for (got, want) in actual.iter().zip(&expected) {
+        close(*got, *want);
+    }
+}
