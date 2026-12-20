@@ -11,7 +11,13 @@ fn oversampled_bpsk() -> Vec<Iq32> {
     let mut samples = Vec::with_capacity(32);
     for bit in 0..8 {
         let polarity = if bit % 2 == 0 { 0.5 } else { -0.5 };
-        samples.extend(std::iter::repeat_n(Iq32 { re: polarity, im: 0.0 }, 4));
+        samples.extend(std::iter::repeat_n(
+            Iq32 {
+                re: polarity,
+                im: 0.0,
+            },
+            4,
+        ));
     }
     samples
 }
