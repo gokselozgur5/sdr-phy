@@ -113,10 +113,20 @@ impl AisDecoder {
         };
         let bit = nrzi_bit(previous, level);
         match self.hdlc.feed(&[bit], &mut self.frame) {
-            (_, Ok(Some(len))) if len >= 2 => decode_payload(&self.frame[..len - 2]).map(Some),
-            (_, Ok(Some(_))) => Err(PhyError::InvalidParameter("frame length")),
+            (_, Ok(Some(len))) if len >= 2 => {
+                let decoded = decode_payload(&self.frame[..len - 2]);
+                self.hdlc.reset();
+                decoded.map(Some)
+            }
+            (_, Ok(Some(_))) => {
+                self.hdlc.reset();
+                Err(PhyError::InvalidParameter("frame length"))
+            }
             (_, Ok(None)) => Ok(None),
-            (_, Err(err)) => Err(err),
+            (_, Err(err)) => {
+                self.hdlc.reset();
+                Err(err)
+            }
         }
     }
 
