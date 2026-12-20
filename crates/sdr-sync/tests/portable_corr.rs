@@ -1,4 +1,5 @@
 use sdr_dsp::Iq32;
+use sdr_sync::correlate::{score, score_scalar};
 
 fn iq(re: f32, im: f32) -> Iq32 {
     Iq32 { re, im }
@@ -41,4 +42,42 @@ fn independent_score(reference: &[Iq32], samples: &[Iq32], reference_energy: f64
 fn independent_score_is_one_for_a_matched_unit_pair() {
     let pair = [iq(1.0, 0.0), iq(0.0, 1.0)];
     assert_eq!(independent_score(&pair, &pair, energy(&pair)), 1.0);
+}
+
+fn kernels_match(reference: &[Iq32], samples: &[Iq32]) -> bool {
+    let n = reference.len().min(samples.len());
+    let taps = &reference[..n];
+    let window = &samples[..n];
+    let tap_energy = energy(taps);
+    let expected = independent_score(taps, window, tap_energy);
+    expected.is_finite()
+        && score_scalar(taps, window, tap_energy) == expected
+        && score(taps, window, tap_energy) == expected
+}
+
+fn assert_kernel_parity(reference: &[Iq32], samples: &[Iq32]) {
+    if kernels_match(reference, samples) {
+        return;
+    }
+    let max = reference.len().min(samples.len());
+    for n in 1..=max {
+        if !kernels_match(&reference[..n], &samples[..n]) {
+            let taps = &reference[..n];
+            let window = &samples[..n];
+            let tap_energy = energy(taps);
+            panic!(
+                "smallest mismatch length {n}: independent {} scalar {} vector {}",
+                independent_score(taps, window, tap_energy),
+                score_scalar(taps, window, tap_energy),
+                score(taps, window, tap_energy)
+            );
+        }
+    }
+    panic!("kernel parity failed without a shorter prefix");
+}
+
+#[test]
+fn kernels_match_the_independent_score_on_a_unit_window() {
+    let pair = [iq(1.0, 0.0), iq(0.0, 1.0)];
+    assert_kernel_parity(&pair, &pair);
 }
