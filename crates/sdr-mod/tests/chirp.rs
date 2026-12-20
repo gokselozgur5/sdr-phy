@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_mod::Chirp;
 
 const TOL: f32 = 2e-6;
@@ -46,4 +46,35 @@ fn chirps_keep_count_offsets_and_phase_wrap() {
             close(output[chips - usize::from(symbol)], base[0]);
         }
     }
+}
+
+#[test]
+fn rejects_bad_symbols_and_bandwidth_before_filling() {
+    let sentinel = Iq32 { re: 17.0, im: 9.0 };
+    for spreading_factor in 7..=12 {
+        let chirp = Chirp::new(spreading_factor, 125_000.0).unwrap();
+        let chips = chirp.chips_per_symbol();
+        let mut output = [sentinel; 8];
+        assert_eq!(
+            chirp.modulate(&[chips as u16], &mut output),
+            Err(PhyError::InvalidParameter("symbol"))
+        );
+        assert_eq!(output, [sentinel; 8]);
+        assert_eq!(
+            chirp.modulate(&[0], &mut output[..chips.min(7)]),
+            Err(PhyError::BufferTooSmall {
+                required: chips,
+                provided: chips.min(7),
+            })
+        );
+        assert_eq!(output, [sentinel; 8]);
+    }
+    for bandwidth in [0.0, -125_000.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            Chirp::new(7, bandwidth),
+            Err(PhyError::InvalidParameter("bandwidth"))
+        );
+    }
+    assert_eq!(Chirp::new(6, 125_000.0), Err(PhyError::InvalidParameter("spreading factor")));
+    assert_eq!(Chirp::new(13, 125_000.0), Err(PhyError::InvalidParameter("spreading factor")));
 }
