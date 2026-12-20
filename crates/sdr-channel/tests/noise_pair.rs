@@ -41,11 +41,11 @@ fn pair_is_independent(left: &[f64], right: &[f64]) -> bool {
 }
 
 fn streams_are_independent(left: &[f64], right: &[f64]) -> bool {
-    if !pair_is_independent(left, right) {
+    if left.len() < 2 || !pair_is_independent(left, right) {
         return false;
     }
     for lag in 1..=MAX_LAG {
-        if lag >= left.len() {
+        if left.len() - lag < 2 {
             break;
         }
         let left_head = &left[..left.len() - lag];
