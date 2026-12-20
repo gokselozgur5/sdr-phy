@@ -63,3 +63,42 @@ fn parse_fmt(file: &mut File, payload: u64, size: u32) -> Result<(), WavError> {
     }
     Ok(())
 }
+
+fn parse_header(file: &mut File) -> Result<(u64, u32), WavError> {
+    let file_len = file.seek(SeekFrom::End(0))?;
+    if file_len < 12 {
+        return Err(WavError::TruncatedChunk { offset: 0 });
+    }
+    let mut riff = [0u8; 12];
+    read_at(file, &mut riff, 0)?;
+    if &riff[0..4] != b"RIFF" || &riff[8..12] != b"WAVE" {
+        return Err(WavError::UnsupportedFormat("container"));
+    }
+    walk_chunks(file, file_len)
+}
+
+fn walk_chunks(file: &mut File, file_len: u64) -> Result<(u64, u32), WavError> {
+    let mut cursor = 12u64;
+    let mut fmt_seen = false;
+    let mut data = None;
+    while cursor + 8 <= file_len {
+        let mut chunk = [0u8; 8];
+        read_at(file, &mut chunk, cursor)?;
+        let size = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        let payload = cursor + 8;
+        if payload + u64::from(size) > file_len {
+            return Err(WavError::TruncatedChunk { offset: cursor });
+        }
+        if &chunk[0..4] == b"fmt " {
+            parse_fmt(file, payload, size)?;
+            fmt_seen = true;
+        } else if &chunk[0..4] == b"data" {
+            data = Some((payload, size));
+        }
+        cursor = payload + u64::from(size) + u64::from(size % 2);
+    }
+    if cursor != file_len || !fmt_seen {
+        return Err(WavError::TruncatedChunk { offset: cursor });
+    }
+    data.ok_or(WavError::UnsupportedFormat("data"))
+}
