@@ -1,4 +1,5 @@
 const SIGMAS: f64 = 5.0;
+const MAX_LAG: usize = 16;
 
 fn sample_bound(count: usize) -> f64 {
     SIGMAS / (count as f64).sqrt()
@@ -32,6 +33,27 @@ fn pair_is_independent(left: &[f64], right: &[f64]) -> bool {
     let cov = covariance(left, right);
     let scale = (covariance(left, left) * covariance(right, right)).sqrt();
     cov.abs() < bound * scale && correlation(left, right).abs() < bound
+}
+
+fn streams_are_independent(left: &[f64], right: &[f64]) -> bool {
+    if !pair_is_independent(left, right) {
+        return false;
+    }
+    for lag in 1..=MAX_LAG {
+        if lag >= left.len() {
+            break;
+        }
+        let left_head = &left[..left.len() - lag];
+        let right_head = &right[..right.len() - lag];
+        if !pair_is_independent(left_head, &left[lag..])
+            || !pair_is_independent(right_head, &right[lag..])
+            || !pair_is_independent(left_head, &right[lag..])
+            || !pair_is_independent(right_head, &left[lag..])
+        {
+            return false;
+        }
+    }
+    true
 }
 
 #[test]
@@ -78,4 +100,10 @@ fn lagged_correlation_matches_hand_computed_shifts() {
     assert_eq!(lagged_correlation(&left, &left, 1), -1.0);
     assert_eq!(lagged_correlation(&left, &left, 2), 1.0);
     assert_eq!(lagged_correlation(&left, &orthogonal, 0), 0.0);
+}
+
+#[test]
+fn copied_hand_stream_fails_lagged_independence() {
+    let (left, _, copied) = tiled_pair(32);
+    assert!(!streams_are_independent(&left, &copied));
 }
