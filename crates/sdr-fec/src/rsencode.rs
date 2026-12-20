@@ -72,6 +72,27 @@ impl RsParityEncoder {
         Self::default()
     }
 
+    /// Absorbs the next information bytes into the parity register.
+    ///
+    /// Success consumes every byte in `info` and returns that count.
+    /// An empty slice returns 0 and leaves the register unchanged.
+    /// A call that would take the filled count above 223 returns
+    /// `InvalidParameter("information length")` and consumes nothing.
+    pub fn update(&mut self, info: &[u8]) -> Result<usize, PhyError> {
+        let next = self
+            .filled
+            .checked_add(info.len())
+            .ok_or(PhyError::InvalidParameter("information length"))?;
+        if next > RS_K {
+            return Err(PhyError::InvalidParameter("information length"));
+        }
+        for &byte in info {
+            absorb_byte(&mut self.remainder, byte);
+        }
+        self.filled = next;
+        Ok(info.len())
+    }
+
     /// Clears the parity register and the filled count.
     pub fn reset(&mut self) {
         *self = Self::default();
