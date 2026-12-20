@@ -133,3 +133,24 @@ pub fn expand_sweep(spec: SweepSpec) -> Result<Vec<f64>, BerError> {
     }
     Ok(points)
 }
+
+/// Counts bit errors. A short decision slice is missing data, not zero errors.
+pub fn count_errors(transmitted: &[u8], decided: &[u8]) -> Result<u64, BerError> {
+    if decided.len() < transmitted.len() {
+        return Err(BerError::MissingSamples {
+            expected: transmitted.len(),
+            provided: decided.len(),
+        });
+    }
+    if decided.len() != transmitted.len() {
+        return Err(BerError::InvalidParameter("decision length"));
+    }
+    if transmitted.iter().chain(decided).any(|&bit| bit > 1) {
+        return Err(BerError::InvalidParameter("bits"));
+    }
+    Ok(transmitted
+        .iter()
+        .zip(decided)
+        .filter(|(tx, rx)| tx != rx)
+        .count() as u64)
+}
