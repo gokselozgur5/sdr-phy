@@ -43,3 +43,19 @@ fn asymmetric_payload_survives_gray_symbol_packing() {
         assert_eq!(soft < 0.0, bit == 1);
     }
 }
+
+#[test]
+fn swapped_generators_miss_the_literal_soft_positions() {
+    let packed = encode_pair([1, 0]);
+    let swapped = [packed[1], packed[0], packed[3], packed[2]];
+    let recovered = recover_soft_word(map_gray_word(swapped));
+    let swapped_literal = [1_u8, 1, 0, 1];
+    let literal = [1_u8, 1, 1, 0];
+    for (soft, bit) in recovered.into_iter().zip(swapped_literal) {
+        assert_eq!(soft < 0.0, bit == 1);
+    }
+    assert!(recovered
+        .into_iter()
+        .zip(literal)
+        .any(|(soft, bit)| (soft < 0.0) != (bit == 1)));
+}
