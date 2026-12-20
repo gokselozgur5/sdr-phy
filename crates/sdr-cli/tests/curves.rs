@@ -1,3 +1,4 @@
+use sdr_channel::random::RandomSource;
 use std::process::Command;
 
 const SEED: u64 = 0x5344_525F_5048_5931;
@@ -64,4 +65,33 @@ fn fixed_seed_error_counts_and_curve_bytes_match_across_targets() {
         (points[0].2, points[1].2, points[0].3, points[1].3),
         (8, 2, 64, 64)
     );
+}
+
+fn fill_bits(rng: &mut RandomSource, bits: &mut [u8]) {
+    let mut index = 0;
+    while index < bits.len() {
+        let word = rng.next_u64();
+        for shift in 0..64 {
+            if index == bits.len() {
+                break;
+            }
+            bits[index] = ((word >> (63 - shift)) & 1) as u8;
+            index += 1;
+        }
+    }
+}
+
+fn noise_power(width: usize, ebn0_db: f64) -> f32 {
+    (1.0 / (width as f64 * 10.0_f64.powf(ebn0_db / 10.0))) as f32
+}
+
+#[test]
+fn independent_payload_fill_and_noise_power_are_deterministic() {
+    let mut first = [0_u8; 8];
+    let mut second = [0_u8; 8];
+    fill_bits(&mut RandomSource::new(SEED), &mut first);
+    fill_bits(&mut RandomSource::new(SEED), &mut second);
+    assert_eq!(first, second);
+    assert!(first.iter().all(|&bit| bit <= 1));
+    assert_eq!(noise_power(1, 0.0), 1.0);
 }
