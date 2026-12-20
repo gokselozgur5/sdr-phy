@@ -110,7 +110,10 @@ pub fn validate_sweep(spec: SweepSpec) -> Result<(), BerError> {
     if spec.step_db <= 0.0 || spec.start_db > spec.stop_db {
         return Err(BerError::ImpossibleRange);
     }
-    if spec.max_bits % spec.modulation.bits_per_symbol() as u64 != 0 {
+    if !spec
+        .max_bits
+        .is_multiple_of(spec.modulation.bits_per_symbol() as u64)
+    {
         return Err(BerError::InvalidParameter("max_bits"));
     }
     Ok(())
