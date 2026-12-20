@@ -1,0 +1,29 @@
+use sdr_proto::HdlcDecoder;
+
+// Recorded stuffed bits for payload [0xFF, 0x03] and independent FCS 0xC21C.
+const FRAME_BITS: &[u8] = &[
+    0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0,
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0,
+];
+const EXPECTED: &[u8] = &[0xFF, 0x03, 0x1C, 0xC2];
+
+fn recover(bits: &[u8]) -> Vec<u8> {
+    let mut decoder = HdlcDecoder::new();
+    let mut out = [0xa5; 8];
+    let mut offset = 0usize;
+    while offset < bits.len() {
+        let (used, result) = decoder.feed(&bits[offset..], &mut out);
+        offset += used;
+        if let Ok(Some(len)) = result {
+            return out[..len].to_vec();
+        }
+        assert_eq!(result, Ok(None));
+        assert!(used > 0);
+    }
+    panic!("recorded bits produced no frame");
+}
+
+#[test]
+fn recorded_frame_recovers_independent_bytes() {
+    assert_eq!(recover(FRAME_BITS), EXPECTED);
+}
