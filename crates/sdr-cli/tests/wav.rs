@@ -113,3 +113,37 @@ fn rejects_unsupported_truncated_and_misaligned_wav() {
         other => panic!("expected misaligned frame, got {other:?}"),
     }
 }
+
+#[test]
+fn short_output_preserves_wav_stream_state() {
+    let bytes = stereo_pcm(&[(-32768, 32767), (32767, -32768)]);
+    let path = write_fixture("short", &bytes);
+    let mut reader = WavReader::open(&path, 8).expect("open fixture");
+    let start = reader.offset();
+    let mut output = [Iq32::default(); 2];
+
+    match reader.read(2, &mut output[..1]) {
+        Err(WavError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        }) => {}
+        other => panic!("expected short buffer, got {other:?}"),
+    }
+    assert_eq!(reader.offset(), start);
+    assert_eq!(reader.read(2, &mut output).expect("retry"), 2);
+    assert_eq!(
+        output[0],
+        Iq32 {
+            re: -1.0,
+            im: 32767.0 / 32768.0,
+        }
+    );
+    assert_eq!(
+        output[1],
+        Iq32 {
+            re: 32767.0 / 32768.0,
+            im: -1.0,
+        }
+    );
+    let _ = fs::remove_file(path);
+}
