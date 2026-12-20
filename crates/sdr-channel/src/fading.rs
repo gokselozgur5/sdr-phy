@@ -1,5 +1,5 @@
 use crate::random::RandomSource;
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 use std::f64::consts::TAU;
 
 fn open_unit(word: u64) -> f64 {
@@ -103,5 +103,42 @@ impl RicianChannel {
     /// Returns the current complex gain of each configured path.
     pub fn gains(&self) -> &[Iq32] {
         &self.gains
+    }
+
+    /// Restarts the seed, redraws the same gains and clears delayed samples.
+    pub fn reset(&mut self) {
+        self.rng = RandomSource::new(self.seed);
+        self.gains = draw_gains(&mut self.rng, self.k_factor, &self.paths);
+        self.history.fill(Iq32::default());
+        self.newest = 0;
+    }
+}
+
+impl DspBlock for RicianChannel {
+    type In = Iq32;
+    type Out = Iq32;
+
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        let required = input.len();
+        let provided = output.len();
+        let output = output
+            .get_mut(..required)
+            .ok_or(PhyError::BufferTooSmall { required, provided })?;
+        let len = self.history.len();
+        for (&sample, faded) in input.iter().zip(output.iter_mut()) {
+            self.newest = (self.newest + len - 1) % len;
+            self.history[self.newest] = sample;
+            let mut acc = Iq32::default();
+            for (path, gain) in self.paths.iter().zip(self.gains.iter()) {
+                let delayed = self.history[(self.newest + path.delay) % len];
+                acc = acc + *gain * delayed;
+            }
+            *faded = acc;
+        }
+        Ok(required)
+    }
+
+    fn reset(&mut self) {
+        RicianChannel::reset(self);
     }
 }
