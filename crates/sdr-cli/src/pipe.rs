@@ -1,6 +1,10 @@
 //! Local IQ byte-stream reader with cancellation and drain.
 
+use sdr_dsp::Iq32;
 use std::io;
+
+/// Offset-binary center used by unsigned RTL-SDR captures.
+const CU8_CENTER: f32 = 127.5;
 
 /// Interleaved sample layout of a local IQ byte stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,4 +48,25 @@ pub enum StopReason {
     Cancelled { accepted: usize },
     /// The source ended on a record boundary after `accepted` records.
     EndOfStream { accepted: usize },
+}
+
+fn decode_cu8(component: u8) -> f32 {
+    (f32::from(component) - CU8_CENTER) / CU8_CENTER
+}
+
+fn decode_record(format: PipeFormat, bytes: &[u8]) -> Iq32 {
+    match format {
+        PipeFormat::Cu8 => Iq32 {
+            re: decode_cu8(bytes[0]),
+            im: decode_cu8(bytes[1]),
+        },
+        PipeFormat::Cs16Le => {
+            let re = i16::from_le_bytes([bytes[0], bytes[1]]);
+            let im = i16::from_le_bytes([bytes[2], bytes[3]]);
+            Iq32 {
+                re: f32::from(re) / 32768.0,
+                im: f32::from(im) / 32768.0,
+            }
+        }
+    }
 }
