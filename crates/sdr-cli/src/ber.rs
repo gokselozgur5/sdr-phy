@@ -1,7 +1,12 @@
 //! Seeded uncoded BER sweeps for offline command-line reports.
 
+use sdr_channel::noise::AwgnChannel;
 use sdr_channel::random::RandomSource;
 use sdr_dsp::PhyError;
+
+fn noise_seed(seed: u64) -> u64 {
+    seed.wrapping_add(1)
+}
 
 fn complex_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
     if !ebn0_db.is_finite() {
@@ -37,6 +42,27 @@ fn fill_bits(rng: &mut RandomSource, bits: &mut [u8]) {
 /// Fills `bits` from the seeded payload stream.
 pub fn fill_seeded_bits(seed: u64, bits: &mut [u8]) {
     fill_bits(&mut RandomSource::new(seed), bits);
+}
+
+fn prepare_point(
+    seed: u64,
+    modulation: Modulation,
+    ebn0_db: f64,
+) -> Result<(RandomSource, AwgnChannel, f32), BerError> {
+    let power = complex_noise_power(modulation, ebn0_db)?;
+    let bits = RandomSource::new(seed);
+    let channel = AwgnChannel::new(noise_seed(seed), power)?;
+    let variance = (0.5 * f64::from(power)).max(f64::from(f32::MIN_POSITIVE)) as f32;
+    Ok((bits, channel, variance))
+}
+
+/// Builds the payload RNG, noise channel and demapper variance for one point.
+pub fn open_point(
+    seed: u64,
+    modulation: Modulation,
+    ebn0_db: f64,
+) -> Result<(RandomSource, AwgnChannel, f32), BerError> {
+    prepare_point(seed, modulation, ebn0_db)
 }
 
 /// Errors from validating or running a BER sweep.
