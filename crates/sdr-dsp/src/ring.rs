@@ -1,5 +1,5 @@
-use crate::PhyError;
-use core::sync::atomic::{AtomicU32, AtomicUsize};
+use crate::{Iq32, PhyError};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 struct Slot {
     re: AtomicU32,
@@ -12,6 +12,11 @@ impl Slot {
             re: AtomicU32::new(0),
             im: AtomicU32::new(0),
         }
+    }
+
+    fn store(&self, sample: Iq32) {
+        self.re.store(sample.re.to_bits(), Ordering::Relaxed);
+        self.im.store(sample.im.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -38,5 +43,24 @@ impl IqRing {
     /// Returns the fixed slot count chosen at construction.
     pub fn capacity(&self) -> usize {
         self.slots.len()
+    }
+
+    /// Writes as many leading samples as free slots allow.
+    ///
+    /// A full ring accepts none. Unread samples are never overwritten.
+    /// Returns the accepted count.
+    pub fn push(&self, samples: &[Iq32]) -> usize {
+        let read = self.read.load(Ordering::Acquire);
+        let write = self.write.load(Ordering::Relaxed);
+        let free = self.capacity() - write.wrapping_sub(read);
+        let accepted = samples.len().min(free);
+        let capacity = self.capacity();
+        for (offset, &sample) in samples[..accepted].iter().enumerate() {
+            let index = write.wrapping_add(offset) % capacity;
+            self.slots[index].store(sample);
+        }
+        self.write
+            .store(write.wrapping_add(accepted), Ordering::Release);
+        accepted
     }
 }
