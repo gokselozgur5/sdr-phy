@@ -464,3 +464,8 @@ pub fn parse_cli(args: &[&str]) -> Result<SweepSpec, BerError> {
     validate_sweep(spec)?;
     Ok(spec)
 }
+
+/// Runs a command-line sweep and returns canonical report bytes.
+pub fn run_cli(args: &[&str]) -> Result<Vec<u8>, BerError> {
+    report_bytes(&run_sweep(parse_cli(args)?)?)
+}
