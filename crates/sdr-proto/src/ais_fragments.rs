@@ -121,3 +121,40 @@ fn check_fragment(fragment: &AisFragment) -> Result<(), PhyError> {
         _ => Ok(()),
     }
 }
+
+fn armor_value(byte: u8) -> u8 {
+    let mut value = byte - 48;
+    if value > 40 {
+        value -= 8;
+    }
+    value
+}
+
+fn pack_armor(armor: &[u8], fill_bits: u8, output: &mut [u8]) -> Result<usize, PhyError> {
+    let bit_count = armor.len().saturating_mul(6);
+    let fill = usize::from(fill_bits);
+    if bit_count == 0 || fill > bit_count {
+        return Err(PhyError::InvalidParameter("assembled length"));
+    }
+    let remaining = bit_count - fill;
+    if remaining == 0 || remaining > 1008 {
+        return Err(PhyError::InvalidParameter("assembled length"));
+    }
+    let byte_len = remaining.div_ceil(8);
+    if byte_len == 0 || byte_len > AIS_MAX_PAYLOAD_BYTES {
+        return Err(PhyError::InvalidParameter("assembled length"));
+    }
+    output[..byte_len].fill(0);
+    for (index, &ch) in armor.iter().enumerate() {
+        let value = armor_value(ch);
+        for bit in 0..6 {
+            let stream = index * 6 + bit;
+            if stream >= remaining {
+                break;
+            }
+            let shifted = 5 - bit;
+            output[stream / 8] |= ((value >> shifted) & 1) << (stream % 8);
+        }
+    }
+    Ok(byte_len)
+}
