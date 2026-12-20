@@ -1,4 +1,5 @@
-use sdr_dsp::PhyError;
+use core::f64::consts::TAU;
+use sdr_dsp::{Iq32, PhyError};
 
 const MIN_SPREADING_FACTOR: u8 = 7;
 const MAX_SPREADING_FACTOR: u8 = 12;
@@ -31,5 +32,38 @@ impl Chirp {
     /// Returns the number of chips written for each symbol.
     pub fn chips_per_symbol(&self) -> usize {
         self.chips
+    }
+
+    /// Writes cyclic chirp samples for `symbols` into `output`.
+    ///
+    /// Each symbol occupies [`Self::chips_per_symbol`] samples. Out-of-range
+    /// symbols and a short destination are rejected before any write.
+    pub fn modulate(&self, symbols: &[u16], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        if symbols.iter().any(|&symbol| usize::from(symbol) >= self.chips) {
+            return Err(PhyError::InvalidParameter("symbol"));
+        }
+        let required = symbols
+            .len()
+            .checked_mul(self.chips)
+            .ok_or(PhyError::InvalidParameter("symbol count"))?;
+        crate::llr::check_capacity(required, output.len())?;
+        let dest = &mut output[..required];
+        for (&symbol, slot) in symbols.iter().zip(dest.chunks_exact_mut(self.chips)) {
+            self.write_symbol(symbol, slot);
+        }
+        Ok(required)
+    }
+
+    fn write_symbol(&self, symbol: u16, output: &mut [Iq32]) {
+        let chips = self.chips as f64;
+        for (index, sample) in output.iter_mut().enumerate() {
+            let chip = ((index + usize::from(symbol)) % self.chips) as f64;
+            let turns = chip * chip / (2.0 * chips) - chip / 2.0;
+            let (sin, cos) = (turns * TAU).sin_cos();
+            *sample = Iq32 {
+                re: cos as f32,
+                im: sin as f32,
+            };
+        }
     }
 }
