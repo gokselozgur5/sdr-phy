@@ -80,3 +80,34 @@ fn shifted_prefixes_and_trailing_silence_keep_fields() {
         assert_reference(found[0]);
     }
 }
+
+#[test]
+fn overlapping_windows_emit_one_message() {
+    let samples = padded(8, 32);
+    let window = 64usize;
+    let hop = 32usize;
+    assert!(hop < window);
+    let mut decoder = AdsbDecoder::new();
+    let mut found = Vec::new();
+    let mut fed = 0usize;
+    let mut start = 0usize;
+    let mut previous_end = 0usize;
+    while start < samples.len() {
+        let end = (start + window).min(samples.len());
+        if previous_end > 0 {
+            assert!(start < previous_end);
+        }
+        if end > fed {
+            found.extend(drain(&mut decoder, &samples[fed..end]));
+            fed = end;
+        }
+        previous_end = end;
+        if end == samples.len() {
+            break;
+        }
+        start += hop;
+    }
+    assert_eq!(fed, samples.len());
+    assert_eq!(found.len(), 1);
+    assert_reference(found[0]);
+}
