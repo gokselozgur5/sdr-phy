@@ -1,5 +1,30 @@
 //! Seeded uncoded BER sweeps for offline command-line reports.
 
+use sdr_dsp::PhyError;
+
+/// Errors from validating or running a BER sweep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BerError {
+    /// A constructor or CLI argument is outside the supported range.
+    InvalidParameter(&'static str),
+    /// The sweep produced no operating points.
+    EmptySweep,
+    /// Start, stop, step or stop limits cannot form a measurement.
+    ImpossibleRange,
+    /// Received decisions were shorter than the transmitted bits.
+    MissingSamples { expected: usize, provided: usize },
+    /// The caller output cannot hold the next complete record.
+    BufferTooSmall { required: usize, provided: usize },
+    /// A modem or channel block rejected the request.
+    Phy(PhyError),
+}
+
+impl From<PhyError> for BerError {
+    fn from(error: PhyError) -> Self {
+        Self::Phy(error)
+    }
+}
+
 /// Uncoded constellations supported by the BER runner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modulation {
@@ -18,6 +43,16 @@ impl Modulation {
             Self::Bpsk => "bpsk",
             Self::Qpsk => "qpsk",
             Self::Qam16 => "qam16",
+        }
+    }
+
+    /// Parses a canonical modulation name.
+    pub fn parse(name: &str) -> Result<Self, BerError> {
+        match name {
+            "bpsk" => Ok(Self::Bpsk),
+            "qpsk" => Ok(Self::Qpsk),
+            "qam16" => Ok(Self::Qam16),
+            _ => Err(BerError::InvalidParameter("modulation")),
         }
     }
 
