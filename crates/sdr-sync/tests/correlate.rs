@@ -1,5 +1,6 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 use sdr_sync::correlate::{score, score_scalar, WIDTH};
+use sdr_sync::preamble::{PreambleDetector, PreamblePeak};
 
 const SEED: u64 = 0x5344_525F_5048_5931;
 
@@ -104,4 +105,25 @@ fn matches_scalar_on_nonaligned_slices_and_short_tails() {
             score_scalar(taps, window, tap_energy)
         );
     }
+}
+
+#[test]
+fn short_output_preserves_detector_state_on_the_seeded_recording() {
+    let (reference, samples) = recording();
+    let mut detector = PreambleDetector::new(&reference, 0.7).unwrap();
+    let sentinel = PreamblePeak {
+        start: u64::MAX,
+        score: 0.0,
+    };
+    let mut output = [sentinel];
+    assert_eq!(
+        detector.process(&samples, &mut []),
+        Err(PhyError::BufferTooSmall {
+            required: 1,
+            provided: 0,
+        })
+    );
+    assert_eq!(output, [sentinel]);
+    assert_eq!(detector.process(&samples, &mut output), Ok(1));
+    assert_eq!(output[0].start, 11);
 }
