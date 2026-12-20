@@ -1,5 +1,10 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, IqRing};
 use std::collections::VecDeque;
+
+const SENTINEL: Iq32 = Iq32 {
+    re: 91.0,
+    im: -73.0,
+};
 
 fn sample(index: u32) -> Iq32 {
     Iq32 {
@@ -44,4 +49,34 @@ fn reference_model_keeps_fifo_and_capacity() {
     let mut out = [Iq32::default(); 2];
     assert_eq!(model.pop(&mut out), 2);
     assert_eq!(out, [sample(1), sample(2)]);
+}
+
+fn compare_push(ring: &IqRing, model: &mut Model, produced: &mut u32, count: usize) {
+    let incoming: Vec<_> = (0..count)
+        .map(|offset| sample(*produced + offset as u32))
+        .collect();
+    let ring_accepted = ring.push(&incoming);
+    let model_accepted = model.push(&incoming);
+    assert_eq!(ring_accepted, model_accepted, "push request {count}");
+    *produced += ring_accepted as u32;
+}
+
+fn compare_pop(ring: &IqRing, model: &mut Model, count: usize) {
+    let mut ring_out = vec![SENTINEL; count];
+    let mut model_out = vec![SENTINEL; count];
+    let ring_taken = ring.pop(&mut ring_out);
+    let model_taken = model.pop(&mut model_out);
+    assert_eq!(ring_taken, model_taken, "pop request {count}");
+    assert_eq!(ring_out, model_out, "FIFO order for pop request {count}");
+}
+
+#[test]
+fn ring_matches_model_on_one_short_schedule() {
+    let ring = IqRing::new(2).expect("capacity");
+    let mut model = Model::new(2);
+    let mut produced = 0;
+    compare_push(&ring, &mut model, &mut produced, 3);
+    compare_pop(&ring, &mut model, 1);
+    compare_push(&ring, &mut model, &mut produced, 2);
+    compare_pop(&ring, &mut model, 3);
 }
