@@ -1,5 +1,10 @@
 use sdr_dsp::PhyError;
 
+/// Recovers one NRZI bit from consecutive sliced GMSK levels.
+pub fn nrzi_bit(previous: bool, level: bool) -> u8 {
+    u8::from(previous == level)
+}
+
 /// Decoded Class A AIS position-report fields from one stored frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AisObservation {
