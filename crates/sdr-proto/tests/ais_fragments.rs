@@ -270,4 +270,44 @@ fn illegal_fragment_fields_leave_state_unchanged() {
         );
         assert_eq!(reasm.pending_groups(), 1);
     }
+    let mut empty = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_A, 3);
+    empty.armor_len = 0;
+    assert_eq!(
+        reasm.push(&empty, &mut out),
+        Err(PhyError::InvalidParameter("armor length"))
+    );
+    empty.armor_len = 63;
+    assert_eq!(
+        reasm.push(&empty, &mut out),
+        Err(PhyError::InvalidParameter("armor length"))
+    );
+    let mut bad = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_A, 3);
+    bad.armor[0] = b'X';
+    assert_eq!(
+        reasm.push(&bad, &mut out),
+        Err(PhyError::InvalidParameter("armor"))
+    );
+    let tick = fragment(1, 1, None, Some(AisChannel::A), 0, "`", 3);
+    let mut one = [0u8; 1];
+    assert_eq!(reasm.push(&tick, &mut one), Ok(Some(1)));
+    assert_eq!(one, [0x05]);
+    assert_eq!(reasm.pending_groups(), 1);
+}
+
+#[test]
+fn short_output_keeps_completed_bytes_pending() {
+    let mut reasm = AisReassembler::new();
+    let a1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let a2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 2);
+    let mut out = [0u8; 21];
+    assert_eq!(reasm.push(&a1, &mut out), Ok(None));
+    assert_eq!(
+        reasm.push(&a2, &mut []),
+        Err(PhyError::BufferTooSmall {
+            required: 21,
+            provided: 0
+        })
+    );
+    assert_eq!(reasm.take_pending(&mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
 }
