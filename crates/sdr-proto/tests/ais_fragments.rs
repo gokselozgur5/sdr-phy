@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_proto::{AisChannel, AisFragment, AisReassembler, AIS_MAX_FRAGMENT_ARMOR};
 
 const PAYLOAD_A: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
@@ -152,4 +153,33 @@ fn fill_bits_drop_from_the_last_six_bit_stream() {
     assert_eq!(reasm.push(&part, &mut out), Ok(Some(2)));
     assert_eq!(out, [0x60, 0x00]);
     assert_eq!(pack_armor("1P", 2), vec![0x60, 0x00]);
+}
+
+#[test]
+fn identical_duplicate_is_ignored_until_completion() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let a1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let a2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 2);
+    assert_eq!(reasm.push(&a1, &mut out), Ok(None));
+    assert_eq!(reasm.push(&a1, &mut out), Ok(None));
+    assert_eq!(reasm.push(&a2, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
+}
+
+#[test]
+fn conflicting_duplicate_keeps_the_first_part() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let a1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let conflict = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?ug", 2);
+    let a2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 3);
+    assert_eq!(reasm.push(&a1, &mut out), Ok(None));
+    assert_eq!(
+        reasm.push(&conflict, &mut out),
+        Err(PhyError::InvalidParameter("fragment conflict"))
+    );
+    assert_eq!(reasm.pending_groups(), 1);
+    assert_eq!(reasm.push(&a2, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
 }
