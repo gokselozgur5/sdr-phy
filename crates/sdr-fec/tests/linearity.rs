@@ -47,3 +47,36 @@ fn counts_linear_byte_visits_while_doubling_near_match_headers() {
     );
     assert_eq!(visits_large, visits_small * 2);
 }
+
+#[test]
+fn decodes_valid_suffix_after_hostile_prefix_in_bounded_storage() {
+    let mut stream = repeated(32);
+    let mut corrupt = FRAME;
+    corrupt[4] ^= 1;
+    stream.extend_from_slice(&corrupt);
+    stream.extend_from_slice(&FRAME);
+
+    let mut workspace = [0; FRAME.len()];
+    let storage = workspace.len();
+    let mut parser = FrameParser::new(&mut workspace).unwrap();
+    let mut output = [0xa5; 9];
+    let mut offset = 0;
+    let mut decoded = None;
+    while offset < stream.len() {
+        let rest = &stream[offset..];
+        let (consumed, result) = parser.feed(rest, &mut output);
+        assert!(
+            consumed > 0,
+            "first failing input at {offset}: {rest:02x?} ({result:?})"
+        );
+        offset += consumed;
+        match result {
+            Ok(Some(n)) => decoded = Some((n, offset)),
+            Ok(None) => panic!("first failing input at {offset}: truncated {rest:02x?}"),
+            Err(_) => assert_eq!(output, [0xa5; 9], "first failing input at {offset}"),
+        }
+    }
+    assert_eq!(decoded, Some((9, stream.len())));
+    assert_eq!(&output, b"123456789");
+    assert_eq!(storage, FRAME.len());
+}
