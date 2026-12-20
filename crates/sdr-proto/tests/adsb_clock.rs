@@ -73,8 +73,10 @@ fn stored_reference_recording_has_preamble_pulses() {
 }
 
 #[test]
-fn trailing_silence_keeps_independent_fields() {
-    let found = drain(&mut AdsbDecoder::new(), &padded(0, 16));
-    assert_eq!(found.len(), 1);
-    assert_reference(found[0]);
+fn shifted_prefixes_and_trailing_silence_keep_fields() {
+    for prefix in 0..=16 {
+        let found = drain(&mut AdsbDecoder::new(), &padded(prefix, 16));
+        assert_eq!(found.len(), 1, "prefix {prefix}");
+        assert_reference(found[0]);
+    }
 }
