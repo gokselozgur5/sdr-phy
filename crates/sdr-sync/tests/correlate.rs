@@ -1,5 +1,5 @@
 use sdr_dsp::Iq32;
-use sdr_sync::correlate::{score, score_scalar};
+use sdr_sync::correlate::{score, score_scalar, WIDTH};
 
 const SEED: u64 = 0x5344_525F_5048_5931;
 
@@ -74,4 +74,34 @@ fn matches_scalar_peaks_on_seeded_noise() {
         vector_peaks.contains(&11),
         "seed {SEED:#018x} {vector_peaks:?}"
     );
+}
+
+#[test]
+fn matches_scalar_on_nonaligned_slices_and_short_tails() {
+    let (reference, samples) = recording();
+    let energy = reference.iter().fold(0.0, |sum, s| {
+        sum + f64::from(s.re).powi(2) + f64::from(s.im).powi(2)
+    });
+    for origin in 1..WIDTH {
+        let slice = &samples[origin..];
+        for start in 0..=slice.len() - reference.len() {
+            let window = &slice[start..start + reference.len()];
+            assert_eq!(
+                score(&reference, window, energy),
+                score_scalar(&reference, window, energy),
+                "seed {SEED:#018x} origin {origin} lag {start}"
+            );
+        }
+    }
+    for len in [1, WIDTH - 1, WIDTH + 1, reference.len()] {
+        let window = &samples[1..1 + len];
+        let taps = &reference[..len];
+        let tap_energy = taps.iter().fold(0.0, |sum, s| {
+            sum + f64::from(s.re).powi(2) + f64::from(s.im).powi(2)
+        });
+        assert_eq!(
+            score(taps, window, tap_energy),
+            score_scalar(taps, window, tap_energy)
+        );
+    }
 }
