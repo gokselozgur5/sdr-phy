@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Fft, Iq32};
+use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 use std::f64::consts::TAU;
 
 fn dft(input: &[Iq32]) -> Vec<Iq32> {
@@ -89,4 +89,49 @@ fn inverse_transform_normalizes_and_recovers_the_input() {
     let mut recovered = vec![Iq32::default(); len];
     assert_eq!(inverse.process(&spectrum, &mut recovered), Ok(len));
     assert_close(&recovered, &impulse);
+}
+
+#[test]
+fn invalid_lengths_leave_samples_unrearranged() {
+    for len in [0, 3, 6, 7, 12] {
+        assert_eq!(
+            Fft::new(len).err(),
+            Some(PhyError::InvalidParameter("length"))
+        );
+        assert_eq!(
+            Fft::inverse(len).err(),
+            Some(PhyError::InvalidParameter("length"))
+        );
+    }
+
+    let sentinel = Iq32 { re: 9.0, im: -4.0 };
+    let input = [sentinel; 8];
+    let mut output = [sentinel; 8];
+    let mut fft = Fft::new(8).unwrap();
+    assert_eq!(
+        fft.process(&input[..6], &mut output),
+        Err(PhyError::InvalidParameter("length"))
+    );
+    assert_eq!(output, [sentinel; 8]);
+}
+
+#[test]
+fn short_output_preserves_destination_and_later_transform() {
+    let mut impulse = [Iq32::default(); 8];
+    impulse[0] = Iq32 { re: 1.0, im: 0.0 };
+    let sentinel = Iq32 { re: 9.0, im: -4.0 };
+    let mut fft = Fft::new(8).unwrap();
+    let mut short = [sentinel; 3];
+    assert_eq!(
+        fft.process(&impulse, &mut short),
+        Err(PhyError::BufferTooSmall {
+            required: 8,
+            provided: 3,
+        })
+    );
+    assert_eq!(short, [sentinel; 3]);
+    assert_close(&transform(8, &impulse), &dft(&impulse));
+    let mut output = [Iq32::default(); 8];
+    assert_eq!(fft.process(&impulse, &mut output), Ok(8));
+    assert_close(&output, &dft(&impulse));
 }
