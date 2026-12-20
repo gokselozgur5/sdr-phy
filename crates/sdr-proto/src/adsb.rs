@@ -1,6 +1,10 @@
 use sdr_dsp::PhyError;
 
 const CRC24_POLY: u32 = 0x00ff_f409;
+/// Magnitude samples per microsecond in stored 1090ES pulse windows.
+pub const SAMPLES_PER_US: usize = 2;
+const PREAMBLE_SAMPLES: usize = 16;
+const PREAMBLE_PULSES: [usize; 4] = [0, 2, 7, 9];
 
 /// Decoded Mode S / ADS-B fields from one stored frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,4 +64,45 @@ pub fn decode_frame(frame: &[u8]) -> Result<AdsbObservation, PhyError> {
         len: frame.len() as u8,
         bytes,
     })
+}
+
+fn chip_high(sample: f32) -> Result<bool, PhyError> {
+    if !sample.is_finite() {
+        return Err(PhyError::InvalidParameter("sample"));
+    }
+    Ok(sample >= 0.5)
+}
+
+/// Returns true when a 16-sample window matches the 8 us preamble pulses.
+pub fn preamble_at(window: &[f32]) -> Result<bool, PhyError> {
+    if window.len() < PREAMBLE_SAMPLES {
+        return Err(PhyError::InvalidParameter("pulse window"));
+    }
+    for (i, &sample) in window[..PREAMBLE_SAMPLES].iter().enumerate() {
+        if chip_high(sample)? != PREAMBLE_PULSES.contains(&i) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Slices PPM bit pairs into `nbytes` Mode S bytes.
+pub fn ppm_bytes(samples: &[f32], nbytes: usize, out: &mut [u8]) -> Result<(), PhyError> {
+    if samples.len() < nbytes * 16 || out.len() < nbytes {
+        return Err(PhyError::InvalidParameter("pulse window"));
+    }
+    for i in 0..nbytes {
+        let mut byte = 0u8;
+        for bit in 0..8 {
+            let base = (i * 8 + bit) * 2;
+            byte = (byte << 1)
+                | match (chip_high(samples[base])?, chip_high(samples[base + 1])?) {
+                    (true, false) => 1,
+                    (false, true) => 0,
+                    _ => return Err(PhyError::InvalidParameter("pulse window")),
+                };
+        }
+        out[i] = byte;
+    }
+    Ok(())
 }
