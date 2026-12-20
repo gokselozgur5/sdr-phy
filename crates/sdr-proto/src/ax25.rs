@@ -1,3 +1,4 @@
+use crate::{HdlcDecoder, MAX_FRAME};
 use sdr_dsp::PhyError;
 
 /// Maximum AX.25 address fields: destination, source, and eight digipeaters.
@@ -101,4 +102,34 @@ pub fn decode_ax25(packet: &[u8]) -> Result<Ax25Observation, PhyError> {
         payload_len: payload_bytes.len() as u16,
         payload,
     })
+}
+
+/// Streaming AX.25 decoder for stored HDLC bit vectors.
+pub struct Ax25Decoder {
+    hdlc: HdlcDecoder,
+    pending: Option<Ax25Observation>,
+    frame: [u8; MAX_FRAME],
+}
+
+impl Default for Ax25Decoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Ax25Decoder {
+    /// Starts hunting with no retained observation.
+    pub fn new() -> Self {
+        Self {
+            hdlc: HdlcDecoder::new(),
+            pending: None,
+            frame: [0; MAX_FRAME],
+        }
+    }
+
+    /// Drops HDLC hunt state and any pending observation.
+    pub fn reset(&mut self) {
+        self.hdlc.reset();
+        self.pending = None;
+    }
 }
