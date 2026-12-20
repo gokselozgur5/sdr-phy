@@ -1,5 +1,6 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{DspBlock, Iq32};
 use sdr_sync::correlate::{score, score_scalar};
+use sdr_sync::preamble::PreambleDetector;
 
 fn iq(re: f32, im: f32) -> Iq32 {
     Iq32 { re, im }
@@ -175,4 +176,45 @@ fn representable_extreme_references_keep_finite_scores() {
         }
         assert_kernel_parity(&reference, &reference);
     }
+}
+
+fn first_peak(
+    kernel: fn(&[Iq32], &[Iq32], f64) -> f64,
+    reference: &[Iq32],
+    samples: &[Iq32],
+    tap_energy: f64,
+) -> (usize, f64) {
+    let mut best = (0, f64::NEG_INFINITY);
+    for start in 0..=samples.len() - reference.len() {
+        let window = &samples[start..start + reference.len()];
+        let value = kernel(reference, window, tap_energy);
+        if value > best.1 {
+            best = (start, value);
+        }
+    }
+    best
+}
+
+#[test]
+fn equal_scores_keep_the_earliest_peak() {
+    let reference = [iq(1.0, 0.0), iq(0.0, 1.0), iq(-1.0, 0.0), iq(0.0, -1.0)];
+    let mut samples = vec![iq(0.25, -0.25); 2];
+    samples.extend_from_slice(&reference);
+    samples.extend_from_slice(&[iq(-0.25, 0.25); 3]);
+    samples.extend_from_slice(&reference);
+    let tap_energy = energy(&reference);
+    let independent = first_peak(independent_score, &reference, &samples, tap_energy);
+    let scalar = first_peak(score_scalar, &reference, &samples, tap_energy);
+    let vector = first_peak(score, &reference, &samples, tap_energy);
+    assert_eq!(independent, (2, 1.0));
+    assert_eq!(scalar, independent);
+    assert_eq!(vector, independent);
+
+    let mut detector = PreambleDetector::new(&reference, 1.0).unwrap();
+    let mut output = [sdr_sync::preamble::PreamblePeak {
+        start: u64::MAX,
+        score: 0.0,
+    }];
+    assert_eq!(detector.process(&samples, &mut output), Ok(1));
+    assert_eq!((output[0].start, output[0].score), (2, 1.0));
 }
