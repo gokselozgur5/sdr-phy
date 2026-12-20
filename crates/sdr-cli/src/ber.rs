@@ -2,7 +2,8 @@
 
 use sdr_channel::noise::AwgnChannel;
 use sdr_channel::random::RandomSource;
-use sdr_dsp::PhyError;
+use sdr_dsp::{Iq32, PhyError};
+use sdr_mod::{Psk, Qam16};
 
 fn noise_seed(seed: u64) -> u64 {
     seed.wrapping_add(1)
@@ -219,4 +220,21 @@ pub fn count_errors(transmitted: &[u8], decided: &[u8]) -> Result<u64, BerError>
         .zip(decided)
         .filter(|(tx, rx)| tx != rx)
         .count() as u64)
+}
+
+fn map_chunk(modulation: Modulation, bits: &[u8], symbols: &mut [Iq32]) -> Result<usize, BerError> {
+    Ok(match modulation {
+        Modulation::Bpsk => Psk::Bpsk.map_bits(bits, symbols)?,
+        Modulation::Qpsk => Psk::Qpsk.map_bits(bits, symbols)?,
+        Modulation::Qam16 => Qam16.map_bits(bits, symbols)?,
+    })
+}
+
+/// Maps one payload chunk onto constellation symbols.
+pub fn map_payload(
+    modulation: Modulation,
+    bits: &[u8],
+    symbols: &mut [Iq32],
+) -> Result<usize, BerError> {
+    map_chunk(modulation, bits, symbols)
 }
