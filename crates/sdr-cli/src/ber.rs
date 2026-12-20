@@ -362,3 +362,19 @@ pub fn measure_point(
         bits,
     })
 }
+
+/// Runs every validated sweep point with the same seed and modulation.
+pub fn run_sweep(spec: SweepSpec) -> Result<Vec<PointReport>, BerError> {
+    let points = expand_sweep(spec)?;
+    let mut reports = Vec::with_capacity(points.len());
+    for ebn0_db in points {
+        reports.push(measure_point(
+            spec.seed,
+            spec.modulation,
+            ebn0_db,
+            spec.max_bits,
+            spec.max_errors,
+        )?);
+    }
+    Ok(reports)
+}
