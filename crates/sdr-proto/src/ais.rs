@@ -1,3 +1,4 @@
+use crate::HdlcDecoder;
 use sdr_dsp::PhyError;
 
 /// Recovers one NRZI bit from consecutive sliced GMSK levels.
@@ -64,4 +65,35 @@ pub fn decode_payload(payload: &[u8]) -> Result<AisObservation, PhyError> {
         cog_tenths: read_uint(payload, 116, 12)? as u16,
         heading: read_uint(payload, 128, 9)? as u16,
     })
+}
+
+/// Streaming AIS decoder for stored 9600 GMSK symbol recordings.
+pub struct AisDecoder {
+    hdlc: HdlcDecoder,
+    previous: Option<bool>,
+    pending: Option<AisObservation>,
+}
+
+impl Default for AisDecoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AisDecoder {
+    /// Starts hunting with no retained observation.
+    pub fn new() -> Self {
+        Self {
+            hdlc: HdlcDecoder::new(),
+            previous: None,
+            pending: None,
+        }
+    }
+
+    /// Drops NRZI state, HDLC hunt state, and any pending observation.
+    pub fn reset(&mut self) {
+        self.hdlc.reset();
+        self.previous = None;
+        self.pending = None;
+    }
 }
