@@ -1,3 +1,4 @@
+use crate::vector::{convolve_history, FIR_VECTOR_WIDTH};
 use crate::{DspBlock, Iq32, PhyError};
 /// A causal FIR filter that retains its delay line between calls.
 pub struct Fir {
@@ -31,13 +32,7 @@ impl DspBlock for Fir {
         for (&sample, filtered) in input.iter().zip(output) {
             self.newest = (self.newest + self.history.len() - 1) % self.history.len();
             self.history[self.newest] = sample;
-            let (older, newer) = self.history.split_at(self.newest);
-            let mut sum = Iq32::default();
-            for (&tap, sample) in self.taps.iter().zip(newer.iter().chain(older)) {
-                sum.re += tap * sample.re;
-                sum.im += tap * sample.im;
-            }
-            *filtered = sum;
+            *filtered = convolve_history(&self.taps, &self.history, self.newest, FIR_VECTOR_WIDTH);
         }
         Ok(input.len())
     }
