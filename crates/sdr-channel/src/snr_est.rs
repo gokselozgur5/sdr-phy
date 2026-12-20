@@ -58,9 +58,16 @@ pub fn measure_sample_snr(
         }])?;
     }
     let residual_power = residual.total() / len as f64;
+    let ratio = if signal_power == 0.0 {
+        SnrRatio::AbsentReference
+    } else if residual_power == 0.0 {
+        SnrRatio::Infinite
+    } else {
+        SnrRatio::Finite(signal_power / residual_power)
+    };
     Ok(SampleSnr {
         signal_power,
         residual_power,
-        ratio: SnrRatio::Finite(signal_power / residual_power),
+        ratio,
     })
 }
