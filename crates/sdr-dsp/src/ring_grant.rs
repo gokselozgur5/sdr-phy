@@ -8,6 +8,7 @@ pub struct IqGrant<'a> {
     spent: bool,
 }
 
+#[allow(clippy::len_without_is_empty)]
 impl IqGrant<'_> {
     /// Returns the reserved span length chosen at `grant`.
     pub fn len(&self) -> usize {
