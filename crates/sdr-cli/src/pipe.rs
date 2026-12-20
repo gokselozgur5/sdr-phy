@@ -217,3 +217,9 @@ impl<R: Read> PipeReader<R> {
         }
     }
 }
+
+impl<R> Drop for PipeReader<R> {
+    fn drop(&mut self) {
+        self.pending_len = 0;
+    }
+}
