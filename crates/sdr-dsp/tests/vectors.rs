@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Fir, Iq32};
+use sdr_dsp::{fir_product, DspBlock, Fir, Iq32, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE};
 
 fn sample(index: usize) -> Iq32 {
     Iq32 {
@@ -70,4 +70,22 @@ fn odd_length_filters_match_scalar_across_chunk_boundaries() {
     for (got, want) in actual.iter().zip(&expected) {
         close(*got, *want);
     }
+}
+
+fn scalar_product(taps: &[f32], window: &[Iq32]) -> Iq32 {
+    fir_product(taps, window, 1)
+}
+
+#[test]
+fn scalar_fallback_and_vector_tails_match_the_reference() {
+    let taps = [0.5, -0.25, 0.125, 0.75, -0.5, 0.25, -0.125, 0.0625, -0.0625];
+    let window: Vec<_> = (0..taps.len()).map(sample).collect();
+    let expected = scalar_product(&taps, &window);
+
+    for width in [0usize, 1, 2, 3, 5, 6, 7, 16] {
+        let got = fir_product(&taps, &window, width);
+        assert_eq!(got, expected, "width {width}");
+    }
+    close(fir_product(&taps, &window, FIR_VECTOR_WIDTH), expected);
+    close(fir_product(&taps, &window, FIR_VECTOR_WIDTH_WIDE), expected);
 }
