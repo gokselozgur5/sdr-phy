@@ -1,5 +1,5 @@
 use sdr_channel::fading::{DelayedPath, RicianChannel};
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 const SEED: u64 = 0x5344_525F_5048_5931;
 const PATHS: [DelayedPath; 2] = [
@@ -38,4 +38,46 @@ fn impulse_matches_known_taps_and_average_path_power() {
     }
     assert!((power0 / 4096.0 - 1.0).abs() < 0.08);
     assert!((power1 / 4096.0 - 0.25).abs() < 0.04);
+}
+
+#[test]
+fn chunks_keep_delayed_samples_and_direct_path_limit_is_identity() {
+    let input = [
+        Iq32 { re: 0.5, im: -0.25 },
+        Iq32 { re: -1.0, im: 0.75 },
+        Iq32 { re: 0.25, im: 0.5 },
+        Iq32 { re: -0.5, im: -0.5 },
+        Iq32 { re: 1.0, im: 0.0 },
+    ];
+    let mut whole = RicianChannel::new(SEED, 3.0, &PATHS).unwrap();
+    let mut chunked = RicianChannel::new(SEED, 3.0, &PATHS).unwrap();
+    let mut expected = [Iq32::default(); 5];
+    let mut split = [Iq32::default(); 5];
+    assert_eq!(whole.process(&input, &mut expected).unwrap(), 5);
+    assert_eq!(chunked.process(&input[..2], &mut split[..2]).unwrap(), 2);
+    assert_eq!(chunked.process(&input[2..], &mut split[2..]).unwrap(), 3);
+    assert_eq!(split, expected);
+
+    let direct = [DelayedPath {
+        delay: 0,
+        power: 1.0,
+    }];
+    let mut los = RicianChannel::new(SEED, f32::INFINITY, &direct).unwrap();
+    let mut output = [Iq32::default(); 5];
+    assert_eq!(los.process(&input, &mut output).unwrap(), 5);
+    assert_eq!(output, input);
+
+    let mut live = RicianChannel::new(SEED, 3.0, &PATHS).unwrap();
+    let sentinel = Iq32 { re: 7.0, im: 8.0 };
+    let mut held = [sentinel; 5];
+    assert_eq!(
+        live.process(&input, &mut held[..2]),
+        Err(PhyError::BufferTooSmall {
+            required: 5,
+            provided: 2,
+        })
+    );
+    assert_eq!(held, [sentinel; 5]);
+    assert_eq!(live.process(&input, &mut held).unwrap(), 5);
+    assert_eq!(held, expected);
 }
