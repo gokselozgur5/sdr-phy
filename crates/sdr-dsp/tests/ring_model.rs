@@ -129,3 +129,31 @@ fn short_schedules_cover_push_pop_interleavings() {
     assert!(matches!(interleavings(&[1], &[2])[1][0], Op::Pop(2)));
     assert!(matches!(interleavings(&[1], &[2])[0][0], Op::Push(1)));
 }
+
+fn replay(capacity: usize, ops: &[Op]) {
+    let ring = IqRing::new(capacity).expect("capacity");
+    let mut model = Model::new(capacity);
+    let mut produced = 0;
+    for &op in ops {
+        match op {
+            Op::Push(count) => compare_push(&ring, &mut model, &mut produced, count),
+            Op::Pop(count) => compare_pop(&ring, &mut model, count),
+        }
+    }
+    compare_pop(&ring, &mut model, capacity);
+}
+
+#[test]
+fn short_schedules_match_the_model_at_capacities_one_through_four() {
+    for capacity in 1..=4 {
+        let producer = schedules(3, capacity + 1);
+        let consumer = schedules(3, capacity + 1);
+        for push_plan in &producer {
+            for pop_plan in &consumer {
+                for ops in interleavings(push_plan, pop_plan) {
+                    replay(capacity, &ops);
+                }
+            }
+        }
+    }
+}
