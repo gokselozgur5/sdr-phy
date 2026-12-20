@@ -32,11 +32,17 @@ fn warmed_input() -> Vec<Iq32> {
     input
 }
 
-fn filter_blocks(taps: &[f32], input: &[Iq32], block: usize, width: usize) -> Vec<Iq32> {
-    let mut history = vec![Iq32::default(); taps.len()];
-    let mut window = vec![Iq32::default(); taps.len()];
+fn filter_into(
+    taps: &[f32],
+    input: &[Iq32],
+    block: usize,
+    width: usize,
+    history: &mut [Iq32],
+    window: &mut [Iq32],
+    output: &mut [Iq32],
+) {
+    history.fill(Iq32::default());
     let mut newest = 0;
-    let mut output = vec![Iq32::default(); input.len()];
     let mut offset = 0;
     while offset < input.len() {
         let end = (offset + block).min(input.len());
@@ -46,10 +52,25 @@ fn filter_blocks(taps: &[f32], input: &[Iq32], block: usize, width: usize) -> Ve
             for delay in 0..taps.len() {
                 window[delay] = history[(newest + delay) % history.len()];
             }
-            output[index] = fir_product(taps, &window, width);
+            output[index] = fir_product(taps, window, width);
         }
         offset = end;
     }
+}
+
+fn filter_blocks(taps: &[f32], input: &[Iq32], block: usize, width: usize) -> Vec<Iq32> {
+    let mut history = vec![Iq32::default(); taps.len()];
+    let mut window = vec![Iq32::default(); taps.len()];
+    let mut output = vec![Iq32::default(); input.len()];
+    filter_into(
+        taps,
+        input,
+        block,
+        width,
+        &mut history,
+        &mut window,
+        &mut output,
+    );
     output
 }
 
