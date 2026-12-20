@@ -156,4 +156,23 @@ impl WavReader {
     pub fn offset(&self) -> u64 {
         self.offset
     }
+
+    fn next_byte(&mut self) -> Result<Option<u8>, WavError> {
+        if self.consumed == self.filled {
+            if self.remaining == 0 {
+                return Ok(None);
+            }
+            let want = self.buffer.len().min(self.remaining as usize);
+            let n = self.file.read(&mut self.buffer[..want])?;
+            self.filled = n;
+            self.consumed = 0;
+            if n == 0 {
+                return Ok(None);
+            }
+        }
+        let byte = self.buffer[self.consumed];
+        self.consumed += 1;
+        self.offset += 1;
+        Ok(Some(byte))
+    }
 }
