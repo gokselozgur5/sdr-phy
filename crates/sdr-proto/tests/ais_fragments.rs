@@ -1,5 +1,7 @@
 use sdr_dsp::PhyError;
-use sdr_proto::{AisChannel, AisFragment, AisReassembler, AIS_MAX_FRAGMENT_ARMOR};
+use sdr_proto::{
+    AisChannel, AisFragment, AisReassembler, AIS_GROUP_CAPACITY, AIS_MAX_FRAGMENT_ARMOR,
+};
 
 const PAYLOAD_A: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
 const PAYLOAD_B: &str = "15M67FC000G?ufbE`FepT@3n00Sb";
@@ -223,4 +225,49 @@ fn expire_keeps_a_pending_completed_payload() {
     let mut out = [0u8; 21];
     assert_eq!(reasm.take_pending(&mut out), Ok(Some(21)));
     assert_eq!(out, BYTES_A);
+}
+
+#[test]
+fn illegal_fragment_fields_leave_state_unchanged() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let good = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    assert_eq!(reasm.push(&good, &mut out), Ok(None));
+    let cases = [
+        (
+            fragment(0, 1, Some(1), Some(AisChannel::A), 0, PAYLOAD_A, 2),
+            "fragment total",
+        ),
+        (
+            fragment(10, 1, Some(1), Some(AisChannel::A), 0, PAYLOAD_A, 2),
+            "fragment total",
+        ),
+        (
+            fragment(2, 3, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 2),
+            "fragment number",
+        ),
+        (
+            fragment(2, 1, None, Some(AisChannel::A), 0, "15M67FC000G?uf", 2),
+            "sequential id",
+        ),
+        (
+            fragment(1, 1, Some(10), Some(AisChannel::A), 0, PAYLOAD_A, 2),
+            "sequential id",
+        ),
+        (
+            fragment(1, 1, None, Some(AisChannel::A), 6, PAYLOAD_A, 2),
+            "fill bits",
+        ),
+        (
+            fragment(2, 1, Some(1), Some(AisChannel::A), 1, "15M67FC000G?uf", 2),
+            "fill bits",
+        ),
+    ];
+    for (part, name) in cases {
+        assert_eq!(
+            reasm.push(&part, &mut out),
+            Err(PhyError::InvalidParameter(name))
+        );
+        assert_eq!(reasm.pending_groups(), 1);
+    }
 }
