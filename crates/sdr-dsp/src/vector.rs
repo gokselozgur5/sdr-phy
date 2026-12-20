@@ -40,6 +40,23 @@ fn product_lanes<const LANES: usize>(taps: &[f32], window: &[Iq32]) -> Iq32 {
     sum
 }
 
+pub(crate) fn convolve_history(
+    taps: &[f32],
+    history: &[Iq32],
+    newest: usize,
+    width: usize,
+) -> Iq32 {
+    let (older, newer) = history.split_at(newest);
+    let split = newer.len().min(taps.len());
+    let mut sum = fir_product(&taps[..split], newer, width);
+    if split < taps.len() {
+        let rest = fir_product(&taps[split..], older, width);
+        sum.re += rest.re;
+        sum.im += rest.im;
+    }
+    sum
+}
+
 fn product_scalar(taps: &[f32], window: &[Iq32]) -> Iq32 {
     let mut sum = Iq32::default();
     for (&tap, sample) in taps.iter().zip(window) {
