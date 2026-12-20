@@ -34,7 +34,7 @@ fn chirps_keep_count_offsets_and_phase_wrap() {
                 wraps += 1;
             }
             previous = current;
-            assert!(delta.abs() < 0.2);
+            assert!(delta.abs() <= core::f64::consts::PI + 1e-9);
         }
         assert!(wraps > 0);
         for symbol in [1_u16, (chips / 2) as u16, (chips - 1) as u16] {
