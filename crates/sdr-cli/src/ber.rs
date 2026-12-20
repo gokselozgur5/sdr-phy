@@ -414,3 +414,53 @@ pub fn write_reports(reports: &[PointReport], output: &mut [u8]) -> Result<usize
     output[..bytes.len()].copy_from_slice(&bytes);
     Ok(bytes.len())
 }
+
+fn parse_u64(value: &str, name: &'static str) -> Result<u64, BerError> {
+    value.parse().map_err(|_| BerError::InvalidParameter(name))
+}
+
+fn parse_f64(value: &str, name: &'static str) -> Result<f64, BerError> {
+    value.parse().map_err(|_| BerError::InvalidParameter(name))
+}
+
+pub fn parse_cli(args: &[&str]) -> Result<SweepSpec, BerError> {
+    if args.first().copied() != Some("ber") {
+        return Err(BerError::InvalidParameter("command"));
+    }
+    let mut seed = None;
+    let mut modulation = None;
+    let mut start_db = None;
+    let mut stop_db = None;
+    let mut step_db = None;
+    let mut max_bits = None;
+    let mut max_errors = None;
+    let mut index = 1;
+    while index < args.len() {
+        let key = args[index];
+        let value = *args
+            .get(index + 1)
+            .ok_or(BerError::InvalidParameter("argument"))?;
+        match key {
+            "--seed" => seed = Some(parse_u64(value, "seed")?),
+            "--mod" => modulation = Some(Modulation::parse(value)?),
+            "--start" => start_db = Some(parse_f64(value, "start")?),
+            "--stop" => stop_db = Some(parse_f64(value, "stop")?),
+            "--step" => step_db = Some(parse_f64(value, "step")?),
+            "--bits" => max_bits = Some(parse_u64(value, "bits")?),
+            "--errors" => max_errors = Some(parse_u64(value, "errors")?),
+            _ => return Err(BerError::InvalidParameter("argument")),
+        }
+        index += 2;
+    }
+    let spec = SweepSpec {
+        seed: seed.ok_or(BerError::InvalidParameter("seed"))?,
+        modulation: modulation.ok_or(BerError::InvalidParameter("modulation"))?,
+        start_db: start_db.ok_or(BerError::InvalidParameter("start"))?,
+        stop_db: stop_db.ok_or(BerError::InvalidParameter("stop"))?,
+        step_db: step_db.ok_or(BerError::InvalidParameter("step"))?,
+        max_bits: max_bits.ok_or(BerError::InvalidParameter("bits"))?,
+        max_errors: max_errors.ok_or(BerError::InvalidParameter("errors"))?,
+    };
+    validate_sweep(spec)?;
+    Ok(spec)
+}
