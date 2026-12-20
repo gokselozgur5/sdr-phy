@@ -5,6 +5,14 @@ const CRC24_POLY: u32 = 0x00ff_f409;
 pub const SAMPLES_PER_US: usize = 2;
 const PREAMBLE_SAMPLES: usize = 16;
 const PREAMBLE_PULSES: [usize; 4] = [0, 2, 7, 9];
+const MAX_SAMPLES: usize = PREAMBLE_SAMPLES + 224;
+
+/// Streaming 1090ES decoder with bounded pulse-window state.
+pub struct AdsbDecoder {
+    buf: [f32; MAX_SAMPLES],
+    filled: usize,
+    pending: Option<AdsbObservation>,
+}
 
 /// Decoded Mode S / ADS-B fields from one stored frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,4 +113,27 @@ pub fn ppm_bytes(samples: &[f32], nbytes: usize, out: &mut [u8]) -> Result<(), P
         out[i] = byte;
     }
     Ok(())
+}
+
+impl Default for AdsbDecoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AdsbDecoder {
+    /// Starts empty with no retained observation.
+    pub fn new() -> Self {
+        Self {
+            buf: [0.0; MAX_SAMPLES],
+            filled: 0,
+            pending: None,
+        }
+    }
+
+    /// Drops buffered samples and any observation waiting for output.
+    pub fn reset(&mut self) {
+        self.filled = 0;
+        self.pending = None;
+    }
 }
