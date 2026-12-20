@@ -4,10 +4,15 @@
 
 mod adsb;
 mod ais;
+mod ais_fragments;
 mod hdlc;
 
 pub use adsb::{
     crc24, decode_frame, ppm_bytes, preamble_at, AdsbDecoder, AdsbObservation, SAMPLES_PER_US,
 };
 pub use ais::{decode_payload, nrzi_bit, AisDecoder, AisObservation};
+pub use ais_fragments::{
+    AisChannel, AisFragment, AIS_FRAGMENT_TTL, AIS_GROUP_CAPACITY, AIS_MAX_ASSEMBLED_ARMOR,
+    AIS_MAX_FRAGMENT_ARMOR, AIS_MAX_PAYLOAD_BYTES, AIS_MAX_SENTENCES,
+};
 pub use hdlc::{crc16_hdlc, HdlcDecoder, MAX_FRAME};
