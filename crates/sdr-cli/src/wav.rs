@@ -1,5 +1,7 @@
 //! Stereo PCM WAV capture reader for complex IQ samples.
 
+use crate::format_convert::decode_cs16;
+use sdr_dsp::Iq32;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -107,4 +109,15 @@ fn walk_chunks(file: &mut File, file_len: u64) -> Result<(u64, u32), WavError> {
         return Err(WavError::UnsupportedFormat("fmt"));
     }
     data.ok_or(WavError::UnsupportedFormat("data"))
+}
+
+/// Decodes one little-endian stereo PCM frame as a complex sample.
+///
+/// The left channel is in-phase and the right channel is quadrature.
+/// Each signed sixteen-bit code is scaled by `decode_cs16`.
+pub fn decode_pcm_frame(frame: [u8; 4]) -> Iq32 {
+    Iq32 {
+        re: decode_cs16(i16::from_le_bytes([frame[0], frame[1]])),
+        im: decode_cs16(i16::from_le_bytes([frame[2], frame[3]])),
+    }
 }
