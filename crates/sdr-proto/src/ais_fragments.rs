@@ -207,6 +207,10 @@ impl AisReassembler {
             armor[armor_len..armor_len + len].copy_from_slice(&part.armor[..len]);
             armor_len += len;
         }
+        if armor_len == 0 {
+            self.groups[index] = GroupSlot::EMPTY;
+            return Err(PhyError::InvalidParameter("assembled length"));
+        }
         let fill_bits = slot.parts[usize::from(slot.total - 1)]
             .map(|part| part.fill_bits)
             .unwrap_or(0);
