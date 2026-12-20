@@ -56,3 +56,15 @@ fn rejects_byte_offset_overflow_and_reports_eof_sample_count() {
     }
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn reads_complete_prefix_from_odd_length_capture() {
+    let path = fixture_path("odd");
+    fs::write(&path, [0, 255, 128]).expect("write fixture");
+    let mut reader = IqFileReader::open(&path, 2).expect("open fixture");
+    let mut decoded = [Iq32::default(); 1];
+    assert_eq!(reader.read(1, &mut decoded).expect("complete pair"), 1);
+    let sliced = read_interval(&path, 0, 1, 2).expect("complete prefix");
+    assert_eq!(sliced, decoded);
+    let _ = fs::remove_file(path);
+}
