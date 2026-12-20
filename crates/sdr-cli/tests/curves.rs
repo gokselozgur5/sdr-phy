@@ -1,6 +1,7 @@
 use std::process::Command;
 
 const SEED: u64 = 0x5344_525F_5048_5931;
+const GOLDEN_BPSK: &[u8] = b"6000011172886632753 bpsk 8 64\n6000011172886632753 bpsk 2 64\n";
 
 fn cli_curve(modulation: &str, start: &str, stop: &str, step: &str) -> Vec<u8> {
     let seed = SEED.to_string();
@@ -38,4 +39,29 @@ fn cli_curve_reports_parse_as_seed_modulation_errors_and_bits() {
     let points = parse_curve(&bytes);
     assert_eq!(points.len(), 2);
     assert_eq!(points[0], (SEED, "bpsk".to_string(), points[0].2, 64));
+}
+
+fn first_mismatch(actual: &[u8], expected: &[u8]) -> Option<usize> {
+    let shared = actual.len().min(expected.len());
+    (0..shared)
+        .find(|&index| actual[index] != expected[index])
+        .or_else(|| (actual.len() != expected.len()).then_some(shared))
+}
+
+#[test]
+fn fixed_seed_error_counts_and_curve_bytes_match_across_targets() {
+    assert_eq!(usize::BITS, 64, "REQ-021 covers 64-bit targets");
+    let first = cli_curve("bpsk", "0", "2", "2");
+    let second = cli_curve("bpsk", "0", "2", "2");
+    if let Some(index) = first_mismatch(&first, GOLDEN_BPSK) {
+        panic!("golden curve first differing byte {index}");
+    }
+    if let Some(index) = first_mismatch(&second, &first) {
+        panic!("repeat curve first differing byte {index}");
+    }
+    let points = parse_curve(&first);
+    assert_eq!(
+        (points[0].2, points[1].2, points[0].3, points[1].3),
+        (8, 2, 64, 64)
+    );
 }
