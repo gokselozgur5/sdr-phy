@@ -35,6 +35,18 @@ fn recording() -> (Vec<Iq32>, Vec<Iq32>) {
     }
     (reference, samples)
 }
+
+fn peaks(
+    reference: &[Iq32],
+    samples: &[Iq32],
+    energy: f64,
+    kernel: fn(&[Iq32], &[Iq32], f64) -> f64,
+) -> Vec<usize> {
+    (0..=samples.len() - reference.len())
+        .filter(|&start| kernel(reference, &samples[start..start + reference.len()], energy) >= 0.7)
+        .collect()
+}
+
 #[test]
 fn matches_scalar_scores_on_seeded_noise() {
     let (reference, samples) = recording();
@@ -47,4 +59,19 @@ fn matches_scalar_scores_on_seeded_noise() {
         let scalar = score_scalar(&reference, window, energy);
         assert_eq!(vector, scalar, "seed {SEED:#018x} lag {start}");
     }
+}
+
+#[test]
+fn matches_scalar_peaks_on_seeded_noise() {
+    let (reference, samples) = recording();
+    let energy = reference.iter().fold(0.0, |sum, s| {
+        sum + f64::from(s.re).powi(2) + f64::from(s.im).powi(2)
+    });
+    let vector_peaks = peaks(&reference, &samples, energy, score);
+    let scalar_peaks = peaks(&reference, &samples, energy, score_scalar);
+    assert_eq!(vector_peaks, scalar_peaks, "seed {SEED:#018x}");
+    assert!(
+        vector_peaks.contains(&11),
+        "seed {SEED:#018x} {vector_peaks:?}"
+    );
 }
