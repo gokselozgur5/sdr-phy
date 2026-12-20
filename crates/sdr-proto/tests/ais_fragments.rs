@@ -182,4 +182,45 @@ fn conflicting_duplicate_keeps_the_first_part() {
     assert_eq!(reasm.pending_groups(), 1);
     assert_eq!(reasm.push(&a2, &mut out), Ok(Some(21)));
     assert_eq!(out, BYTES_A);
+    let mut other = AisReassembler::new();
+    assert_eq!(other.push(&a1, &mut out), Ok(None));
+    let longer = fragment(3, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 4);
+    assert_eq!(
+        other.push(&longer, &mut out),
+        Err(PhyError::InvalidParameter("fragment conflict"))
+    );
+    assert_eq!(other.pending_groups(), 1);
+}
+
+#[test]
+fn expire_drops_incomplete_groups_after_ttl() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let a1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 10);
+    let a2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 44);
+    assert_eq!(reasm.push(&a1, &mut out), Ok(None));
+    assert_eq!(reasm.expire(42), 0);
+    assert_eq!(reasm.expire(43), 1);
+    assert_eq!(reasm.pending_groups(), 0);
+    assert_eq!(reasm.push(&a2, &mut out), Ok(None));
+    let a1_again = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 45);
+    assert_eq!(reasm.push(&a1_again, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
+}
+
+#[test]
+fn expire_keeps_a_pending_completed_payload() {
+    let mut reasm = AisReassembler::new();
+    let part = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_A, 1);
+    assert_eq!(
+        reasm.push(&part, &mut []),
+        Err(PhyError::BufferTooSmall {
+            required: 21,
+            provided: 0
+        })
+    );
+    assert_eq!(reasm.expire(100), 0);
+    let mut out = [0u8; 21];
+    assert_eq!(reasm.take_pending(&mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
 }
