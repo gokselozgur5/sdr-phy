@@ -1,5 +1,6 @@
 //! Seeded uncoded BER sweeps for offline command-line reports.
 
+use sdr_channel::random::RandomSource;
 use sdr_dsp::PhyError;
 
 fn complex_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
@@ -17,6 +18,25 @@ fn complex_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerE
 /// Returns the complex AWGN power for one Eb/N0 point.
 pub fn point_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
     complex_noise_power(modulation, ebn0_db)
+}
+
+fn fill_bits(rng: &mut RandomSource, bits: &mut [u8]) {
+    let mut index = 0;
+    while index < bits.len() {
+        let word = rng.next_u64();
+        for shift in 0..64 {
+            if index == bits.len() {
+                break;
+            }
+            bits[index] = ((word >> (63 - shift)) & 1) as u8;
+            index += 1;
+        }
+    }
+}
+
+/// Fills `bits` from the seeded payload stream.
+pub fn fill_seeded_bits(seed: u64, bits: &mut [u8]) {
+    fill_bits(&mut RandomSource::new(seed), bits);
 }
 
 /// Errors from validating or running a BER sweep.
