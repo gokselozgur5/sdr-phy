@@ -92,11 +92,17 @@ fn opening_flag_and_ones_run_splits_recover_identical_bytes() {
 
 #[test]
 fn abort_resync_recovers_identical_bytes() {
-    let mut decoder = HdlcDecoder::new();
-    let mut out = [0xa5; 8];
-    let mut saw_abort = false;
-    let len = drain_until_frame(&mut decoder, ABORT_BITS, &mut out, &mut saw_abort)
-        .expect("good frame after abort");
-    assert!(saw_abort);
-    assert_eq!(&out[..len], GOOD);
+    for split in 0..=7 {
+        let mut decoder = HdlcDecoder::new();
+        let mut out = [0xa5; 8];
+        let mut saw_abort = false;
+        assert_eq!(
+            drain_until_frame(&mut decoder, &ABORT_BITS[..split], &mut out, &mut saw_abort),
+            None
+        );
+        let len = drain_until_frame(&mut decoder, &ABORT_BITS[split..], &mut out, &mut saw_abort)
+            .expect("good frame after abort");
+        assert!(saw_abort);
+        assert_eq!(&out[..len], GOOD);
+    }
 }
