@@ -4,4 +4,4 @@
 
 mod adsb;
 
-pub use adsb::crc24;
+pub use adsb::{crc24, decode_frame, AdsbObservation};
