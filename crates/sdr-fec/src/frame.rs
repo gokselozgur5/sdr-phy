@@ -63,11 +63,37 @@ pub(crate) fn validate_crc(frame: &[u8]) -> Result<(), PhyError> {
     Ok(())
 }
 
-pub(crate) fn fill_to(buffer: &mut [u8], filled: &mut usize, input: &mut &[u8]) -> bool {
+pub(crate) struct ByteCursor<'a> {
+    bytes: &'a [u8],
+    origin: usize,
+}
+
+impl<'a> ByteCursor<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            origin: bytes.len(),
+        }
+    }
+    pub(crate) fn len(&self) -> usize {
+        self.bytes.len()
+    }
+    pub(crate) fn consumed(&self) -> usize {
+        self.origin - self.bytes.len()
+    }
+    fn prefix(&self, count: usize) -> &'a [u8] {
+        &self.bytes[..count]
+    }
+    fn advance(&mut self, count: usize) {
+        self.bytes = &self.bytes[count..];
+    }
+}
+
+pub(crate) fn fill_to(buffer: &mut [u8], filled: &mut usize, input: &mut ByteCursor<'_>) -> bool {
     let count = (buffer.len() - *filled).min(input.len());
-    let (prefix, suffix) = input.split_at(count);
+    let prefix = input.prefix(count);
     buffer[*filled..*filled + count].copy_from_slice(prefix);
-    *input = suffix;
+    input.advance(count);
     *filled += count;
     *filled == buffer.len()
 }
