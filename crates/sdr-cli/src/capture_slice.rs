@@ -85,6 +85,9 @@ pub fn read_interval(
         return Err(CaptureSliceError::InvalidParameter("block_samples"));
     }
     let byte_offset = pair_byte_offset(start, count)?;
+    interval_end(start, count)?
+        .checked_mul(CU8_PAIR_BYTES)
+        .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })?;
     let samples = capture_sample_count(path.as_ref())?;
     require_interval_in_file(start, count, samples)?;
     let want = usize::try_from(count).map_err(|_| CaptureSliceError::InvalidParameter("count"))?;
@@ -94,9 +97,14 @@ pub fn read_interval(
     }
     let mut file = File::open(path)?;
     file.seek(SeekFrom::Start(byte_offset))?;
-    let mut bytes = vec![0u8; want * CU8_PAIR_BYTES as usize];
-    file.read_exact(&mut bytes)?;
-    decode_cu8_pairs(&bytes, &mut output)
-        .map_err(|_| CaptureSliceError::InvalidParameter("decode"))?;
+    let mut written = 0;
+    while written < want {
+        let take = (want - written).min(block_samples);
+        let mut bytes = vec![0u8; take * CU8_PAIR_BYTES as usize];
+        file.read_exact(&mut bytes)?;
+        decode_cu8_pairs(&bytes, &mut output[written..written + take])
+            .map_err(|_| CaptureSliceError::InvalidParameter("decode"))?;
+        written += take;
+    }
     Ok(output)
 }
