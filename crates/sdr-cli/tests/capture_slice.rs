@@ -1,0 +1,37 @@
+use sdr_cli::capture_slice::read_interval;
+use sdr_cli::iqfile::IqFileReader;
+use sdr_dsp::Iq32;
+use std::fs;
+use std::path::PathBuf;
+
+fn fixture_path(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("sdr-cli-127-{name}-{}", std::process::id()))
+}
+
+fn write_ramp(name: &str, samples: u8) -> PathBuf {
+    let mut bytes = Vec::new();
+    for index in 0..samples {
+        bytes.push(index);
+        bytes.push(255 - index);
+    }
+    let path = fixture_path(name);
+    fs::write(&path, bytes).expect("write fixture");
+    path
+}
+
+fn decode_all(path: &PathBuf, samples: usize) -> Vec<Iq32> {
+    let mut reader = IqFileReader::open(path, 3).expect("open fixture");
+    let mut output = vec![Iq32::default(); samples];
+    assert_eq!(reader.read(samples, &mut output).expect("decode"), samples);
+    output
+}
+
+#[test]
+fn matches_nonzero_start_and_final_partial_block() {
+    let path = write_ramp("slice", 10);
+    let decoded = decode_all(&path, 10);
+    let sliced = read_interval(&path, 3, 5, 2).expect("interval");
+    assert_eq!(sliced, decoded[3..8]);
+    assert_eq!(sliced.len(), 5);
+    let _ = fs::remove_file(path);
+}
