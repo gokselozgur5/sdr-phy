@@ -1,8 +1,9 @@
-use crate::{IqRing, PhyError};
+use crate::{Iq32, IqRing, PhyError};
 
 /// Live producer reservation over a contiguous logical span of an `IqRing`.
 pub struct IqGrant<'a> {
     ring: &'a IqRing,
+    write_pos: usize,
     len: usize,
     spent: bool,
 }
@@ -11,6 +12,20 @@ impl IqGrant<'_> {
     /// Returns the reserved span length chosen at `grant`.
     pub fn len(&self) -> usize {
         self.len
+    }
+
+    /// Writes one sample at a logical offset in `0..len()`.
+    ///
+    /// The sample stays invisible to `pop` until a successful `commit`.
+    pub fn write(&mut self, offset: usize, sample: Iq32) -> Result<(), PhyError> {
+        if self.spent {
+            return Err(PhyError::InvalidParameter("grant"));
+        }
+        if offset >= self.len {
+            return Err(PhyError::InvalidParameter("grant offset"));
+        }
+        self.ring.store_reserved(self.write_pos, offset, sample);
+        Ok(())
     }
 }
 
@@ -23,6 +38,11 @@ impl Drop for IqGrant<'_> {
 }
 
 impl IqRing {
+    /// Reserves `count` unpublished slots for indexed writes.
+    ///
+    /// `count` must be in `1..=capacity`. The free slot count must be at
+    /// least `count`. Only one grant may be live. A successful grant does
+    /// not publish samples.
     pub fn grant(&self, count: usize) -> Result<IqGrant<'_>, PhyError> {
         if self.grant_is_live() {
             return Err(PhyError::InvalidParameter("grant"));
@@ -40,6 +60,7 @@ impl IqRing {
         self.set_grant_live(true);
         Ok(IqGrant {
             ring: self,
+            write_pos: self.current_write_pos(),
             len: count,
             spent: false,
         })
