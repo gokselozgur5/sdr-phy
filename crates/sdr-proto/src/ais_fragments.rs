@@ -138,6 +138,18 @@ impl AisReassembler {
         self.store_multipart(fragment, output)
     }
 
+    /// Drops incomplete groups older than `AIS_FRAGMENT_TTL` ticks.
+    pub fn expire(&mut self, now: u64) -> usize {
+        let mut dropped = 0usize;
+        for slot in &mut self.groups {
+            if slot.occupied && now.saturating_sub(slot.last_tick) > AIS_FRAGMENT_TTL {
+                *slot = GroupSlot::EMPTY;
+                dropped += 1;
+            }
+        }
+        dropped
+    }
+
     fn store_multipart(
         &mut self,
         fragment: &AisFragment,
@@ -152,9 +164,15 @@ impl AisReassembler {
             slot.last_tick = fragment.tick;
             return Ok(None);
         }
+        if slot.total != fragment.total {
+            return Err(PhyError::InvalidParameter("fragment conflict"));
+        }
         let part_index = usize::from(fragment.number - 1);
-        if slot.parts[part_index].is_some() {
-            return Ok(None);
+        if let Some(stored) = slot.parts[part_index] {
+            if same_part(&stored, fragment) {
+                return Ok(None);
+            }
+            return Err(PhyError::InvalidParameter("fragment conflict"));
         }
         store_part(slot, fragment);
         slot.last_tick = fragment.tick;
@@ -228,6 +246,13 @@ fn store_part(slot: &mut GroupSlot, fragment: &AisFragment) {
         armor_len: fragment.armor_len,
         fill_bits: fragment.fill_bits,
     });
+}
+
+fn same_part(stored: &StoredPart, fragment: &AisFragment) -> bool {
+    stored.armor_len == fragment.armor_len
+        && stored.fill_bits == fragment.fill_bits
+        && stored.armor[..usize::from(stored.armor_len)]
+            == fragment.armor[..usize::from(fragment.armor_len)]
 }
 
 fn armor_legal(byte: u8) -> bool {
