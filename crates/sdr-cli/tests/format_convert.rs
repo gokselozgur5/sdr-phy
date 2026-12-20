@@ -33,7 +33,13 @@ fn compares_extrema_and_midpoint_of_integer_fixtures() {
     .expect("cs16 le fixture");
     assert_eq!(le_out[0].re, -1.0);
     assert_eq!(le_out[0].im, 32767.0 / 32768.0);
-    assert_eq!(le_out[1], Iq32 { re: 0.0, im: 32767.0 / 32768.0 });
+    assert_eq!(
+        le_out[1],
+        Iq32 {
+            re: 0.0,
+            im: 32767.0 / 32768.0
+        }
+    );
 
     let mut be_out = [Iq32::default(); 1];
     convert_pairs(

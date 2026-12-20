@@ -156,7 +156,11 @@ impl FormatConverter {
     ///
     /// A short output leaves pending bytes and `output` unchanged. A leftover
     /// half pair stays pending for the next call.
-    pub fn push(&mut self, bytes: &[u8], output: &mut [sdr_dsp::Iq32]) -> Result<usize, FormatError> {
+    pub fn push(
+        &mut self,
+        bytes: &[u8],
+        output: &mut [sdr_dsp::Iq32],
+    ) -> Result<usize, FormatError> {
         let pair_len = self.format.pair_len();
         let samples = (self.pending_len + bytes.len()) / pair_len;
         if output.len() < samples {
@@ -171,8 +175,7 @@ impl FormatConverter {
             self.pending_len += 1;
             self.offset += 1;
             if self.pending_len == pair_len {
-                output[written] =
-                    decode_pair(self.format, self.order, &self.pending[..pair_len])?;
+                output[written] = decode_pair(self.format, self.order, &self.pending[..pair_len])?;
                 written += 1;
                 self.pending_len = 0;
             }
