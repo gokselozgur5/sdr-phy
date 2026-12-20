@@ -4,6 +4,7 @@ use crate::format_convert::decode_cs16;
 use sdr_dsp::Iq32;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::path::Path;
 
 const PCM_FORMAT: u16 = 1;
 const STEREO_CHANNELS: u16 = 2;
@@ -119,5 +120,40 @@ pub fn decode_pcm_frame(frame: [u8; 4]) -> Iq32 {
     Iq32 {
         re: decode_cs16(i16::from_le_bytes([frame[0], frame[1]])),
         im: decode_cs16(i16::from_le_bytes([frame[2], frame[3]])),
+    }
+}
+
+/// Reads stereo PCM WAV samples in bounded byte chunks.
+pub struct WavReader {
+    file: File,
+    buffer: Vec<u8>,
+    filled: usize,
+    consumed: usize,
+    remaining: u32,
+    offset: u64,
+}
+
+impl WavReader {
+    /// Opens `path` and reads at most `chunk_bytes` per file operation.
+    pub fn open(path: impl AsRef<Path>, chunk_bytes: usize) -> Result<Self, WavError> {
+        if chunk_bytes == 0 {
+            return Err(WavError::InvalidParameter("chunk_bytes"));
+        }
+        let mut file = File::open(path)?;
+        let (data_offset, data_bytes) = parse_header(&mut file)?;
+        file.seek(SeekFrom::Start(data_offset))?;
+        Ok(Self {
+            file,
+            buffer: vec![0; chunk_bytes],
+            filled: 0,
+            consumed: 0,
+            remaining: data_bytes,
+            offset: data_offset,
+        })
+    }
+
+    /// Returns the byte offset of the next unread source byte.
+    pub fn offset(&self) -> u64 {
+        self.offset
     }
 }
