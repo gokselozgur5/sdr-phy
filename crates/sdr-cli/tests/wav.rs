@@ -1,4 +1,4 @@
-use sdr_cli::wav::WavReader;
+use sdr_cli::wav::{WavError, WavReader};
 use sdr_dsp::Iq32;
 use std::fs;
 use std::path::PathBuf;
@@ -71,4 +71,45 @@ fn checks_channel_order_and_scaling_with_metadata_chunks() {
     );
     assert_eq!(reader.read(1, &mut output).expect("eof"), 0);
     let _ = fs::remove_file(path);
+}
+
+fn open_error(name: &str, bytes: &[u8]) -> WavError {
+    let path = write_fixture(name, bytes);
+    let error = WavReader::open(&path, 8).expect_err("reject fixture");
+    let _ = fs::remove_file(path);
+    error
+}
+
+fn chunk_payload(bytes: &[u8], id: &[u8; 4]) -> usize {
+    bytes
+        .windows(4)
+        .position(|window| window == id)
+        .expect("chunk id")
+        + 8
+}
+
+#[test]
+fn rejects_unsupported_truncated_and_misaligned_wav() {
+    let mut mono = stereo_pcm(&[(0, 0)]);
+    let channels_at = chunk_payload(&mono, b"fmt ") + 2;
+    mono[channels_at] = 1;
+    match open_error("mono", &mono) {
+        WavError::UnsupportedFormat("channels") => {}
+        other => panic!("expected unsupported channels, got {other:?}"),
+    }
+
+    let good = stereo_pcm(&[(1, -1)]);
+    match open_error("trunc", &good[..good.len() - 3]) {
+        WavError::TruncatedChunk { .. } => {}
+        other => panic!("expected truncated chunk, got {other:?}"),
+    }
+
+    let mut odd = stereo_pcm(&[(1, -1)]);
+    let size_at = chunk_payload(&odd, b"data") - 4;
+    odd[size_at..size_at + 4].copy_from_slice(&6u32.to_le_bytes());
+    odd.extend_from_slice(&[0, 0]);
+    match open_error("align", &odd) {
+        WavError::MisalignedFrame { data_bytes: 6 } => {}
+        other => panic!("expected misaligned frame, got {other:?}"),
+    }
 }
