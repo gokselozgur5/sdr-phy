@@ -320,3 +320,45 @@ pub fn measure_awgn_chunk(
 ) -> Result<u64, BerError> {
     measure_chunk(modulation, bits_rng, channel, noise_var, chunk_bits)
 }
+
+/// Measures one seeded AWGN point and stops at the bit or error limit.
+pub fn measure_point(
+    seed: u64,
+    modulation: Modulation,
+    ebn0_db: f64,
+    max_bits: u64,
+    max_errors: u64,
+) -> Result<PointReport, BerError> {
+    if max_bits == 0 || max_errors == 0 {
+        return Err(BerError::ImpossibleRange);
+    }
+    let width = modulation.bits_per_symbol();
+    if !max_bits.is_multiple_of(width as u64) {
+        return Err(BerError::InvalidParameter("max_bits"));
+    }
+    let (mut bits_rng, mut channel, noise_var) = prepare_point(seed, modulation, ebn0_db)?;
+    let (mut errors, mut bits) = (0_u64, 0_u64);
+    while bits < max_bits && errors < max_errors {
+        let chunk_bits = ((max_bits - bits) as usize).min(CHUNK_SYMBOLS * width);
+        errors += measure_chunk(
+            modulation,
+            &mut bits_rng,
+            &mut channel,
+            noise_var,
+            chunk_bits,
+        )?;
+        bits += chunk_bits as u64;
+    }
+    if bits == 0 {
+        return Err(BerError::MissingSamples {
+            expected: 1,
+            provided: 0,
+        });
+    }
+    Ok(PointReport {
+        seed,
+        modulation,
+        errors,
+        bits,
+    })
+}
