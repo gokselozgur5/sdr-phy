@@ -40,7 +40,7 @@ pub fn decode_cu8(component: u8) -> f32 {
 /// An odd leftover byte is rejected at its slice offset and is not given a
 /// fabricated quadrature component. A short output leaves `output` unchanged.
 pub fn decode_cu8_pairs(bytes: &[u8], output: &mut [Iq32]) -> Result<usize, IqFileError> {
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return Err(IqFileError::IncompletePair {
             offset: (bytes.len() - 1) as u64,
         });
