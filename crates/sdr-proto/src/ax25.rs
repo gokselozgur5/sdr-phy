@@ -132,4 +132,34 @@ impl Ax25Decoder {
         self.hdlc.reset();
         self.pending = None;
     }
+
+    fn take_frame(&mut self) -> Result<Option<Ax25Observation>, PhyError> {
+        match self.hdlc.feed(&[], &mut self.frame) {
+            (_, Ok(Some(len))) if len >= 2 => decode_ax25(&self.frame[..len - 2]).map(Some),
+            (_, Ok(Some(_))) => Err(PhyError::InvalidParameter("frame length")),
+            (_, Ok(None)) => Ok(None),
+            (_, Err(err)) => Err(err),
+        }
+    }
+
+    fn publish(
+        &mut self,
+        obs: Ax25Observation,
+        output: &mut [Ax25Observation],
+        consumed: usize,
+    ) -> (usize, Result<Option<usize>, PhyError>) {
+        if output.is_empty() {
+            self.pending = Some(obs);
+            return (
+                consumed,
+                Err(PhyError::BufferTooSmall {
+                    required: 1,
+                    provided: 0,
+                }),
+            );
+        }
+        output[0] = obs;
+        self.pending = None;
+        (consumed, Ok(Some(1)))
+    }
 }
