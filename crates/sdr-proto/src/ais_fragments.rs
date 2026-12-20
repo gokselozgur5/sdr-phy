@@ -89,6 +89,35 @@ impl AisReassembler {
     pub fn pending_groups(&self) -> usize {
         self.groups.iter().filter(|slot| slot.occupied).count()
     }
+
+    /// Writes a completed payload that did not fit a previous output buffer.
+    pub fn take_pending(&mut self, output: &mut [u8]) -> Result<Option<usize>, PhyError> {
+        let Some(len) = self.pending_len else {
+            return Ok(None);
+        };
+        if output.len() < len {
+            return Err(PhyError::BufferTooSmall {
+                required: len,
+                provided: output.len(),
+            });
+        }
+        output[..len].copy_from_slice(&self.pending[..len]);
+        self.pending_len = None;
+        Ok(Some(len))
+    }
+
+    fn emit(&mut self, packed: &[u8], output: &mut [u8]) -> Result<Option<usize>, PhyError> {
+        if output.len() < packed.len() {
+            self.pending[..packed.len()].copy_from_slice(packed);
+            self.pending_len = Some(packed.len());
+            return Err(PhyError::BufferTooSmall {
+                required: packed.len(),
+                provided: output.len(),
+            });
+        }
+        output[..packed.len()].copy_from_slice(packed);
+        Ok(Some(packed.len()))
+    }
 }
 
 fn armor_legal(byte: u8) -> bool {
