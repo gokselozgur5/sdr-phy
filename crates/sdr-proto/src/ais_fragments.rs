@@ -118,6 +118,25 @@ impl AisReassembler {
         output[..packed.len()].copy_from_slice(packed);
         Ok(Some(packed.len()))
     }
+
+    /// Accepts one stored fragment and writes assembled payload bytes when complete.
+    pub fn push(
+        &mut self,
+        fragment: &AisFragment,
+        output: &mut [u8],
+    ) -> Result<Option<usize>, PhyError> {
+        if self.pending_len.is_some() {
+            return self.take_pending(output);
+        }
+        check_fragment(fragment)?;
+        if fragment.total == 1 {
+            let mut packed = [0u8; AIS_MAX_PAYLOAD_BYTES];
+            let armor = &fragment.armor[..usize::from(fragment.armor_len)];
+            let len = pack_armor(armor, fragment.fill_bits, &mut packed)?;
+            return self.emit(&packed[..len], output);
+        }
+        Ok(None)
+    }
 }
 
 fn armor_legal(byte: u8) -> bool {
