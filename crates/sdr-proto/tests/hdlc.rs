@@ -80,3 +80,30 @@ fn abort_and_bad_checksum_resync_to_the_next_flag() {
     assert_eq!(result, Ok(Some(good.len())));
     assert_eq!(&out[..good.len()], good.as_slice());
 }
+
+#[test]
+fn short_output_retains_a_verified_frame() {
+    let good = with_fcs(&[0x42, 0x43]);
+    let mut framed = Vec::new();
+    push_flag(&mut framed);
+    stuff_frame(&good, &mut framed);
+    push_flag(&mut framed);
+
+    let mut decoder = HdlcDecoder::new();
+    let mut short = [0xa5; 2];
+    let (consumed, result) = decoder.feed(&framed, &mut short);
+    assert_eq!(
+        result,
+        Err(PhyError::BufferTooSmall {
+            required: good.len(),
+            provided: 2
+        })
+    );
+    assert_eq!(short, [0xa5; 2]);
+    let mut out = [0xa5; 8];
+    assert_eq!(
+        decoder.feed(&framed[consumed..], &mut out),
+        (0, Ok(Some(good.len())))
+    );
+    assert_eq!(&out[..good.len()], good.as_slice());
+}
