@@ -27,6 +27,22 @@ impl IqGrant<'_> {
         self.ring.store_reserved(self.write_pos, offset, sample);
         Ok(())
     }
+
+    /// Writes `samples` at logical offsets `0..samples.len()`.
+    ///
+    /// `samples.len()` must be `<= len()`. On error, no slot is changed.
+    pub fn write_samples(&mut self, samples: &[Iq32]) -> Result<(), PhyError> {
+        if self.spent {
+            return Err(PhyError::InvalidParameter("grant"));
+        }
+        if samples.len() > self.len {
+            return Err(PhyError::InvalidParameter("write length"));
+        }
+        for (offset, &sample) in samples.iter().enumerate() {
+            self.ring.store_reserved(self.write_pos, offset, sample);
+        }
+        Ok(())
+    }
 }
 
 impl Drop for IqGrant<'_> {
