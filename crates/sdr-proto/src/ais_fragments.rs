@@ -1,3 +1,5 @@
+use sdr_dsp::PhyError;
+
 /// Maximum sentences in one stored AIS fragment group.
 pub const AIS_MAX_SENTENCES: u8 = 9;
 /// Maximum Table C.1 armor characters in one stored fragment.
@@ -86,5 +88,36 @@ impl AisReassembler {
     /// Returns the number of incomplete groups, `0..=30`.
     pub fn pending_groups(&self) -> usize {
         self.groups.iter().filter(|slot| slot.occupied).count()
+    }
+}
+
+fn armor_legal(byte: u8) -> bool {
+    (0x30..=0x57).contains(&byte) || (0x60..=0x77).contains(&byte)
+}
+
+fn check_fragment(fragment: &AisFragment) -> Result<(), PhyError> {
+    if !(1..=AIS_MAX_SENTENCES).contains(&fragment.total) {
+        return Err(PhyError::InvalidParameter("fragment total"));
+    }
+    if fragment.number < 1 || fragment.number > fragment.total {
+        return Err(PhyError::InvalidParameter("fragment number"));
+    }
+    if fragment.fill_bits > 5 {
+        return Err(PhyError::InvalidParameter("fill bits"));
+    }
+    if fragment.number < fragment.total && fragment.fill_bits != 0 {
+        return Err(PhyError::InvalidParameter("fill bits"));
+    }
+    if fragment.armor_len == 0 || usize::from(fragment.armor_len) > AIS_MAX_FRAGMENT_ARMOR {
+        return Err(PhyError::InvalidParameter("armor length"));
+    }
+    let armor = &fragment.armor[..usize::from(fragment.armor_len)];
+    if armor.iter().any(|&byte| !armor_legal(byte)) {
+        return Err(PhyError::InvalidParameter("armor"));
+    }
+    match (fragment.total, fragment.sequential_id) {
+        (2..=AIS_MAX_SENTENCES, None) => Err(PhyError::InvalidParameter("sequential id")),
+        (_, Some(id)) if id > 9 => Err(PhyError::InvalidParameter("sequential id")),
+        _ => Ok(()),
     }
 }
