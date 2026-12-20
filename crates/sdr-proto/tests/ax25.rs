@@ -132,3 +132,17 @@ fn rate_9600_fixture_honors_address_extension() {
     assert_eq!(streamed.address_count, 3);
     assert_eq!(streamed, parsed);
 }
+
+fn feed_until_err(decoder: &mut Ax25Decoder, bits: &[u8], out: &mut [Ax25Observation]) -> usize {
+    let mut offset = 0usize;
+    while offset < bits.len() {
+        let (used, result) = decoder.feed(&bits[offset..], out);
+        offset += used;
+        match result {
+            Err(_) => return offset,
+            Ok(None) => assert!(used > 0),
+            Ok(Some(_)) => panic!("rejected packet published"),
+        }
+    }
+    panic!("vector produced no error");
+}
