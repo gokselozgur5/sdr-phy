@@ -238,3 +238,42 @@ pub fn map_payload(
 ) -> Result<usize, BerError> {
     map_chunk(modulation, bits, symbols)
 }
+
+fn demap_chunk(
+    modulation: Modulation,
+    symbols: &[Iq32],
+    noise_var: f32,
+    llrs: &mut [f32],
+) -> Result<usize, BerError> {
+    Ok(match modulation {
+        Modulation::Bpsk => Psk::Bpsk.demap_maxlog(symbols, noise_var, llrs)?,
+        Modulation::Qpsk => Psk::Qpsk.demap_maxlog(symbols, noise_var, llrs)?,
+        Modulation::Qam16 => Qam16.demap_maxlog(symbols, noise_var, llrs)?,
+    })
+}
+
+fn decide(llrs: &[f32], bits: &mut [u8]) -> Result<(), BerError> {
+    if bits.len() < llrs.len() {
+        return Err(BerError::MissingSamples {
+            expected: llrs.len(),
+            provided: bits.len(),
+        });
+    }
+    for (llr, bit) in llrs.iter().zip(bits.iter_mut()) {
+        *bit = u8::from(*llr < 0.0);
+    }
+    Ok(())
+}
+
+/// Demaps one symbol chunk and writes hard decisions from max-log LLRs.
+pub fn decide_payload(
+    modulation: Modulation,
+    symbols: &[Iq32],
+    noise_var: f32,
+    bits: &mut [u8],
+) -> Result<usize, BerError> {
+    let mut llrs = [0.0_f32; 128];
+    let count = demap_chunk(modulation, symbols, noise_var, &mut llrs)?;
+    decide(&llrs[..count], bits)?;
+    Ok(count)
+}
