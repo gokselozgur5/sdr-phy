@@ -311,3 +311,45 @@ fn short_output_keeps_completed_bytes_pending() {
     assert_eq!(reasm.take_pending(&mut out), Ok(Some(21)));
     assert_eq!(out, BYTES_A);
 }
+
+#[test]
+fn thirty_incomplete_groups_fit_without_eviction() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let channels = [None, Some(AisChannel::A), Some(AisChannel::B)];
+    let mut tick = 1u64;
+    for channel in channels {
+        for sequential_id in 0..=9 {
+            let part = fragment(
+                2,
+                1,
+                Some(sequential_id),
+                channel,
+                0,
+                "15M67FC000G?uf",
+                tick,
+            );
+            assert_eq!(reasm.push(&part, &mut out), Ok(None));
+            tick += 1;
+        }
+    }
+    assert_eq!(reasm.pending_groups(), AIS_GROUP_CAPACITY);
+    let done = fragment(2, 2, Some(0), None, 0, "bE`FepT@3n00Sa", tick);
+    assert_eq!(reasm.push(&done, &mut out), Ok(Some(21)));
+    assert_eq!(reasm.pending_groups(), 29);
+    reasm.reset();
+    assert_eq!(reasm.pending_groups(), 0);
+}
+
+#[test]
+fn pending_drain_does_not_consume_the_next_fragment() {
+    let mut reasm = AisReassembler::new();
+    let first = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_A, 1);
+    let second = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_B, 2);
+    assert!(reasm.push(&first, &mut []).is_err());
+    let mut out = [0u8; 21];
+    assert_eq!(reasm.push(&second, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
+    assert_eq!(reasm.push(&second, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_B);
+}
