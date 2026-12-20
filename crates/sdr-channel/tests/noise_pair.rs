@@ -23,6 +23,10 @@ fn correlation(left: &[f64], right: &[f64]) -> f64 {
     covariance(left, right) / scale
 }
 
+fn lagged_correlation(left: &[f64], right: &[f64], lag: usize) -> f64 {
+    correlation(&left[..left.len() - lag], &right[lag..])
+}
+
 fn pair_is_independent(left: &[f64], right: &[f64]) -> bool {
     let bound = sample_bound(left.len());
     let cov = covariance(left, right);
@@ -66,4 +70,12 @@ fn copied_hand_stream_fails_zero_lag_independence() {
     assert!(pair_is_independent(&left, &orthogonal));
     assert!(!pair_is_independent(&left, &copied));
     assert_eq!(correlation(&left, &copied), 1.0);
+}
+
+#[test]
+fn lagged_correlation_matches_hand_computed_shifts() {
+    let (left, orthogonal, _) = tiled_pair(32);
+    assert_eq!(lagged_correlation(&left, &left, 1), -1.0);
+    assert_eq!(lagged_correlation(&left, &left, 2), 1.0);
+    assert_eq!(lagged_correlation(&left, &orthogonal, 0), 0.0);
 }
