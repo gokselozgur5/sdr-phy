@@ -4,4 +4,6 @@
 
 mod adsb;
 
-pub use adsb::{crc24, decode_frame, ppm_bytes, preamble_at, AdsbObservation, SAMPLES_PER_US};
+pub use adsb::{
+    crc24, decode_frame, ppm_bytes, preamble_at, AdsbDecoder, AdsbObservation, SAMPLES_PER_US,
+};
