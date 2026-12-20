@@ -43,6 +43,24 @@ impl IqGrant<'_> {
         }
         Ok(())
     }
+
+    /// Publishes the first `count` reserved samples.
+    ///
+    /// `count` must be `<= len()`. A shorter count is a partial commit.
+    /// Reserved slots after `count` are abandoned and stay invisible.
+    /// On success the grant is spent. On error the reservation stays live.
+    pub fn commit(&mut self, count: usize) -> Result<(), PhyError> {
+        if self.spent {
+            return Err(PhyError::InvalidParameter("grant"));
+        }
+        if count > self.len {
+            return Err(PhyError::InvalidParameter("commit length"));
+        }
+        self.ring.publish_prefix(count);
+        self.spent = true;
+        self.ring.set_grant_live(false);
+        Ok(())
+    }
 }
 
 impl Drop for IqGrant<'_> {
