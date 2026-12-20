@@ -192,3 +192,23 @@ fn excess_addresses_and_truncated_control_keep_the_next_packet() {
     assert_eq!(&out[0].source, b"N0CALL");
     assert_eq!(&out[0].payload[..out[0].payload_len as usize], b"\xf0>1200");
 }
+
+#[test]
+fn short_output_retains_a_verified_ax25_observation() {
+    let dest = encode_address(b"APZ001", 0, false);
+    let src = encode_address(b"N0CALL", 7, true);
+    let bits = framed_bits(&ui_packet(&[dest, src], b">1200"));
+    let mut decoder = Ax25Decoder::new();
+    let (consumed, result) = decoder.feed(&bits, &mut []);
+    assert_eq!(
+        result,
+        Err(sdr_dsp::PhyError::BufferTooSmall {
+            required: 1,
+            provided: 0
+        })
+    );
+    let mut out = [blank()];
+    assert_eq!(decoder.feed(&bits[consumed..], &mut out), (0, Ok(Some(1))));
+    assert_eq!(&out[0].destination, b"APZ001");
+    assert_eq!(&out[0].payload[..out[0].payload_len as usize], b"\xf0>1200");
+}
