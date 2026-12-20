@@ -54,3 +54,22 @@ pub fn encode_rs(info: &[u8], output: &mut [u8]) -> Result<usize, PhyError> {
     output[RS_K..RS_N].copy_from_slice(&remainder);
     Ok(RS_N)
 }
+
+/// Streaming Reed-Solomon parity register for one RS(255,223) information block.
+#[derive(Default)]
+pub struct RsParityEncoder {
+    remainder: [u8; RS_2T],
+    filled: usize,
+}
+
+impl RsParityEncoder {
+    /// Creates a cleared register for a new block.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Clears the parity register and the filled count.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
