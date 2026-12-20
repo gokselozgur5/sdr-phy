@@ -29,3 +29,17 @@ impl From<io::Error> for CaptureSliceError {
         Self::Io(error)
     }
 }
+
+/// Converts a sample start into a cu8 byte offset, rejecting overflow.
+pub fn pair_byte_offset(start: u64, count: u64) -> Result<u64, CaptureSliceError> {
+    start
+        .checked_mul(CU8_PAIR_BYTES)
+        .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })
+}
+
+/// Returns the exclusive sample end, rejecting overflow of `start + count`.
+pub fn interval_end(start: u64, count: u64) -> Result<u64, CaptureSliceError> {
+    start
+        .checked_add(count)
+        .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })
+}
