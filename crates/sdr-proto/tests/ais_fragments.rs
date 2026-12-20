@@ -1,3 +1,5 @@
+use sdr_proto::{AisChannel, AisFragment, AisReassembler, AIS_MAX_FRAGMENT_ARMOR};
+
 const PAYLOAD_A: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
 const PAYLOAD_B: &str = "15M67FC000G?ufbE`FepT@3n00Sb";
 const BYTES_A: [u8; 21] = [
@@ -28,8 +30,41 @@ fn pack_armor(armor: &str, fill_bits: u8) -> Vec<u8> {
     bytes
 }
 
+fn fragment(
+    total: u8,
+    number: u8,
+    sequential_id: Option<u8>,
+    channel: Option<AisChannel>,
+    fill_bits: u8,
+    armor: &str,
+    tick: u64,
+) -> AisFragment {
+    let mut stored = [0u8; AIS_MAX_FRAGMENT_ARMOR];
+    stored[..armor.len()].copy_from_slice(armor.as_bytes());
+    AisFragment {
+        total,
+        number,
+        sequential_id,
+        channel,
+        fill_bits,
+        armor: stored,
+        armor_len: armor.len() as u8,
+        tick,
+    }
+}
+
 #[test]
 fn locked_payload_bytes_match_table_c1_pack() {
     assert_eq!(pack_armor(PAYLOAD_A, 0), BYTES_A);
     assert_eq!(pack_armor(PAYLOAD_B, 0), BYTES_B);
+}
+
+#[test]
+fn single_sentence_fragment_emits_original_bytes() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let part = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_A, 1);
+    assert_eq!(reasm.push(&part, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_A);
+    assert_eq!(reasm.pending_groups(), 0);
 }
