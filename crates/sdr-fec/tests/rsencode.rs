@@ -1,5 +1,6 @@
 use sdr_fec::{
-    GF_FIELD_POLY, GF_PRIMITIVE, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM, RS_T,
+    encode_rs, GF_FIELD_POLY, GF_PRIMITIVE, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM,
+    RS_T,
 };
 
 const GENERATOR: [u8; 33] = [
@@ -33,4 +34,35 @@ fn reed_solomon_constants_match_ccsds_e16() {
     let mut high_degree_first = RS_CODE_GENERATOR;
     high_degree_first.reverse();
     assert_ne!(&high_degree_first[..8], &rejected);
+}
+
+const GOLDEN_PARITY: [u8; 32] = [
+    0x2F, 0xBD, 0x4F, 0xB4, 0x74, 0x84, 0x94, 0xB9, 0xAC, 0xD5, 0x54, 0x62, 0x72, 0x12, 0xEE, 0xB3,
+    0xEB, 0xED, 0x41, 0x19, 0x1D, 0xE1, 0xD3, 0x63, 0x20, 0xEA, 0x49, 0x29, 0x0B, 0x25, 0xAB, 0xCF,
+];
+
+fn counting_info() -> [u8; 223] {
+    let mut info = [0u8; 223];
+    for (i, byte) in info.iter_mut().enumerate() {
+        *byte = i as u8;
+    }
+    info
+}
+
+#[test]
+fn preserves_information_and_matches_golden_parity() {
+    let info = counting_info();
+    let mut output = [0xA5; 257];
+    assert_eq!(encode_rs(&info, &mut output), Ok(255));
+    assert_eq!(&output[..223], &info);
+    assert_eq!(&output[223..255], &GOLDEN_PARITY);
+    assert_eq!(&output[255..], &[0xA5; 2]);
+    assert_eq!(
+        &GOLDEN_PARITY[..8],
+        &[0x2F, 0xBD, 0x4F, 0xB4, 0x74, 0x84, 0x94, 0xB9]
+    );
+    assert_ne!(
+        &output[223..231],
+        &[0x9E, 0xE7, 0x4A, 0x9B, 0x27, 0xF4, 0x3A, 0xCE]
+    );
 }
