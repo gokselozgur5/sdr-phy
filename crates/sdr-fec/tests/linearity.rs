@@ -17,12 +17,12 @@ fn drain_visits(stream: &[u8]) -> usize {
     let mut visits = 0;
     while offset < stream.len() {
         let rest = &stream[offset..];
-        let (consumed, result) = parser.feed(rest, &mut output);
+        let (consumed, examined, result) = parser.feed_with_visits(rest, &mut output);
         assert!(
-            consumed > 0 && result.is_err(),
+            consumed > 0 && examined >= consumed && result.is_err(),
             "first failing input at {offset}: {rest:02x?} ({result:?})"
         );
-        visits += consumed;
+        visits += examined;
         offset += consumed;
         assert_eq!(output, [0xa5; 9], "first failing input at {offset}");
     }
