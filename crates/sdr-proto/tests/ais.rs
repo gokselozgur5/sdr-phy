@@ -1,0 +1,33 @@
+const PAYLOAD: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
+
+fn armor_bits(payload: &str) -> Vec<u8> {
+    let mut bits = Vec::new();
+    for ch in payload.chars() {
+        let mut value = ch as u8 - 48;
+        if value > 40 {
+            value -= 8;
+        }
+        for shift in (0..6).rev() {
+            bits.push((value >> shift) & 1);
+        }
+    }
+    bits
+}
+
+fn pack_lsb(bits: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![0u8; bits.len().div_ceil(8)];
+    for (i, bit) in bits.iter().enumerate() {
+        bytes[i / 8] |= bit << (i % 8);
+    }
+    bytes
+}
+
+#[test]
+fn published_payload_packs_168_lsb_first_bits() {
+    let bits = armor_bits(PAYLOAD);
+    assert_eq!(bits.len(), 168);
+    assert_eq!(&bits[..6], &[0, 0, 0, 0, 0, 1]);
+    let bytes = pack_lsb(&bits);
+    assert_eq!(bytes.len(), 21);
+    assert_eq!(bytes[0], 0x20);
+}
