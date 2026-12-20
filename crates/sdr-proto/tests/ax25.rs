@@ -114,3 +114,21 @@ fn rate_1200_fixture_recovers_addresses_and_payload() {
     let (_, streamed) = recover(&framed_bits(&packet));
     assert_eq!(streamed, parsed);
 }
+
+#[test]
+fn rate_9600_fixture_honors_address_extension() {
+    let dest = encode_address(b"CQ    ", 0, false);
+    let src = encode_address(b"SAT001", 0, false);
+    let digi = encode_address(b"RELAY ", 1, true);
+    assert_eq!(src[6] & 1, 0);
+    assert_eq!(digi[6] & 1, 1);
+    let packet = ui_packet(&[dest, src, digi], b"9600");
+    let parsed = decode_ax25(&packet).expect("9600 packet");
+    assert_eq!(&parsed.destination, b"CQ    ");
+    assert_eq!(&parsed.source, b"SAT001");
+    assert_eq!(parsed.address_count, 3);
+    assert_eq!(&parsed.payload[..parsed.payload_len as usize], b"\xf09600");
+    let (_, streamed) = recover(&framed_bits(&packet));
+    assert_eq!(streamed.address_count, 3);
+    assert_eq!(streamed, parsed);
+}
