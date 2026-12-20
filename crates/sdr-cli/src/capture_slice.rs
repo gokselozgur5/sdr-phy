@@ -1,6 +1,8 @@
 //! Exact sample-interval reads from a long interleaved IQ recording.
 
+use std::fs;
 use std::io;
+use std::path::Path;
 
 /// Bytes in one interleaved unsigned eight-bit IQ pair.
 pub const CU8_PAIR_BYTES: u64 = 2;
@@ -42,4 +44,30 @@ pub fn interval_end(start: u64, count: u64) -> Result<u64, CaptureSliceError> {
     start
         .checked_add(count)
         .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })
+}
+
+/// Returns the complete sample count of a cu8 capture, or the EOF length.
+pub fn capture_sample_count(path: impl AsRef<Path>) -> Result<u64, CaptureSliceError> {
+    let bytes = fs::metadata(path)?.len();
+    if !bytes.is_multiple_of(CU8_PAIR_BYTES) {
+        return Err(CaptureSliceError::IncompletePair { offset: bytes - 1 });
+    }
+    Ok(bytes / CU8_PAIR_BYTES)
+}
+
+/// Rejects an interval that extends past the samples present at EOF.
+pub fn require_interval_in_file(
+    start: u64,
+    count: u64,
+    samples: u64,
+) -> Result<(), CaptureSliceError> {
+    let end = interval_end(start, count)?;
+    if end > samples {
+        return Err(CaptureSliceError::IntervalBeyondEof {
+            start,
+            count,
+            samples,
+        });
+    }
+    Ok(())
 }
