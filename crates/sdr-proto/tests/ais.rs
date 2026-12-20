@@ -169,3 +169,35 @@ fn message_boundaries_and_field_recovery() {
     assert_eq!(out[0].mmsi, 366_053_209);
     assert_eq!(out[0].latitude, 22_681_271);
 }
+
+#[test]
+fn truncated_and_damaged_frames_leave_the_result_unchanged() {
+    let symbols = gmsk_symbols(&frame_bits());
+    let mut decoder = AisDecoder::new();
+    let mut out = [blank()];
+    out[0].mmsi = 0xa5a5_a5a5;
+    let sentinel = out[0];
+    assert_eq!(
+        decoder.feed(&symbols[..symbols.len() - 1], &mut out),
+        (symbols.len() - 1, Ok(None))
+    );
+    assert_eq!(out[0], sentinel);
+
+    let mut damaged_bits = frame_bits();
+    damaged_bits[40] ^= 1;
+    let damaged = gmsk_symbols(&damaged_bits);
+    let mut decoder = AisDecoder::new();
+    let mut saw_error = false;
+    let mut offset = 0usize;
+    while offset < damaged.len() {
+        let (used, result) = decoder.feed(&damaged[offset..], &mut out);
+        offset += used;
+        match result {
+            Ok(Some(_)) => panic!("damaged frame published"),
+            Ok(None) => assert!(used > 0),
+            Err(_) => saw_error = true,
+        }
+    }
+    assert!(saw_error);
+    assert_eq!(out[0], sentinel);
+}
