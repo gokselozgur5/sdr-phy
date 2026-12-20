@@ -175,4 +175,54 @@ fn overspan_commit_keeps_the_grant_live() {
         Err(PhyError::InvalidParameter("commit length"))
     );
     wrapped.commit(3).expect("commit");
+    grant_error_rows_leave_fifo_unchanged();
+}
+
+fn grant_error_rows_leave_fifo_unchanged() {
+    let ring = IqRing::new(4).expect("capacity");
+    assert_eq!(
+        ring.grant(0).err(),
+        Some(PhyError::InvalidParameter("grant length"))
+    );
+    assert_eq!(
+        ring.grant(5).err(),
+        Some(PhyError::InvalidParameter("grant length"))
+    );
+    assert_eq!(ring.push(&[sample(1), sample(2), sample(3)]), 3);
+    assert_eq!(
+        ring.grant(2).err(),
+        Some(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1
+        })
+    );
+    let empty = IqRing::new(4).expect("capacity");
+    let mut full = empty.grant(4).expect("grant");
+    full.write_samples(&[sample(1), sample(2), sample(3), sample(4)])
+        .expect("write");
+    full.commit(4).expect("commit");
+    assert_eq!(empty.push(&[sample(5)]), 0);
+    let live = IqRing::new(4).expect("capacity");
+    let mut grant = live.grant(2).expect("grant");
+    assert_eq!(
+        live.grant(1).err(),
+        Some(PhyError::InvalidParameter("grant"))
+    );
+    grant.write(0, sample(1)).expect("write");
+    assert_eq!(
+        grant.write(grant.len(), sample(9)),
+        Err(PhyError::InvalidParameter("grant offset"))
+    );
+    assert_eq!(
+        grant.write_samples(&[sample(2), sample(3), sample(4)]),
+        Err(PhyError::InvalidParameter("write length"))
+    );
+    grant.commit(1).expect("commit");
+    let mut out = [SENTINEL; 1];
+    assert_eq!(live.pop(&mut out), 1);
+    assert_eq!(out[0], sample(1));
+    assert_eq!(
+        grant.write(0, sample(7)),
+        Err(PhyError::InvalidParameter("grant"))
+    );
 }
