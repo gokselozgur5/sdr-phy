@@ -56,7 +56,9 @@ impl PreambleDetector {
     fn fill_scratch(&mut self, input: &[Iq32], offset: usize) {
         let history_len = self.history.len();
         let from_history = history_len.saturating_sub(offset);
-        self.scratch[..from_history].copy_from_slice(&self.history[offset..offset + from_history]);
+        if from_history > 0 {
+            self.scratch[..from_history].copy_from_slice(&self.history[offset..]);
+        }
         let from_input = self.reference.len() - from_history;
         let start = offset.saturating_sub(history_len);
         self.scratch[from_history..].copy_from_slice(&input[start..start + from_input]);
