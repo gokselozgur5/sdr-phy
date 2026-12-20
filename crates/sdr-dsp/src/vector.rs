@@ -2,16 +2,18 @@ use crate::Iq32;
 
 /// Portable four-lane width used by the vector FIR kernel.
 pub const FIR_VECTOR_WIDTH: usize = 4;
+/// Portable eight-lane width used by the vector FIR kernel.
+pub const FIR_VECTOR_WIDTH_WIDE: usize = 8;
 
 /// Inner product of real taps with a newest-first IQ window.
 ///
-/// Width [`FIR_VECTOR_WIDTH`] uses the portable vector kernel and a scalar
-/// tail. Any other width uses the scalar kernel for the whole product.
+/// Widths [`FIR_VECTOR_WIDTH`] and [`FIR_VECTOR_WIDTH_WIDE`] use the portable
+/// vector kernel and a scalar tail. Any other width uses the scalar kernel.
 pub fn fir_product(taps: &[f32], window: &[Iq32], width: usize) -> Iq32 {
-    if width == FIR_VECTOR_WIDTH {
-        product_lanes::<FIR_VECTOR_WIDTH>(taps, window)
-    } else {
-        product_scalar(taps, window)
+    match width {
+        FIR_VECTOR_WIDTH => product_lanes::<FIR_VECTOR_WIDTH>(taps, window),
+        FIR_VECTOR_WIDTH_WIDE => product_lanes::<FIR_VECTOR_WIDTH_WIDE>(taps, window),
+        _ => product_scalar(taps, window),
     }
 }
 
