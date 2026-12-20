@@ -75,6 +75,12 @@ fn rejects_bad_symbols_and_bandwidth_before_filling() {
             Err(PhyError::InvalidParameter("bandwidth"))
         );
     }
-    assert_eq!(Chirp::new(6, 125_000.0), Err(PhyError::InvalidParameter("spreading factor")));
-    assert_eq!(Chirp::new(13, 125_000.0), Err(PhyError::InvalidParameter("spreading factor")));
+    assert_eq!(
+        Chirp::new(6, 125_000.0),
+        Err(PhyError::InvalidParameter("spreading factor"))
+    );
+    assert_eq!(
+        Chirp::new(13, 125_000.0),
+        Err(PhyError::InvalidParameter("spreading factor"))
+    );
 }

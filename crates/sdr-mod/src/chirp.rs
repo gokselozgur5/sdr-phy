@@ -39,7 +39,10 @@ impl Chirp {
     /// Each symbol occupies [`Self::chips_per_symbol`] samples. Out-of-range
     /// symbols and a short destination are rejected before any write.
     pub fn modulate(&self, symbols: &[u16], output: &mut [Iq32]) -> Result<usize, PhyError> {
-        if symbols.iter().any(|&symbol| usize::from(symbol) >= self.chips) {
+        if symbols
+            .iter()
+            .any(|&symbol| usize::from(symbol) >= self.chips)
+        {
             return Err(PhyError::InvalidParameter("symbol"));
         }
         let required = symbols
