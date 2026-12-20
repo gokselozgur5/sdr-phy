@@ -81,3 +81,41 @@ fn kernels_match_the_independent_score_on_a_unit_window() {
     let pair = [iq(1.0, 0.0), iq(0.0, 1.0)];
     assert_kernel_parity(&pair, &pair);
 }
+
+#[test]
+fn kernels_match_on_nearly_cancelling_complex_products() {
+    let scale = 16_777_216.0_f32;
+    let cancelled_ref = [
+        iq(scale, 0.0),
+        iq(0.0, scale),
+        iq(scale, 0.0),
+        iq(0.0, scale),
+    ];
+    let cancelled = [
+        iq(scale, 0.0),
+        iq(0.0, scale),
+        iq(-scale, 0.0),
+        iq(0.0, -scale),
+    ];
+    assert_eq!(
+        independent_score(&cancelled_ref, &cancelled, energy(&cancelled_ref)),
+        0.0
+    );
+    assert_kernel_parity(&cancelled_ref, &cancelled);
+
+    let nearly_ref = [
+        iq(scale, 0.0),
+        iq(scale, 0.0),
+        iq(scale, 0.0),
+        iq(scale, 0.0),
+        iq(1.0, -1.0),
+    ];
+    let nearly = [
+        iq(scale, 0.0),
+        iq(-scale, 0.0),
+        iq(scale, 0.0),
+        iq(-scale + 2.0, 0.0),
+        iq(1.0, 1.0),
+    ];
+    assert_kernel_parity(&nearly_ref, &nearly);
+}
