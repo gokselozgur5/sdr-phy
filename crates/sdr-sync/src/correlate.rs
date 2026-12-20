@@ -25,3 +25,36 @@ pub fn score_scalar(reference: &[Iq32], samples: &[Iq32], reference_energy: f64)
     }
     finish(real, imag, energy, reference_energy)
 }
+
+/// Portable lane count used by the vector correlator.
+pub const WIDTH: usize = 4;
+
+/// Scores one window with a portable vector path and a scalar tail.
+pub fn score(reference: &[Iq32], samples: &[Iq32], reference_energy: f64) -> f64 {
+    let (taps, tap_tail) = reference.as_chunks::<WIDTH>();
+    let (windows, window_tail) = samples.as_chunks::<WIDTH>();
+    let (mut real, mut imag, mut energy) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for (tap_chunk, sample_chunk) in taps.iter().zip(windows) {
+        let mut lane_real = [0.0_f64; WIDTH];
+        let mut lane_imag = [0.0_f64; WIDTH];
+        let mut lane_energy = [0.0_f64; WIDTH];
+        for lane in 0..WIDTH {
+            accumulate(
+                tap_chunk[lane],
+                sample_chunk[lane],
+                &mut lane_real[lane],
+                &mut lane_imag[lane],
+                &mut lane_energy[lane],
+            );
+        }
+        for lane in 0..WIDTH {
+            real += lane_real[lane];
+            imag += lane_imag[lane];
+            energy += lane_energy[lane];
+        }
+    }
+    for (&tap, &sample) in tap_tail.iter().zip(window_tail) {
+        accumulate(tap, sample, &mut real, &mut imag, &mut energy);
+    }
+    finish(real, imag, energy, reference_energy)
+}
