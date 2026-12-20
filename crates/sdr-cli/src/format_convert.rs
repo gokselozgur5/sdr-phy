@@ -1,5 +1,10 @@
 //! Normalize recorded integer IQ components with explicit endianness.
 
+use crate::iqfile::decode_cu8;
+
+/// Full-scale divisor for signed sixteen-bit components.
+const CS16_SCALE: f32 = 32768.0;
+
 /// Integer IQ encodings supported by recorded captures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IqSampleFormat {
@@ -31,4 +36,46 @@ pub enum FormatError {
     AmbiguousByteOrder,
     /// The stream ended with a partial complex pair at `offset`.
     IncompletePair { offset: u64 },
+}
+
+/// Converts one signed sixteen-bit component to a normalized float.
+///
+/// `-32768` maps to `-1.0`. The midpoint `0` maps to `0.0`. Full-scale
+/// `32767` maps to `32767/32768`.
+pub fn decode_cs16(component: i16) -> f32 {
+    f32::from(component) / CS16_SCALE
+}
+
+fn require_explicit_order(order: ByteOrder) -> Result<(), FormatError> {
+    match order {
+        ByteOrder::Native => Err(FormatError::AmbiguousByteOrder),
+        ByteOrder::Little | ByteOrder::Big => Ok(()),
+    }
+}
+
+fn parse_cs16(bytes: [u8; 2], order: ByteOrder) -> Result<i16, FormatError> {
+    require_explicit_order(order)?;
+    Ok(match order {
+        ByteOrder::Little => i16::from_le_bytes(bytes),
+        ByteOrder::Big => i16::from_be_bytes(bytes),
+        ByteOrder::Native => return Err(FormatError::AmbiguousByteOrder),
+    })
+}
+
+fn decode_pair(
+    format: IqSampleFormat,
+    order: ByteOrder,
+    bytes: &[u8],
+) -> Result<sdr_dsp::Iq32, FormatError> {
+    require_explicit_order(order)?;
+    Ok(match format {
+        IqSampleFormat::Cu8 => sdr_dsp::Iq32 {
+            re: decode_cu8(bytes[0]),
+            im: decode_cu8(bytes[1]),
+        },
+        IqSampleFormat::Cs16 => sdr_dsp::Iq32 {
+            re: decode_cs16(parse_cs16([bytes[0], bytes[1]], order)?),
+            im: decode_cs16(parse_cs16([bytes[2], bytes[3]], order)?),
+        },
+    })
 }
