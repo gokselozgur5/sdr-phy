@@ -46,13 +46,45 @@ pub(crate) fn convolve_history(
     newest: usize,
     width: usize,
 ) -> Iq32 {
-    let (older, newer) = history.split_at(newest);
-    let split = newer.len().min(taps.len());
-    let mut sum = fir_product(&taps[..split], newer, width);
-    if split < taps.len() {
-        let rest = fir_product(&taps[split..], older, width);
-        sum.re += rest.re;
-        sum.im += rest.im;
+    match width {
+        FIR_VECTOR_WIDTH => convolve_lanes::<FIR_VECTOR_WIDTH>(taps, history, newest),
+        FIR_VECTOR_WIDTH_WIDE => convolve_lanes::<FIR_VECTOR_WIDTH_WIDE>(taps, history, newest),
+        _ => convolve_scalar(taps, history, newest),
+    }
+}
+
+fn convolve_lanes<const LANES: usize>(taps: &[f32], history: &[Iq32], newest: usize) -> Iq32 {
+    let mut sum = Iq32::default();
+    let mut delay = 0;
+    while delay + LANES <= taps.len() {
+        let mut prod_re = [0.0_f32; LANES];
+        let mut prod_im = [0.0_f32; LANES];
+        for lane in 0..LANES {
+            let sample = history[(newest + delay + lane) % history.len()];
+            prod_re[lane] = taps[delay + lane] * sample.re;
+            prod_im[lane] = taps[delay + lane] * sample.im;
+        }
+        for lane in 0..LANES {
+            sum.re += prod_re[lane];
+            sum.im += prod_im[lane];
+        }
+        delay += LANES;
+    }
+    while delay < taps.len() {
+        let sample = history[(newest + delay) % history.len()];
+        sum.re += taps[delay] * sample.re;
+        sum.im += taps[delay] * sample.im;
+        delay += 1;
+    }
+    sum
+}
+
+fn convolve_scalar(taps: &[f32], history: &[Iq32], newest: usize) -> Iq32 {
+    let mut sum = Iq32::default();
+    for (delay, &tap) in taps.iter().enumerate() {
+        let sample = history[(newest + delay) % history.len()];
+        sum.re += tap * sample.re;
+        sum.im += tap * sample.im;
     }
     sum
 }
