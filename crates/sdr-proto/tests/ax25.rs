@@ -146,3 +146,49 @@ fn feed_until_err(decoder: &mut Ax25Decoder, bits: &[u8], out: &mut [Ax25Observa
     }
     panic!("vector produced no error");
 }
+
+fn recover_next(decoder: &mut Ax25Decoder, bits: &[u8], out: &mut [Ax25Observation]) -> usize {
+    let mut offset = 0usize;
+    while offset < bits.len() {
+        let (used, result) = decoder.feed(&bits[offset..], out);
+        offset += used;
+        match result {
+            Ok(Some(1)) => return offset,
+            Ok(None) => assert!(used > 0),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    panic!("vector produced no observation");
+}
+
+#[test]
+fn excess_addresses_and_truncated_control_keep_the_next_packet() {
+    let dest = encode_address(b"APZ001", 0, false);
+    let src = encode_address(b"N0CALL", 7, true);
+    let good = ui_packet(&[dest, src], b">1200");
+    let mut too_many = Vec::new();
+    for i in 0..11 {
+        too_many.extend_from_slice(&encode_address(b"WIDE1 ", i, false));
+    }
+    too_many.extend_from_slice(&[0x03, 0xf0]);
+    let truncated = {
+        let mut packet = Vec::new();
+        packet.extend_from_slice(&encode_address(b"APZ001", 0, false));
+        packet.extend_from_slice(&encode_address(b"N0CALL", 7, true));
+        packet
+    };
+    let mut bits = framed_bits(&too_many);
+    bits.extend(framed_bits(&truncated));
+    bits.extend(framed_bits(&good));
+    let mut decoder = Ax25Decoder::new();
+    let mut out = [blank()];
+    out[0].control = 0xa5;
+    let sentinel = out[0];
+    let used_many = feed_until_err(&mut decoder, &bits, &mut out);
+    assert_eq!(out[0], sentinel);
+    let used_trunc = feed_until_err(&mut decoder, &bits[used_many..], &mut out);
+    assert_eq!(out[0], sentinel);
+    recover_next(&mut decoder, &bits[used_many + used_trunc..], &mut out);
+    assert_eq!(&out[0].source, b"N0CALL");
+    assert_eq!(&out[0].payload[..out[0].payload_len as usize], b"\xf0>1200");
+}
