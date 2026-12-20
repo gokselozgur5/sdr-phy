@@ -183,4 +183,54 @@ impl AdsbDecoder {
             }
         }
     }
+
+    /// Consumes samples and writes at most one observation.
+    pub fn feed(
+        &mut self,
+        input: &[f32],
+        output: &mut [AdsbObservation],
+    ) -> (usize, Result<Option<usize>, PhyError>) {
+        if let Some(obs) = self.pending {
+            return self.publish(obs, output, 0);
+        }
+        let mut consumed = 0usize;
+        loop {
+            match self.try_frame() {
+                Ok(Some(obs)) => return self.publish(obs, output, consumed),
+                Ok(None) => {
+                    if consumed == input.len() {
+                        return (consumed, Ok(None));
+                    }
+                    if self.filled == MAX_SAMPLES {
+                        self.drop_prefix(1);
+                    }
+                    self.buf[self.filled] = input[consumed];
+                    self.filled += 1;
+                    consumed += 1;
+                }
+                Err(err) => return (consumed, Err(err)),
+            }
+        }
+    }
+
+    fn publish(
+        &mut self,
+        obs: AdsbObservation,
+        output: &mut [AdsbObservation],
+        consumed: usize,
+    ) -> (usize, Result<Option<usize>, PhyError>) {
+        if output.is_empty() {
+            self.pending = Some(obs);
+            return (
+                consumed,
+                Err(PhyError::BufferTooSmall {
+                    required: 1,
+                    provided: 0,
+                }),
+            );
+        }
+        output[0] = obs;
+        self.pending = None;
+        (consumed, Ok(Some(1)))
+    }
 }
