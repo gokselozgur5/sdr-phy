@@ -32,6 +32,8 @@ pub struct IqRing {
     slots: Box<[Slot]>,
     write: AtomicUsize,
     read: AtomicUsize,
+    write_pos: AtomicUsize,
+    read_pos: AtomicUsize,
 }
 
 impl IqRing {
@@ -44,6 +46,8 @@ impl IqRing {
             slots: (0..capacity).map(|_| Slot::new()).collect(),
             write: AtomicUsize::new(0),
             read: AtomicUsize::new(0),
+            write_pos: AtomicUsize::new(0),
+            read_pos: AtomicUsize::new(0),
         })
     }
 
@@ -66,13 +70,16 @@ impl IqRing {
     pub fn push(&self, samples: &[Iq32]) -> usize {
         let read = self.read.load(Ordering::Acquire);
         let write = self.write.load(Ordering::Relaxed);
+        let write_pos = self.write_pos.load(Ordering::Relaxed);
         let free = self.capacity() - write.wrapping_sub(read);
         let accepted = samples.len().min(free);
         let capacity = self.capacity();
         for (offset, &sample) in samples[..accepted].iter().enumerate() {
-            let index = write.wrapping_add(offset) % capacity;
+            let index = (write_pos + offset) % capacity;
             self.slots[index].store(sample);
         }
+        self.write_pos
+            .store((write_pos + accepted) % capacity, Ordering::Relaxed);
         self.write
             .store(write.wrapping_add(accepted), Ordering::Release);
         accepted
@@ -85,13 +92,16 @@ impl IqRing {
     pub fn pop(&self, output: &mut [Iq32]) -> usize {
         let write = self.write.load(Ordering::Acquire);
         let read = self.read.load(Ordering::Relaxed);
+        let read_pos = self.read_pos.load(Ordering::Relaxed);
         let available = write.wrapping_sub(read);
         let taken = output.len().min(available);
         let capacity = self.capacity();
         for (offset, slot) in output[..taken].iter_mut().enumerate() {
-            let index = read.wrapping_add(offset) % capacity;
+            let index = (read_pos + offset) % capacity;
             *slot = self.slots[index].load();
         }
+        self.read_pos
+            .store((read_pos + taken) % capacity, Ordering::Relaxed);
         self.read.store(read.wrapping_add(taken), Ordering::Release);
         taken
     }
