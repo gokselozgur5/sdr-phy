@@ -98,3 +98,45 @@ fn refuses_early_finalize_overflow_and_short_buffer() {
     assert_eq!(stream.finalize(&mut retry), Ok(32));
     assert_eq!(retry, GOLDEN_PARITY);
 }
+
+#[test]
+fn reset_starts_a_new_block_and_rejects_prim_one_parity() {
+    let info = counting_info();
+    let mut enc = RsParityEncoder::new();
+    assert_eq!(enc.update(&[]), Ok(0));
+    assert_eq!(enc.update(&info[..10]), Ok(10));
+    assert_eq!(enc.update(&[]), Ok(0));
+    enc.reset();
+    assert_eq!(enc.finalize(&mut [0u8; 32]), LENGTH_ERR);
+    assert_eq!(enc.update(&[0xA5; 223]), Ok(223));
+    assert_eq!(enc.update(&[]), Ok(0));
+    let mut parity = [0u8; 32];
+    assert_eq!(enc.finalize(&mut parity), Ok(32));
+    assert_eq!(parity, [0xA5; 32]);
+    enc.reset();
+    feed_uneven(&mut enc, &info);
+    assert_eq!(enc.finalize(&mut parity), Ok(32));
+    assert_eq!(parity, GOLDEN_PARITY);
+    enc.reset();
+    feed_uneven(&mut enc, &info);
+    assert_eq!(enc.finalize(&mut parity), Ok(32));
+    assert_eq!(parity, GOLDEN_PARITY);
+    let mut zeros = RsParityEncoder::new();
+    assert_eq!(zeros.update(&[0; 223]), Ok(223));
+    assert_eq!(zeros.finalize(&mut parity), Ok(32));
+    assert_eq!(parity, [0; 32]);
+    let mut first = [0u8; 223];
+    first[0] = 1;
+    let mut head = RsParityEncoder::new();
+    assert_eq!(head.update(&first), Ok(223));
+    assert_eq!(head.finalize(&mut parity), Ok(32));
+    assert_eq!(&parity, &RS_CODE_GENERATOR[..32]);
+    let mut mid = RsParityEncoder::new();
+    assert_eq!(mid.update(&[0u8; 200]), Ok(200));
+    assert_eq!(mid.update(&[0u8; 24]), LENGTH_ERR);
+    assert_eq!(mid.update(&[0u8; 23]), Ok(23));
+    assert_ne!(
+        &GOLDEN_PARITY[..8],
+        &[0x9E, 0xE7, 0x4A, 0x9B, 0x27, 0xF4, 0x3A, 0xCE]
+    );
+}
