@@ -140,8 +140,6 @@ fn recover_next(decoder: &mut AisDecoder, symbols: &[f32], out: &mut [AisObserva
         match result {
             Ok(Some(1)) => return offset,
             Ok(None) => assert!(used > 0),
-            Err(PhyError::CrcMismatch { .. }) => {}
-            Err(PhyError::InvalidParameter("octet alignment")) => {}
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -168,6 +166,30 @@ fn message_boundaries_and_field_recovery() {
     recover_next(&mut decoder, &recording[used..], &mut out);
     assert_eq!(out[0].mmsi, 366_053_209);
     assert_eq!(out[0].latitude, 22_681_271);
+}
+
+#[test]
+fn consecutive_bursts_recover_without_interframe_error() {
+    let mut bits = frame_bits();
+    bits.extend(frame_bits());
+    let recording = gmsk_symbols(&bits);
+    let mut decoder = AisDecoder::new();
+    let mut out = [blank()];
+    let mut seen = 0usize;
+    let mut offset = 0usize;
+    while offset < recording.len() {
+        let (used, result) = decoder.feed(&recording[offset..], &mut out);
+        offset += used;
+        match result {
+            Ok(Some(1)) => {
+                assert_eq!(out[0].mmsi, 366_053_209);
+                seen += 1;
+            }
+            Ok(None) => assert!(used > 0),
+            other => panic!("unexpected {other:?} at symbol {offset}"),
+        }
+    }
+    assert_eq!(seen, 2);
 }
 
 #[test]
