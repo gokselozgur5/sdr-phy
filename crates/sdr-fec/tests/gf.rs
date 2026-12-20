@@ -100,3 +100,34 @@ fn field_polynomial_and_division_by_zero() {
     assert_eq!(gf_div(0x53, 0x00), zero);
     assert_eq!(gf_div(0xFF, 0x00), zero);
 }
+
+fn ref_mul(a: u8, b: u8) -> u8 {
+    let mut product = 0u8;
+    let mut left = a;
+    let mut right = b;
+    for _ in 0..8 {
+        if right & 1 != 0 {
+            product ^= left;
+        }
+        let high = left & 0x80;
+        left <<= 1;
+        if high != 0 {
+            left ^= 0x87;
+        }
+        right >>= 1;
+    }
+    product
+}
+
+#[test]
+fn multiply_matches_reduction_and_every_nonzero_inverse() {
+    for a in 0..=255u8 {
+        for b in 0..=255u8 {
+            assert_eq!(gf_mul(a, b), ref_mul(a, b));
+        }
+    }
+    for a in 1..=255u8 {
+        let inverse = gf_inv(a).expect("nonzero field inverse");
+        assert_eq!(gf_mul(a, inverse), 1);
+    }
+}
