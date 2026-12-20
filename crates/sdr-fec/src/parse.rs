@@ -44,9 +44,19 @@ impl<'a> FrameParser<'a> {
         input: &[u8],
         output: &mut [u8],
     ) -> (usize, Result<Option<usize>, PhyError>) {
+        let (consumed, _, result) = self.feed_with_visits(input, output);
+        (consumed, result)
+    }
+
+    /// Feeds input and returns consumed length, examined bytes, and the result.
+    pub fn feed_with_visits(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+    ) -> (usize, usize, Result<Option<usize>, PhyError>) {
         let mut cursor = ByteCursor::new(input);
         let result = self.parse(&mut cursor, output);
-        (cursor.consumed(), result)
+        (cursor.consumed(), cursor.examined(), result)
     }
 
     fn parse(
