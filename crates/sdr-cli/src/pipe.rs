@@ -78,6 +78,7 @@ pub struct PipeReader<R> {
     pending: [u8; 4],
     pending_len: usize,
     accepted: usize,
+    limit: Option<usize>,
     offset: u64,
     eof: bool,
 }
@@ -91,6 +92,7 @@ impl<R: Read> PipeReader<R> {
             pending: [0; 4],
             pending_len: 0,
             accepted: 0,
+            limit: None,
             offset: 0,
             eof: false,
         }
@@ -106,10 +108,18 @@ impl<R: Read> PipeReader<R> {
         self.offset
     }
 
+    /// Stops after `records` accepted full records, including later reads.
+    pub fn stop_after(&mut self, records: usize) {
+        self.limit = Some(records);
+    }
+
     /// Writes complete records into `output`. A short slice is backpressure.
     pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
         let mut written = 0;
         while written < output.len() {
+            if self.limit.is_some_and(|limit| self.accepted >= limit) {
+                break;
+            }
             match self.next_record()? {
                 Some(sample) => {
                     output[written] = sample;
