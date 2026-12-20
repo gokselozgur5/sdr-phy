@@ -1,4 +1,4 @@
-use sdr_proto::crc16_hdlc;
+use sdr_proto::{crc16_hdlc, HdlcDecoder};
 
 fn with_fcs(payload: &[u8]) -> Vec<u8> {
     let mut frame = payload.to_vec();
@@ -27,4 +27,27 @@ fn stuff_frame(frame: &[u8], bits: &mut Vec<u8>) {
             }
         }
     }
+}
+
+#[test]
+fn leading_flags_stuffed_runs_and_two_frames() {
+    assert_eq!(crc16_hdlc(b"123456789"), 0x906e);
+    let first = with_fcs(&[0x7e, 0xff, 0x03, 0xa5]);
+    let second = with_fcs(&[0x11, 0x22, 0x7e]);
+    let mut bits = Vec::new();
+    push_flag(&mut bits);
+    push_flag(&mut bits);
+    stuff_frame(&first, &mut bits);
+    push_flag(&mut bits);
+    stuff_frame(&second, &mut bits);
+    push_flag(&mut bits);
+
+    let mut decoder = HdlcDecoder::new();
+    let mut out = [0xa5; 16];
+    let (used, result) = decoder.feed(&bits, &mut out);
+    assert_eq!(result, Ok(Some(first.len())));
+    assert_eq!(&out[..first.len()], first.as_slice());
+    let (_, result) = decoder.feed(&bits[used..], &mut out);
+    assert_eq!(result, Ok(Some(second.len())));
+    assert_eq!(&out[..second.len()], second.as_slice());
 }
