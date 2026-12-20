@@ -147,17 +147,30 @@ fn short_schedules_cover_push_pop_interleavings() {
     assert!(matches!(interleavings(&[1], &[2])[0][0], Op::Push(1)));
 }
 
-fn replay(capacity: usize, ops: &[Op]) {
+fn try_replay(capacity: usize, ops: &[Op]) -> Result<(), String> {
     let ring = IqRing::new(capacity).expect("capacity");
     let mut model = Model::new(capacity);
     let mut produced = 0;
-    for &op in ops {
-        match op {
-            Op::Push(count) => compare_push(&ring, &mut model, &mut produced, count).expect("push"),
-            Op::Pop(count) => compare_pop(&ring, &mut model, count).expect("pop"),
+    for (step, &op) in ops.iter().enumerate() {
+        let result = match op {
+            Op::Push(count) => compare_push(&ring, &mut model, &mut produced, count),
+            Op::Pop(count) => compare_pop(&ring, &mut model, count),
+        };
+        result.map_err(|error| format!("step {step} {op:?}: {error}"))?;
+    }
+    compare_pop(&ring, &mut model, capacity).map_err(|error| format!("drain: {error}"))
+}
+
+fn replay(capacity: usize, ops: &[Op]) {
+    if try_replay(capacity, ops).is_ok() {
+        return;
+    }
+    for len in 0..=ops.len() {
+        let prefix = &ops[..len];
+        if let Err(detail) = try_replay(capacity, prefix) {
+            panic!("capacity {capacity}, smallest mismatch {prefix:?}: {detail}");
         }
     }
-    compare_pop(&ring, &mut model, capacity).expect("drain");
 }
 
 #[test]
