@@ -177,4 +177,43 @@ impl<R: Read> PipeReader<R> {
             })
         }
     }
+
+    /// Drains leftover source bytes and releases pending state once.
+    pub fn close(&mut self) -> Result<StopReason, PipeError> {
+        if let Some(reason) = self.closed {
+            return Ok(reason);
+        }
+        let reason = if self.cancelled {
+            self.discard_bytes()?;
+            StopReason::Cancelled {
+                accepted: self.accepted,
+            }
+        } else {
+            self.drain_records()?;
+            StopReason::EndOfStream {
+                accepted: self.accepted,
+            }
+        };
+        self.pending_len = 0;
+        self.closed = Some(reason);
+        Ok(reason)
+    }
+
+    fn drain_records(&mut self) -> Result<(), PipeError> {
+        while self.next_record()?.is_some() {}
+        Ok(())
+    }
+
+    fn discard_bytes(&mut self) -> Result<(), PipeError> {
+        self.pending_len = 0;
+        let mut buf = [0u8; 32];
+        loop {
+            let n = self.source.read(&mut buf)?;
+            if n == 0 {
+                self.eof = true;
+                return Ok(());
+            }
+            self.offset += n as u64;
+        }
+    }
 }
