@@ -4,6 +4,7 @@
 
 pub mod fading;
 pub mod noise;
+pub mod noise_energy;
 pub mod phase;
 pub mod random;
 pub mod snr_est;
