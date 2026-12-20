@@ -144,3 +144,30 @@ fn independent_bpsk_error_counts_match_cli_curve_points() {
     assert_eq!(reference_bpsk_point(0.0, 32, 32).0, points[0].2);
     assert_eq!(reference_bpsk_point(2.0, 32, 32).0, points[1].2);
 }
+
+fn first_sample_mismatch(actual: &[u8], expected: &[u8]) -> Option<usize> {
+    actual
+        .iter()
+        .zip(expected)
+        .position(|(left, right)| left != right)
+}
+
+#[test]
+fn varied_chunk_size_reports_the_first_differing_sample_or_sweep_point() {
+    let cli = cli_curve("bpsk", "0", "2", "2");
+    let mut rebuilt = Vec::new();
+    for ebn0_db in [0.0, 2.0] {
+        let (base_errors, baseline) = reference_bpsk_point(ebn0_db, 32, 32);
+        for chunk in [1_usize, 8, 16, 32] {
+            let (errors, decided) = reference_bpsk_point(ebn0_db, 32, chunk);
+            if let Some(sample) = first_sample_mismatch(&decided, &baseline) {
+                panic!("sweep {ebn0_db} dB chunk {chunk} first differing sample {sample}");
+            }
+            assert_eq!(errors, base_errors, "sweep {ebn0_db} dB chunk {chunk}");
+        }
+        rebuilt.extend_from_slice(format!("{SEED} bpsk {base_errors} 64\n").as_bytes());
+    }
+    if let Some(byte) = first_mismatch(&rebuilt, &cli) {
+        panic!("canonical curve first differing byte {byte}");
+    }
+}
