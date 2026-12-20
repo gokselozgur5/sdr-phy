@@ -157,6 +157,46 @@ impl WavReader {
         self.offset
     }
 
+    /// Reads up to `count` samples into `output`.
+    ///
+    /// A short output leaves the file position and decoder state unchanged.
+    pub fn read(&mut self, count: usize, output: &mut [Iq32]) -> Result<usize, WavError> {
+        if count == 0 {
+            return Ok(0);
+        }
+        if output.len() < count {
+            return Err(WavError::BufferTooSmall {
+                required: count,
+                provided: output.len(),
+            });
+        }
+        let mut written = 0;
+        while written < count {
+            match self.next_sample()? {
+                Some(sample) => {
+                    output[written] = sample;
+                    written += 1;
+                }
+                None => break,
+            }
+        }
+        Ok(written)
+    }
+
+    fn next_sample(&mut self) -> Result<Option<Iq32>, WavError> {
+        if self.remaining == 0 {
+            return Ok(None);
+        }
+        let mut frame = [0u8; 4];
+        for slot in &mut frame {
+            *slot = self.next_byte()?.ok_or(WavError::TruncatedChunk {
+                offset: self.offset,
+            })?;
+        }
+        self.remaining -= u32::from(FRAME_BYTES);
+        Ok(Some(decode_pcm_frame(frame)))
+    }
+
     fn next_byte(&mut self) -> Result<Option<u8>, WavError> {
         if self.consumed == self.filled {
             if self.remaining == 0 {
