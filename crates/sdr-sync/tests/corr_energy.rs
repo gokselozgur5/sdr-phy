@@ -4,6 +4,7 @@ use sdr_sync::preamble::{PreambleDetector, PreamblePeak};
 
 const ONE: Iq32 = Iq32 { re: 1.0, im: 0.0 };
 const I: Iq32 = Iq32 { re: 0.0, im: 1.0 };
+const SILENCE: Iq32 = Iq32 { re: 0.0, im: 0.0 };
 const REFERENCE: [Iq32; 4] = [ONE, I, ONE, ONE];
 
 fn energy(samples: &[Iq32]) -> f64 {
@@ -41,4 +42,23 @@ fn same_reference_matches_across_constant_amplitudes() {
         assert_eq!(output[0].start, 0);
         assert!((output[0].score - 1.0).abs() <= 1.0e-6);
     }
+}
+
+#[test]
+fn empty_energy_window_keeps_the_following_candidate() {
+    let tap_energy = energy(&REFERENCE);
+    let silent = [SILENCE; 4];
+    assert_eq!(score(&REFERENCE, &silent, tap_energy), 0.0);
+    assert_eq!(score_scalar(&REFERENCE, &silent, tap_energy), 0.0);
+
+    let mut samples = silent.to_vec();
+    samples.extend_from_slice(&REFERENCE);
+    let mut detector = PreambleDetector::new(&REFERENCE, 0.99).unwrap();
+    let mut output = [PreamblePeak {
+        start: u64::MAX,
+        score: 0.0,
+    }];
+    assert_eq!(detector.process(&samples, &mut output), Ok(1));
+    assert_eq!(output[0].start, 4);
+    assert!((output[0].score - 1.0).abs() <= f64::EPSILON);
 }
