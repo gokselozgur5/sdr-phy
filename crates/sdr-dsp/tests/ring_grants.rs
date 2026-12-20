@@ -49,8 +49,56 @@ fn wraparound_grant_feeds_a_slower_consumer() {
     assert_eq!(rest, [sample(4), sample(5), sample(6)]);
 }
 
+fn paced_grants_wrap_and_drain_in_order() {
+    let ring = IqRing::new(5).expect("capacity");
+    let grant_pace = [3usize, 1, 4, 2, 5, 2];
+    let commit_pace = [2usize, 1, 3, 2, 4, 1];
+    let pop_pace = [1usize, 4, 2, 0, 3, 5];
+    let mut produced = 0u32;
+    let mut consumed = 0u32;
+    let mut queued = 0usize;
+    let mut saw_wrap = false;
+    for step in 0..80 {
+        let want = grant_pace[step % grant_pace.len()];
+        if queued + want <= 5 {
+            let write_pos = produced as usize % 5;
+            if write_pos + want > 5 {
+                saw_wrap = true;
+            }
+            let mut grant = ring.grant(want).expect("grant");
+            let commit = commit_pace[step % commit_pace.len()].min(want);
+            for offset in 0..commit {
+                grant
+                    .write(offset, sample(produced + offset as u32 + 1))
+                    .expect("write");
+            }
+            grant.commit(commit).expect("commit");
+            produced += commit as u32;
+            queued += commit;
+        }
+        let want_pop = pop_pace[step % pop_pace.len()];
+        let mut outgoing = vec![SENTINEL; want_pop];
+        let taken = ring.pop(&mut outgoing);
+        for (offset, actual) in outgoing[..taken].iter().enumerate() {
+            assert_eq!(*actual, sample(consumed + offset as u32 + 1));
+        }
+        consumed += taken as u32;
+        queued -= taken;
+    }
+    let mut rest = [SENTINEL; 5];
+    let taken = ring.pop(&mut rest);
+    for (offset, actual) in rest[..taken].iter().enumerate() {
+        assert_eq!(*actual, sample(consumed + offset as u32 + 1));
+    }
+    consumed += taken as u32;
+    assert_eq!(produced, consumed);
+    assert!(saw_wrap, "expected a grant that starts near capacity");
+    assert!(consumed > 40, "expected several wraparound cycles");
+}
+
 #[test]
 fn partial_commit_and_wraparound_keep_fifo_with_paced_consumer() {
     partial_commit_publishes_only_the_prefix();
     wraparound_grant_feeds_a_slower_consumer();
+    paced_grants_wrap_and_drain_in_order();
 }
