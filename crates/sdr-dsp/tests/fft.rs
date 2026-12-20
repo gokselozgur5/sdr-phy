@@ -43,3 +43,30 @@ fn impulses_match_direct_dft() {
     impulse[0] = Iq32 { re: 1.0, im: 0.0 };
     assert_close(&transform(len, &impulse), &dft(&impulse));
 }
+
+#[test]
+fn tones_and_seeded_inputs_match_direct_dft() {
+    let len = 16;
+    let tone: Vec<_> = (0..len)
+        .map(|index| {
+            let angle = TAU * 3.0 * index as f64 / len as f64;
+            Iq32 {
+                re: angle.cos() as f32,
+                im: angle.sin() as f32,
+            }
+        })
+        .collect();
+    assert_close(&transform(len, &tone), &dft(&tone));
+
+    let mut state = 0x5344_525F_5048_5931_u64;
+    let seeded: Vec<_> = (0..len)
+        .map(|_| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let re = ((state >> 40) as f32 / 16_777_216.0) * 2.0 - 1.0;
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let im = ((state >> 40) as f32 / 16_777_216.0) * 2.0 - 1.0;
+            Iq32 { re, im }
+        })
+        .collect();
+    assert_close(&transform(len, &seeded), &dft(&seeded));
+}
