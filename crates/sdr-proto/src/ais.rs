@@ -106,8 +106,7 @@ impl AisDecoder {
         self.pending = None;
     }
 
-    /// Consumes one GMSK symbol and returns a closed observation when ready.
-    pub fn take_symbol(&mut self, sample: f32) -> Result<Option<AisObservation>, PhyError> {
+    fn take_symbol(&mut self, sample: f32) -> Result<Option<AisObservation>, PhyError> {
         let level = slice_level(sample)?;
         let Some(previous) = self.previous.replace(level) else {
             return Ok(None);
