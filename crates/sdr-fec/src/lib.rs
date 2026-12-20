@@ -15,7 +15,9 @@ pub use conv::ConvolutionalEncoder;
 pub use frame::encode_frame;
 pub use gf::{gf_add, gf_div, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 pub use parse::FrameParser;
-pub use rsencode::{encode_rs, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM, RS_T};
+pub use rsencode::{
+    encode_rs, RsParityEncoder, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM, RS_T,
+};
 pub use traceback::decode_terminated;
 pub use trellis::{SurvivorRow, ViterbiTrellis, TRELLIS_STATES};
 pub use whiten::Whitener;
