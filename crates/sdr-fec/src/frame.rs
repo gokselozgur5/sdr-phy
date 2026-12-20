@@ -66,6 +66,7 @@ pub(crate) fn validate_crc(frame: &[u8]) -> Result<(), PhyError> {
 pub(crate) struct ByteCursor<'a> {
     bytes: &'a [u8],
     origin: usize,
+    examined: usize,
 }
 
 impl<'a> ByteCursor<'a> {
@@ -73,6 +74,7 @@ impl<'a> ByteCursor<'a> {
         Self {
             bytes,
             origin: bytes.len(),
+            examined: 0,
         }
     }
     pub(crate) fn len(&self) -> usize {
@@ -81,7 +83,11 @@ impl<'a> ByteCursor<'a> {
     pub(crate) fn consumed(&self) -> usize {
         self.origin - self.bytes.len()
     }
-    fn prefix(&self, count: usize) -> &'a [u8] {
+    pub(crate) fn examined(&self) -> usize {
+        self.examined
+    }
+    fn prefix(&mut self, count: usize) -> &'a [u8] {
+        self.examined += count;
         &self.bytes[..count]
     }
     fn advance(&mut self, count: usize) {
