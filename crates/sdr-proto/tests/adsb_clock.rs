@@ -66,9 +66,9 @@ fn assert_reference(obs: AdsbObservation) {
 fn stored_reference_recording_has_preamble_pulses() {
     let samples = ppm_recording(&FRAME);
     assert_eq!(samples.len(), 240);
-    for i in 0..16 {
+    for (i, sample) in samples.iter().take(16).enumerate() {
         let high = matches!(i, 0 | 2 | 7 | 9);
-        assert_eq!(samples[i] >= 0.5, high);
+        assert_eq!(*sample >= 0.5, high);
     }
 }
 
