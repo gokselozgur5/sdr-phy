@@ -51,8 +51,14 @@ fn recorded_frame_recovers_independent_bytes() {
 }
 
 #[test]
-fn opening_flag_splits_recover_identical_bytes() {
+fn opening_flag_and_ones_run_splits_recover_identical_bytes() {
     for split in 1..8 {
+        assert_eq!(recover_split(FRAME_BITS, split), EXPECTED);
+    }
+    for split in 9..13 {
+        assert_eq!(recover_split(FRAME_BITS, split), EXPECTED);
+    }
+    for split in 15..19 {
         assert_eq!(recover_split(FRAME_BITS, split), EXPECTED);
     }
 }
