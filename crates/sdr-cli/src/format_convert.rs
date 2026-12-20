@@ -119,3 +119,36 @@ pub fn convert_pairs(
     }
     Ok(samples)
 }
+
+/// Streaming normalizer that keeps a pending half pair across calls.
+pub struct FormatConverter {
+    format: IqSampleFormat,
+    order: ByteOrder,
+    pending: [u8; 4],
+    pending_len: usize,
+    offset: u64,
+}
+
+impl FormatConverter {
+    /// Builds a converter for `format` with an explicit `order`.
+    pub fn new(format: IqSampleFormat, order: ByteOrder) -> Result<Self, FormatError> {
+        require_explicit_order(order)?;
+        Ok(Self {
+            format,
+            order,
+            pending: [0; 4],
+            pending_len: 0,
+            offset: 0,
+        })
+    }
+
+    /// Returns the byte offset of the next unread source byte.
+    pub fn offset(&self) -> u64 {
+        self.offset
+    }
+
+    /// Returns how many bytes of a partial pair are currently held.
+    pub fn pending_len(&self) -> usize {
+        self.pending_len
+    }
+}
