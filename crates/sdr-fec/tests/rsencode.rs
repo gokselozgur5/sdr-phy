@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_fec::{
     encode_rs, GF_FIELD_POLY, GF_PRIMITIVE, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM,
     RS_T,
@@ -89,4 +90,41 @@ fn secondary_fixtures_lock_degree_order_and_constant_bytes() {
     let mut first = [0u8; 223];
     first[0] = 1;
     assert_eq!(&parity_of(&first), &GENERATOR[..32]);
+}
+
+#[test]
+fn rejects_inconsistent_lengths_and_retries_after_short_output() {
+    let info = counting_info();
+    let length_err = Err(PhyError::InvalidParameter("information length"));
+    for len in [0usize, 1, 222, 224, 255] {
+        let mut output = [0x5A; 255];
+        assert_eq!(encode_rs(&vec![0u8; len], &mut output), length_err);
+        assert_eq!(output, [0x5A; 255]);
+    }
+
+    let mut empty = [];
+    assert_eq!(
+        encode_rs(&info, &mut empty),
+        Err(PhyError::BufferTooSmall {
+            required: 255,
+            provided: 0,
+        })
+    );
+    let mut short = [0x5A; 254];
+    assert_eq!(
+        encode_rs(&info, &mut short),
+        Err(PhyError::BufferTooSmall {
+            required: 255,
+            provided: 254,
+        })
+    );
+    assert_eq!(short, [0x5A; 254]);
+
+    let mut both_bad = [];
+    assert_eq!(encode_rs(&[0u8; 222], &mut both_bad), length_err);
+
+    let mut retry = [0xA5; 255];
+    assert_eq!(encode_rs(&info, &mut retry), Ok(255));
+    assert_eq!(&retry[..223], &info);
+    assert_eq!(&retry[223..], &GOLDEN_PARITY);
 }
