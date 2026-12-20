@@ -5,7 +5,9 @@
 
 #![forbid(unsafe_code)]
 
-use sdr_dsp::{fir_product, Iq32};
+use sdr_dsp::{fir_product, Iq32, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE};
+
+const WIDTHS: [usize; 3] = [1, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE];
 
 const TAP_LENS: [usize; 7] = [1, 3, 4, 5, 7, 8, 9];
 const BLOCK_LENS: [usize; 5] = [1, 2, 4, 8, 16];
@@ -67,4 +69,22 @@ fn synthetic_fixture_covers_short_taps_and_blocks() {
         .iter()
         .all(|s| s.re.is_finite() && s.im.is_finite()));
     close(produced[0], produced[0]);
+}
+
+#[test]
+fn supported_tap_and_block_sizes_share_warmed_input() {
+    let input = warmed_input();
+    for &tap_len in &TAP_LENS {
+        let kernel = taps(tap_len);
+        for &block in &BLOCK_LENS {
+            let scalar = filter_blocks(&kernel, &input, block, WIDTHS[0]);
+            for &width in &WIDTHS[1..] {
+                let actual = filter_blocks(&kernel, &input, block, width);
+                assert_eq!(actual.len(), scalar.len());
+                for (got, want) in actual.iter().zip(&scalar) {
+                    close(*got, *want);
+                }
+            }
+        }
+    }
 }
