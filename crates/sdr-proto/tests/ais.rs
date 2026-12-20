@@ -52,6 +52,36 @@ fn stuff(bits: &[u8]) -> Vec<u8> {
     out
 }
 
+fn frame_bits() -> Vec<u8> {
+    let payload = pack_lsb(&armor_bits(PAYLOAD));
+    let mut frame = payload.clone();
+    frame.extend_from_slice(&crc16_x25(&payload).to_le_bytes());
+    let mut data = Vec::new();
+    for byte in frame {
+        for shift in 0..8 {
+            data.push((byte >> shift) & 1);
+        }
+    }
+    let mut bits = vec![0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1];
+    bits.extend_from_slice(&[0, 1, 0, 1, 0, 1, 0, 1]);
+    bits.extend_from_slice(&[0, 1, 1, 1, 1, 1, 1, 0]);
+    bits.extend(stuff(&data));
+    bits.extend_from_slice(&[0, 1, 1, 1, 1, 1, 1, 0]);
+    bits
+}
+
+fn gmsk_symbols(bits: &[u8]) -> Vec<f32> {
+    let mut level = 1.0f32;
+    let mut symbols = vec![level];
+    for &bit in bits {
+        if bit == 0 {
+            level = -level;
+        }
+        symbols.push(level);
+    }
+    symbols
+}
+
 #[test]
 fn published_payload_packs_168_lsb_first_bits() {
     let bits = armor_bits(PAYLOAD);
@@ -63,4 +93,7 @@ fn published_payload_packs_168_lsb_first_bits() {
     assert_eq!(crc16_x25(&bytes), 0x2fe6);
     assert_eq!(crc16_x25(b"123456789"), 0x906e);
     assert_eq!(stuff(&[1, 1, 1, 1, 1, 1]), vec![1, 1, 1, 1, 1, 0, 1]);
+    let symbols = gmsk_symbols(&frame_bits());
+    assert!(symbols.len() > 200);
+    assert!(symbols.iter().all(|sample| sample.abs() == 1.0));
 }
