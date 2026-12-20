@@ -1,3 +1,5 @@
+use sdr_dsp::PhyError;
+
 /// CCSDS field generator polynomial x^8 + x^7 + x^2 + x + 1.
 pub const GF_FIELD_POLY: u16 = 0x187;
 
@@ -27,4 +29,27 @@ pub fn gf_mul(a: u8, b: u8) -> u8 {
         right >>= 1;
     }
     product
+}
+
+/// Multiplicative inverse. Zero has no inverse.
+pub fn gf_inv(a: u8) -> Result<u8, PhyError> {
+    if a == 0 {
+        return Err(PhyError::InvalidParameter("division by zero"));
+    }
+    let mut result = 1u8;
+    let mut base = a;
+    let mut exp = 254u8;
+    while exp != 0 {
+        if exp & 1 != 0 {
+            result = gf_mul(result, base);
+        }
+        base = gf_mul(base, base);
+        exp >>= 1;
+    }
+    Ok(result)
+}
+
+/// Field division a / b. A zero divisor is an error.
+pub fn gf_div(a: u8, b: u8) -> Result<u8, PhyError> {
+    Ok(gf_mul(a, gf_inv(b)?))
 }
