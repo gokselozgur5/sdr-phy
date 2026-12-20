@@ -33,3 +33,46 @@ fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
     let ssid = (raw[6] >> 1) & 0x0f;
     Ok((callsign, ssid, raw[6] & 1 == 1))
 }
+
+fn parse_addresses(
+    data: &[u8],
+) -> Result<([u8; 6], u8, [u8; 6], u8, u8, usize), PhyError> {
+    let mut offset = 0usize;
+    let mut count = 0usize;
+    let mut destination = [b' '; 6];
+    let mut dest_ssid = 0u8;
+    let mut source = [b' '; 6];
+    let mut source_ssid = 0u8;
+    loop {
+        if count == AX25_MAX_ADDRESSES {
+            return Err(PhyError::InvalidParameter("address count"));
+        }
+        let (callsign, ssid, last) = decode_address(&data[offset..])?;
+        if count == 0 {
+            destination = callsign;
+            dest_ssid = ssid;
+        } else if count == 1 {
+            source = callsign;
+            source_ssid = ssid;
+        }
+        count += 1;
+        offset += ADDRESS_LEN;
+        if last {
+            break;
+        }
+        if offset >= data.len() {
+            return Err(PhyError::InvalidParameter("address"));
+        }
+    }
+    if count < 2 {
+        return Err(PhyError::InvalidParameter("address count"));
+    }
+    Ok((
+        destination,
+        dest_ssid,
+        source,
+        source_ssid,
+        count as u8,
+        offset,
+    ))
+}
