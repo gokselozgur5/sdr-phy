@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 
 use sdr_dsp::{fir_product, Iq32, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE};
+use std::hint::black_box;
+use std::time::Instant;
 
 const WIDTHS: [usize; 3] = [1, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE];
 
@@ -57,6 +59,27 @@ fn close(actual: Iq32, expected: Iq32) {
     assert!((actual.im - expected.im).abs() <= tol);
 }
 
+fn report_header(input: &[Iq32], setup_ns: u128) {
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    let re_min = input.iter().map(|s| s.re).fold(f32::INFINITY, f32::min);
+    let re_max = input.iter().map(|s| s.re).fold(f32::NEG_INFINITY, f32::max);
+    eprintln!("target={}", std::env::consts::ARCH);
+    eprintln!(
+        "build_flags=profile:{profile} debug_assertions={}",
+        cfg!(debug_assertions)
+    );
+    eprintln!("setup_ns={setup_ns}");
+    eprintln!(
+        "workload=taps:{TAP_LENS:?} blocks:{BLOCK_LENS:?} samples:{}",
+        input.len()
+    );
+    eprintln!("distribution=synthetic re:[{re_min},{re_max}] period:9/7");
+}
+
 #[test]
 fn synthetic_fixture_covers_short_taps_and_blocks() {
     let input = warmed_input();
@@ -84,6 +107,29 @@ fn supported_tap_and_block_sizes_share_warmed_input() {
                 for (got, want) in actual.iter().zip(&scalar) {
                     close(*got, *want);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn vector_widths_match_scalar_and_report_per_sample_cost() {
+    let setup = Instant::now();
+    let input = warmed_input();
+    report_header(&input, setup.elapsed().as_nanos());
+    for &tap_len in &TAP_LENS {
+        let kernel = taps(tap_len);
+        for &block in &BLOCK_LENS {
+            let scalar = filter_blocks(&kernel, &input, block, WIDTHS[0]);
+            for &width in &WIDTHS {
+                let start = Instant::now();
+                let actual = filter_blocks(&kernel, black_box(&input), block, width);
+                let ns = start.elapsed().as_nanos() as f64 / input.len() as f64;
+                eprintln!("taps={tap_len} block={block} width={width} ns_per_sample={ns:.3}");
+                for (got, want) in actual.iter().zip(&scalar) {
+                    close(*got, *want);
+                }
+                assert!(ns.is_finite() && ns >= 0.0);
             }
         }
     }
