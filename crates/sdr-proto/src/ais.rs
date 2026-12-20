@@ -29,20 +29,34 @@ fn read_uint(bytes: &[u8], start: usize, width: usize) -> Result<u32, PhyError> 
     Ok(value)
 }
 
-/// Parses message identity fields from destuffed AIS payload bytes.
+fn read_int(bytes: &[u8], start: usize, width: usize) -> Result<i32, PhyError> {
+    let raw = read_uint(bytes, start, width)?;
+    let sign = 1u32 << (width - 1);
+    if raw & sign != 0 {
+        Ok(raw as i32 - (1i32 << width))
+    } else {
+        Ok(raw as i32)
+    }
+}
+
+/// Parses a Class A position report from destuffed AIS payload bytes.
 pub fn decode_payload(payload: &[u8]) -> Result<AisObservation, PhyError> {
-    if payload.len() * 8 < 38 {
+    if payload.len() * 8 < 168 {
         return Err(PhyError::InvalidParameter("payload"));
     }
+    let message_id = read_uint(payload, 0, 6)? as u8;
+    if !matches!(message_id, 1..=3) {
+        return Err(PhyError::InvalidParameter("message id"));
+    }
     Ok(AisObservation {
-        message_id: read_uint(payload, 0, 6)? as u8,
+        message_id,
         repeat: read_uint(payload, 6, 2)? as u8,
         mmsi: read_uint(payload, 8, 30)?,
-        nav_status: 0,
-        sog_tenths: 0,
-        longitude: 0,
-        latitude: 0,
-        cog_tenths: 0,
-        heading: 0,
+        nav_status: read_uint(payload, 38, 4)? as u8,
+        sog_tenths: read_uint(payload, 50, 10)? as u16,
+        longitude: read_int(payload, 61, 28)?,
+        latitude: read_int(payload, 89, 27)?,
+        cog_tenths: read_uint(payload, 116, 12)? as u16,
+        heading: read_uint(payload, 128, 9)? as u16,
     })
 }
