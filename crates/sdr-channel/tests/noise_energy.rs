@@ -1,5 +1,5 @@
 use sdr_channel::noise_energy::NoiseEnergy;
-use sdr_dsp::{Iq32, PowerSum};
+use sdr_dsp::{Iq32, PhyError, PowerSum};
 
 fn total_energy(samples: &[Iq32]) -> f64 {
     let mut sum = PowerSum::new();
@@ -43,4 +43,24 @@ fn equal_bit_energy_fixtures_share_sample_noise_power() {
     let qpsk_n0 = qpsk_map.sample_noise_power(qpsk_eb, 0.0).unwrap();
     assert_eq!(bpsk_n0, qpsk_n0);
     assert!((f64::from(bpsk_n0) - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn rate_and_oversampling_apply_once_and_impossible_rates_fail() {
+    let qpsk = coded_qpsk();
+    let map = NoiseEnergy::new(2, 0.5, 2).unwrap();
+    let energy = total_energy(&qpsk);
+    let once = energy / (8.0 * 2.0 * 0.5);
+    let doubled_rate = energy / (8.0 * 2.0 * 0.5 * 0.5);
+    let doubled_sps = energy / (16.0 * 2.0 * 0.5);
+    assert!((map.bit_energy(&qpsk).unwrap() - once).abs() < 1e-6);
+    assert!((once - doubled_rate).abs() > 0.1);
+    assert!((once - doubled_sps).abs() > 0.1);
+
+    for rate in [0.0, -0.5, 1.5, f32::NAN, f32::INFINITY] {
+        assert_eq!(
+            NoiseEnergy::new(2, rate, 2),
+            Err(PhyError::InvalidParameter("coding_rate"))
+        );
+    }
 }
