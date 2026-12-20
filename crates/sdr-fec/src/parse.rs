@@ -1,4 +1,6 @@
-use crate::frame::{fill_to, frame_len, require_capacity, validate_crc, HEADER_LEN, TRAILER_LEN};
+use crate::frame::{
+    fill_to, frame_len, require_capacity, validate_crc, ByteCursor, HEADER_LEN, TRAILER_LEN,
+};
 use sdr_dsp::PhyError;
 
 /// Incrementally decodes frames produced by [`crate::encode_frame`].
@@ -39,15 +41,19 @@ impl<'a> FrameParser<'a> {
     /// the rejected bytes do not provide reliable framing.
     pub fn feed(
         &mut self,
-        mut input: &[u8],
+        input: &[u8],
         output: &mut [u8],
     ) -> (usize, Result<Option<usize>, PhyError>) {
-        let supplied = input.len();
-        let result = self.parse(&mut input, output);
-        (supplied - input.len(), result)
+        let mut cursor = ByteCursor::new(input);
+        let result = self.parse(&mut cursor, output);
+        (cursor.consumed(), result)
     }
 
-    fn parse(&mut self, input: &mut &[u8], output: &mut [u8]) -> Result<Option<usize>, PhyError> {
+    fn parse(
+        &mut self,
+        input: &mut ByteCursor<'_>,
+        output: &mut [u8],
+    ) -> Result<Option<usize>, PhyError> {
         if self.filled < HEADER_LEN
             && !fill_to(&mut self.workspace[..HEADER_LEN], &mut self.filled, input)
         {
