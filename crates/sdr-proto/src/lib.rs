@@ -8,4 +8,4 @@ mod hdlc;
 pub use adsb::{
     crc24, decode_frame, ppm_bytes, preamble_at, AdsbDecoder, AdsbObservation, SAMPLES_PER_US,
 };
-pub use hdlc::crc16_hdlc;
+pub use hdlc::{crc16_hdlc, HdlcDecoder, MAX_FRAME};
