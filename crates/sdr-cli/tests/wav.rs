@@ -45,3 +45,30 @@ fn stereo_pcm(samples: &[(i16, i16)]) -> Vec<u8> {
     file.extend_from_slice(&body);
     file
 }
+
+#[test]
+fn checks_channel_order_and_scaling_with_metadata_chunks() {
+    let bytes = stereo_pcm(&[(-32768, 32767), (0, -32768), (32767, 0)]);
+    let path = write_fixture("scale", &bytes);
+    let mut reader = WavReader::open(&path, 3).expect("open fixture");
+    let mut output = [Iq32::default(); 3];
+
+    assert_eq!(reader.read(3, &mut output).expect("decode fixture"), 3);
+    assert_eq!(
+        output[0],
+        Iq32 {
+            re: -1.0,
+            im: 32767.0 / 32768.0,
+        }
+    );
+    assert_eq!(output[1], Iq32 { re: 0.0, im: -1.0 });
+    assert_eq!(
+        output[2],
+        Iq32 {
+            re: 32767.0 / 32768.0,
+            im: 0.0,
+        }
+    );
+    assert_eq!(reader.read(1, &mut output).expect("eof"), 0);
+    let _ = fs::remove_file(path);
+}
