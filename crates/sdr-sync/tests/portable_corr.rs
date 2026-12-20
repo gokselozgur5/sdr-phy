@@ -119,3 +119,37 @@ fn kernels_match_on_nearly_cancelling_complex_products() {
     ];
     assert_kernel_parity(&nearly_ref, &nearly);
 }
+
+#[test]
+fn kernels_match_on_very_small_complex_products() {
+    let tiny = f32::from_bits(1);
+    let subnormal = [
+        iq(tiny, 0.0),
+        iq(0.0, tiny),
+        iq(-tiny, tiny),
+        iq(tiny, -tiny),
+    ];
+    assert_eq!(
+        independent_score(&subnormal, &subnormal, energy(&subnormal)),
+        1.0
+    );
+    assert_kernel_parity(&subnormal, &subnormal);
+
+    let normal = f32::MIN_POSITIVE;
+    let small = [
+        iq(normal, -normal),
+        iq(-normal, normal),
+        iq(normal, normal),
+        iq(-normal, -normal),
+        iq(normal, 0.0),
+    ];
+    let rotated = [
+        iq(normal, normal),
+        iq(-normal, -normal),
+        iq(-normal, normal),
+        iq(normal, -normal),
+        iq(0.0, normal),
+    ];
+    assert_kernel_parity(&small, &small);
+    assert_kernel_parity(&small, &rotated);
+}
