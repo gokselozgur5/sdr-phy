@@ -117,3 +117,39 @@ fn channel_is_part_of_the_grouping_key() {
     assert_eq!(reasm.push(&none1, &mut out), Ok(None));
     assert_eq!(reasm.pending_groups(), 1);
 }
+
+#[test]
+fn annex_f_splits_assemble_to_the_same_bytes() {
+    let expected = pack_armor("1P000Oh1IT1svTP2r:43grwb05q4", 0);
+    let mut out = [0u8; 21];
+    let mut first = AisReassembler::new();
+    let a1 = fragment(2, 1, Some(7), Some(AisChannel::A), 0, "1P000Oh1IT1svT", 1);
+    let a2 = fragment(2, 2, Some(7), Some(AisChannel::A), 0, "P2r:43grwb05q4", 2);
+    assert_eq!(first.push(&a1, &mut out), Ok(None));
+    assert_eq!(first.push(&a2, &mut out), Ok(Some(expected.len())));
+    assert_eq!(&out[..expected.len()], expected.as_slice());
+    let mut second = AisReassembler::new();
+    let b1 = fragment(
+        2,
+        1,
+        Some(7),
+        Some(AisChannel::A),
+        0,
+        "1P000Oh1IT1svTP2r:43",
+        1,
+    );
+    let b2 = fragment(2, 2, Some(7), Some(AisChannel::A), 0, "grwb05q4", 2);
+    assert_eq!(second.push(&b1, &mut out), Ok(None));
+    assert_eq!(second.push(&b2, &mut out), Ok(Some(expected.len())));
+    assert_eq!(&out[..expected.len()], expected.as_slice());
+}
+
+#[test]
+fn fill_bits_drop_from_the_last_six_bit_stream() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 2];
+    let part = fragment(1, 1, None, Some(AisChannel::A), 2, "1P", 1);
+    assert_eq!(reasm.push(&part, &mut out), Ok(Some(2)));
+    assert_eq!(out, [0x60, 0x00]);
+    assert_eq!(pack_armor("1P", 2), vec![0x60, 0x00]);
+}
