@@ -58,6 +58,15 @@ impl IqRing {
         self.slots.len()
     }
 
+    /// Returns the published sample count currently queued.
+    ///
+    /// Unpublished grant writes are excluded. The value is in `0..=capacity`.
+    pub fn occupancy(&self) -> usize {
+        let write = self.write.load(Ordering::Acquire);
+        let read = self.read.load(Ordering::Acquire);
+        write.wrapping_sub(read)
+    }
+
     /// Seeds wrapping counters so tests can cross `usize` overflow.
     #[doc(hidden)]
     pub fn seed_counters(&self, write: usize, read: usize) {
