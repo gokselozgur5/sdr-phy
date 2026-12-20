@@ -106,6 +106,48 @@ impl HdlcDecoder {
         self.pending_len = Some(len);
         Ok(Some(len))
     }
+
+    fn take_bit(&mut self, bit: u8) -> Result<Option<usize>, PhyError> {
+        if bit > 1 {
+            return Err(PhyError::InvalidParameter("bit"));
+        }
+        if !self.in_frame {
+            self.shift = (self.shift << 1) | bit;
+            if bit == 1 {
+                self.ones = self.ones.saturating_add(1);
+                if self.ones >= 7 {
+                    self.hunt();
+                    return Err(PhyError::InvalidParameter("abort"));
+                }
+            } else {
+                self.ones = 0;
+            }
+            if self.shift == FLAG {
+                self.open_frame();
+            }
+            return Ok(None);
+        }
+        if self.nbits == MAX_BITS {
+            self.hunt();
+            return Err(PhyError::InvalidParameter("frame length"));
+        }
+        self.bits[self.nbits] = bit;
+        self.nbits += 1;
+        if bit == 1 {
+            self.ones = self.ones.saturating_add(1);
+            if self.ones >= 7 {
+                self.hunt();
+                return Err(PhyError::InvalidParameter("abort"));
+            }
+            return Ok(None);
+        }
+        let ones = self.ones;
+        self.ones = 0;
+        if ones == 6 {
+            return self.close_frame();
+        }
+        Ok(None)
+    }
 }
 
 use sdr_dsp::PhyError;
