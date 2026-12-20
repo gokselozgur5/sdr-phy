@@ -1,4 +1,4 @@
-use sdr_fec::{gf_add, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
+use sdr_fec::{gf_add, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 
 #[test]
 fn field_constants_addition_and_multiply_identities() {
@@ -34,4 +34,22 @@ fn golden_products_match_independent_reduction() {
         gf_mul(0x53, gf_add(0xCA, 0x1D)),
         gf_add(gf_mul(0x53, 0xCA), gf_mul(0x53, 0x1D))
     );
+}
+
+#[test]
+fn products_and_inverses_reject_the_dvb_field() {
+    assert_eq!(gf_mul(0x80, 0x02), 0x87);
+    assert_ne!(gf_mul(0x80, 0x02), 0x1D);
+    assert_eq!(gf_mul(0x87, 0x02), 0x89);
+    assert_ne!(gf_mul(0x87, 0x02), 0x13);
+    assert_eq!(gf_mul(0x53, 0xCA), 0xA8);
+    assert_ne!(gf_mul(0x53, 0xCA), 0x8F);
+    assert_eq!(gf_mul(0xFF, 0xFF), 0xE0);
+    assert_ne!(gf_mul(0xFF, 0xFF), 0xE2);
+    assert_eq!(gf_mul(0x1D, 0x87), 0x62);
+    assert_ne!(gf_mul(0x1D, 0x87), 0x75);
+    assert_eq!(gf_inv(0x02), Ok(0xC3));
+    assert_ne!(gf_inv(0x02), Ok(0x8E));
+    assert_eq!(gf_inv(0x87), Ok(0x77));
+    assert_ne!(gf_inv(0x87), Ok(0xB0));
 }
