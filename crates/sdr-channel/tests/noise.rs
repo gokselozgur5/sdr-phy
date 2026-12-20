@@ -76,3 +76,29 @@ fn zero_noise_is_identity_and_invalid_power_is_rejected() {
     assert_eq!(twin.process(&zeros, &mut second).unwrap(), 8);
     assert_eq!(first, second);
 }
+
+#[test]
+fn short_output_preserves_stream_state_and_reset_replays() {
+    let input = [Iq32 { re: 0.1, im: -0.2 }; 4];
+    let mut channel = AwgnChannel::new(SEED, 0.5).unwrap();
+    let mut reference = AwgnChannel::new(SEED, 0.5).unwrap();
+    let sentinel = Iq32 { re: 7.0, im: 8.0 };
+    let mut output = [sentinel; 4];
+    assert_eq!(
+        channel.process(&input, &mut output[..2]),
+        Err(PhyError::BufferTooSmall {
+            required: 4,
+            provided: 2,
+        })
+    );
+    assert_eq!(output, [sentinel; 4]);
+    assert_eq!(channel.process(&input, &mut output).unwrap(), 4);
+    let mut expected = [sentinel; 4];
+    assert_eq!(reference.process(&input, &mut expected).unwrap(), 4);
+    assert_eq!(output, expected);
+
+    channel.reset();
+    let mut replay = [sentinel; 4];
+    assert_eq!(channel.process(&input, &mut replay).unwrap(), 4);
+    assert_eq!(replay, expected);
+}
