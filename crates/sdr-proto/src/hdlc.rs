@@ -148,6 +148,49 @@ impl HdlcDecoder {
         }
         Ok(None)
     }
+
+    fn publish(
+        &mut self,
+        output: &mut [u8],
+        consumed: usize,
+    ) -> (usize, Result<Option<usize>, PhyError>) {
+        let len = self.pending_len.unwrap_or(0);
+        if output.len() < len {
+            return (
+                consumed,
+                Err(PhyError::BufferTooSmall {
+                    required: len,
+                    provided: output.len(),
+                }),
+            );
+        }
+        output[..len].copy_from_slice(&self.frame[..len]);
+        self.pending_len = None;
+        (consumed, Ok(Some(len)))
+    }
+
+    /// Consumes bits and writes at most one verified frame, including the FCS.
+    pub fn feed(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+    ) -> (usize, Result<Option<usize>, PhyError>) {
+        if self.pending_len.is_some() {
+            return self.publish(output, 0);
+        }
+        let mut consumed = 0usize;
+        while consumed < input.len() {
+            match self.take_bit(input[consumed]) {
+                Ok(Some(_)) => {
+                    consumed += 1;
+                    return self.publish(output, consumed);
+                }
+                Ok(None) => consumed += 1,
+                Err(err) => return (consumed + 1, Err(err)),
+            }
+        }
+        (consumed, Ok(None))
+    }
 }
 
 use sdr_dsp::PhyError;
