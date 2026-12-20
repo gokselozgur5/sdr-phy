@@ -1,7 +1,9 @@
 //! Exact sample-interval reads from a long interleaved IQ recording.
 
-use std::fs;
-use std::io;
+use crate::iqfile::decode_cu8_pairs;
+use sdr_dsp::Iq32;
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 /// Bytes in one interleaved unsigned eight-bit IQ pair.
@@ -70,4 +72,31 @@ pub fn require_interval_in_file(
         });
     }
     Ok(())
+}
+
+/// Reads `[start, start + count)` from a cu8 capture after seeking to `start`.
+pub fn read_interval(
+    path: impl AsRef<Path>,
+    start: u64,
+    count: u64,
+    block_samples: usize,
+) -> Result<Vec<Iq32>, CaptureSliceError> {
+    if block_samples == 0 {
+        return Err(CaptureSliceError::InvalidParameter("block_samples"));
+    }
+    let byte_offset = pair_byte_offset(start, count)?;
+    let samples = capture_sample_count(path.as_ref())?;
+    require_interval_in_file(start, count, samples)?;
+    let want = usize::try_from(count).map_err(|_| CaptureSliceError::InvalidParameter("count"))?;
+    let mut output = vec![Iq32::default(); want];
+    if want == 0 {
+        return Ok(output);
+    }
+    let mut file = File::open(path)?;
+    file.seek(SeekFrom::Start(byte_offset))?;
+    let mut bytes = vec![0u8; want * CU8_PAIR_BYTES as usize];
+    file.read_exact(&mut bytes)?;
+    decode_cu8_pairs(&bytes, &mut output)
+        .map_err(|_| CaptureSliceError::InvalidParameter("decode"))?;
+    Ok(output)
 }
