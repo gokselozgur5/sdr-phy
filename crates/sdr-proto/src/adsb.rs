@@ -161,7 +161,10 @@ impl AdsbDecoder {
             return Ok(None);
         }
         let mut first = [0u8; 1];
-        ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], 1, &mut first)?;
+        if let Err(err) = ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], 1, &mut first) {
+            self.drop_prefix(1);
+            return Err(err);
+        }
         let nbytes = if first[0] >> 3 >= 16 { 14 } else { 7 };
         let need = PREAMBLE_SAMPLES + nbytes * 16;
         if self.filled < need {
