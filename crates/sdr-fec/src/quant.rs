@@ -20,3 +20,18 @@ pub fn quantize_likelihood(llr: f32) -> Result<i8, PhyError> {
         .clamp(-SOFT_BIT_LIMIT, SOFT_BIT_LIMIT);
     Ok(scaled as i8)
 }
+
+/// Quantizes a slice of likelihoods into caller-owned output.
+///
+/// Returns the number of samples written. Unused output bytes stay untouched.
+/// Errors leave the output unchanged.
+pub fn quantize_likelihoods(llrs: &[f32], output: &mut [i8]) -> Result<usize, PhyError> {
+    crate::conv::check_output_len(llrs.len(), output.len())?;
+    if llrs.iter().any(|llr| !llr.is_finite()) {
+        return Err(PhyError::InvalidParameter("likelihood"));
+    }
+    for (dst, &llr) in output.iter_mut().zip(llrs) {
+        *dst = quantize_likelihood(llr)?;
+    }
+    Ok(llrs.len())
+}
