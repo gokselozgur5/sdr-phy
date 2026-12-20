@@ -9,6 +9,7 @@ mod iq;
 mod nco;
 mod power_sum;
 mod ring;
+mod ring_grant;
 mod rrc;
 mod vector;
 
@@ -21,5 +22,6 @@ pub use iq::Iq32;
 pub use nco::NcoMixer;
 pub use power_sum::PowerSum;
 pub use ring::IqRing;
+pub use ring_grant::IqGrant;
 pub use rrc::RrcDesign;
 pub use vector::{fir_product, FIR_VECTOR_WIDTH, FIR_VECTOR_WIDTH_WIDE};
