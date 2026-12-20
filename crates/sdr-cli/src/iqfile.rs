@@ -1,7 +1,9 @@
 //! Bounded reads of interleaved unsigned 8-bit IQ files.
 
 use sdr_dsp::Iq32;
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::Path;
 
 /// Offset-binary center used by unsigned RTL-SDR captures.
 const CU8_CENTER: f32 = 127.5;
@@ -57,4 +59,98 @@ pub fn decode_cu8_pairs(bytes: &[u8], output: &mut [Iq32]) -> Result<usize, IqFi
         };
     }
     Ok(samples)
+}
+
+/// Reads an interleaved cu8 IQ file in bounded byte chunks.
+pub struct IqFileReader {
+    file: File,
+    buffer: Vec<u8>,
+    filled: usize,
+    consumed: usize,
+    offset: u64,
+    eof: bool,
+}
+
+impl IqFileReader {
+    /// Opens `path` and reads at most `chunk_bytes` per file operation.
+    pub fn open(path: impl AsRef<Path>, chunk_bytes: usize) -> Result<Self, IqFileError> {
+        if chunk_bytes == 0 {
+            return Err(IqFileError::InvalidParameter("chunk_bytes"));
+        }
+        Ok(Self {
+            file: File::open(path)?,
+            buffer: vec![0; chunk_bytes],
+            filled: 0,
+            consumed: 0,
+            offset: 0,
+            eof: false,
+        })
+    }
+
+    /// Returns the byte offset of the next unread source byte.
+    pub fn offset(&self) -> u64 {
+        self.offset
+    }
+
+    /// Reads up to `count` samples into `output`.
+    ///
+    /// A short output leaves the file position and decoder state unchanged.
+    /// A leftover in-phase byte at end of file is rejected with its source
+    /// offset and is not given a fabricated quadrature component.
+    pub fn read(&mut self, count: usize, output: &mut [Iq32]) -> Result<usize, IqFileError> {
+        if count == 0 {
+            return Ok(0);
+        }
+        if output.len() < count {
+            return Err(IqFileError::BufferTooSmall {
+                required: count,
+                provided: output.len(),
+            });
+        }
+        let mut written = 0;
+        while written < count {
+            match self.next_sample()? {
+                Some(sample) => {
+                    output[written] = sample;
+                    written += 1;
+                }
+                None => break,
+            }
+        }
+        Ok(written)
+    }
+
+    fn next_sample(&mut self) -> Result<Option<Iq32>, IqFileError> {
+        let Some(re) = self.next_byte()? else {
+            return Ok(None);
+        };
+        match self.next_byte()? {
+            Some(im) => Ok(Some(Iq32 {
+                re: decode_cu8(re),
+                im: decode_cu8(im),
+            })),
+            None => Err(IqFileError::IncompletePair {
+                offset: self.offset - 1,
+            }),
+        }
+    }
+
+    fn next_byte(&mut self) -> Result<Option<u8>, IqFileError> {
+        if self.consumed == self.filled {
+            if self.eof {
+                return Ok(None);
+            }
+            let n = self.file.read(&mut self.buffer)?;
+            self.filled = n;
+            self.consumed = 0;
+            if n == 0 {
+                self.eof = true;
+                return Ok(None);
+            }
+        }
+        let byte = self.buffer[self.consumed];
+        self.consumed += 1;
+        self.offset += 1;
+        Ok(Some(byte))
+    }
 }
