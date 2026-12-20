@@ -378,3 +378,39 @@ pub fn run_sweep(spec: SweepSpec) -> Result<Vec<PointReport>, BerError> {
     }
     Ok(reports)
 }
+
+/// Formats one point as `seed modulation errors bits` plus a newline.
+pub fn format_report(report: PointReport) -> String {
+    format!(
+        "{} {} {} {}\n",
+        report.seed,
+        report.modulation.as_str(),
+        report.errors,
+        report.bits
+    )
+}
+
+/// Serializes every point in sweep order. An empty report is rejected.
+pub fn report_bytes(reports: &[PointReport]) -> Result<Vec<u8>, BerError> {
+    if reports.is_empty() {
+        return Err(BerError::EmptySweep);
+    }
+    let mut out = Vec::new();
+    for report in reports {
+        out.extend_from_slice(format_report(*report).as_bytes());
+    }
+    Ok(out)
+}
+
+/// Writes canonical report bytes. A short output leaves `output` unchanged.
+pub fn write_reports(reports: &[PointReport], output: &mut [u8]) -> Result<usize, BerError> {
+    let bytes = report_bytes(reports)?;
+    if output.len() < bytes.len() {
+        return Err(BerError::BufferTooSmall {
+            required: bytes.len(),
+            provided: output.len(),
+        });
+    }
+    output[..bytes.len()].copy_from_slice(&bytes);
+    Ok(bytes.len())
+}
