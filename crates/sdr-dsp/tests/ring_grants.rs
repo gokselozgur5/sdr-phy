@@ -1,4 +1,4 @@
-use sdr_dsp::{Iq32, IqRing};
+use sdr_dsp::{Iq32, IqRing, PhyError};
 
 fn sample(index: u32) -> Iq32 {
     Iq32 {
@@ -144,4 +144,35 @@ fn abandoned_grant_stays_invisible(use_commit_zero: bool) {
 fn abandoned_reservation_stays_invisible_and_overspan_commit_is_rejected() {
     abandoned_grant_stays_invisible(false);
     abandoned_grant_stays_invisible(true);
+    overspan_commit_keeps_the_grant_live();
+}
+
+fn overspan_commit_keeps_the_grant_live() {
+    let ring = IqRing::new(3).expect("capacity");
+    let mut grant = ring.grant(2).expect("grant");
+    grant.write(0, sample(1)).expect("write");
+    grant.write(1, sample(2)).expect("write");
+    assert_eq!(
+        grant.commit(3),
+        Err(PhyError::InvalidParameter("commit length"))
+    );
+    let mut out = [SENTINEL; 2];
+    assert_eq!(ring.pop(&mut out), 0);
+    grant.commit(2).expect("retry");
+    assert_eq!(ring.pop(&mut out), 2);
+    assert_eq!(out, [sample(1), sample(2)]);
+
+    let wrap = IqRing::new(4).expect("capacity");
+    assert_eq!(wrap.push(&[sample(1), sample(2), sample(3)]), 3);
+    let mut skip = [SENTINEL; 2];
+    assert_eq!(wrap.pop(&mut skip), 2);
+    let mut wrapped = wrap.grant(3).expect("grant");
+    wrapped.write(0, sample(4)).expect("write");
+    wrapped.write(1, sample(5)).expect("write");
+    wrapped.write(2, sample(6)).expect("write");
+    assert_eq!(
+        wrapped.commit(wrapped.len() + 1),
+        Err(PhyError::InvalidParameter("commit length"))
+    );
+    wrapped.commit(3).expect("commit");
 }
