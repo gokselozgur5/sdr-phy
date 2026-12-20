@@ -65,3 +65,35 @@ impl Modulation {
         }
     }
 }
+
+/// Inclusive Eb/N0 sweep with a shared seed and stop limits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SweepSpec {
+    /// Seed for payload bits. Noise uses the following stream word.
+    pub seed: u64,
+    /// Constellation measured at every point.
+    pub modulation: Modulation,
+    /// First Eb/N0 point in decibels.
+    pub start_db: f64,
+    /// Last Eb/N0 point in decibels.
+    pub stop_db: f64,
+    /// Positive step between points in decibels.
+    pub step_db: f64,
+    /// Maximum bits counted at each point.
+    pub max_bits: u64,
+    /// Stop a point after this many errors.
+    pub max_errors: u64,
+}
+
+/// One completed sweep point in canonical report order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointReport {
+    /// Seed used for this point.
+    pub seed: u64,
+    /// Modulation used for this point.
+    pub modulation: Modulation,
+    /// Observed bit errors.
+    pub errors: u64,
+    /// Bits counted at this point.
+    pub bits: u64,
+}
