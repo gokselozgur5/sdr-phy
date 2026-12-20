@@ -1,7 +1,7 @@
 //! Local IQ byte-stream reader with cancellation and drain.
 
 use sdr_dsp::Iq32;
-use std::io;
+use std::io::{self, Read};
 
 /// Offset-binary center used by unsigned RTL-SDR captures.
 const CU8_CENTER: f32 = 127.5;
@@ -68,5 +68,41 @@ fn decode_record(format: PipeFormat, bytes: &[u8]) -> Iq32 {
                 im: f32::from(im) / 32768.0,
             }
         }
+    }
+}
+
+/// Reads complete IQ records from a local byte source.
+pub struct PipeReader<R> {
+    source: R,
+    format: PipeFormat,
+    pending: [u8; 4],
+    pending_len: usize,
+    accepted: usize,
+    offset: u64,
+    eof: bool,
+}
+
+impl<R: Read> PipeReader<R> {
+    /// Wraps `source` and decodes records in `format`.
+    pub fn new(source: R, format: PipeFormat) -> Self {
+        Self {
+            source,
+            format,
+            pending: [0; 4],
+            pending_len: 0,
+            accepted: 0,
+            offset: 0,
+            eof: false,
+        }
+    }
+
+    /// Returns the number of full records written to a caller buffer.
+    pub fn accepted(&self) -> usize {
+        self.accepted
+    }
+
+    /// Returns the byte offset of the next unread source byte.
+    pub fn offset(&self) -> u64 {
+        self.offset
     }
 }
