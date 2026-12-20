@@ -162,4 +162,36 @@ impl Ax25Decoder {
         self.pending = None;
         (consumed, Ok(Some(1)))
     }
+
+    fn close_packet(&mut self, len: usize) -> Result<Ax25Observation, PhyError> {
+        if len < 2 {
+            return Err(PhyError::InvalidParameter("frame length"));
+        }
+        decode_ax25(&self.frame[..len - 2])
+    }
+
+    /// Consumes HDLC bits and writes at most one AX.25 observation.
+    pub fn feed(
+        &mut self,
+        input: &[u8],
+        output: &mut [Ax25Observation],
+    ) -> (usize, Result<Option<usize>, PhyError>) {
+        if let Some(obs) = self.pending {
+            return self.publish(obs, output, 0);
+        }
+        match self.take_frame() {
+            Ok(Some(obs)) => return self.publish(obs, output, 0),
+            Ok(None) => {}
+            Err(err) => return (0, Err(err)),
+        }
+        let (used, result) = self.hdlc.feed(input, &mut self.frame);
+        match result {
+            Ok(Some(len)) => match self.close_packet(len) {
+                Ok(obs) => self.publish(obs, output, used),
+                Err(err) => (used, Err(err)),
+            },
+            Ok(None) => (used, Ok(None)),
+            Err(err) => (used, Err(err)),
+        }
+    }
 }
