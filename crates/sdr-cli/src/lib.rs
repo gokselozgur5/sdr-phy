@@ -3,5 +3,3 @@
 #![forbid(unsafe_code)]
 
 pub mod iqfile;
-
-pub mod iqfile;
