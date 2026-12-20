@@ -89,3 +89,24 @@ fn scalar_fallback_and_vector_tails_match_the_reference() {
     close(fir_product(&taps, &window, FIR_VECTOR_WIDTH), expected);
     close(fir_product(&taps, &window, FIR_VECTOR_WIDTH_WIDE), expected);
 }
+
+#[test]
+fn short_output_preserves_vector_fir_stream_state() {
+    let taps = [0.5, -0.25, 0.125, 0.75, -0.5];
+    let mut fir = Fir::new(&taps).unwrap();
+    let mut reference = Fir::new(&taps).unwrap();
+    let mut primed = [Iq32::default(); 1];
+    assert_eq!(fir.process(&[sample(0)], &mut primed), Ok(1));
+    assert_eq!(reference.process(&[sample(0)], &mut primed), Ok(1));
+
+    let mut output = [sample(99)];
+    assert!(fir.process(&[sample(1), sample(2)], &mut output).is_err());
+    assert_eq!(output, [sample(99)]);
+
+    let zeros = [Iq32::default(); 5];
+    let mut actual = zeros;
+    let mut expected = zeros;
+    assert_eq!(fir.process(&zeros, &mut actual), Ok(5));
+    assert_eq!(reference.process(&zeros, &mut expected), Ok(5));
+    assert_eq!(actual, expected);
+}
