@@ -121,6 +121,7 @@ pub fn convert_pairs(
 }
 
 /// Streaming normalizer that keeps a pending half pair across calls.
+#[derive(Debug)]
 pub struct FormatConverter {
     format: IqSampleFormat,
     order: ByteOrder,
