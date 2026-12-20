@@ -36,6 +36,8 @@ pub struct IqRing {
     read_pos: AtomicUsize,
     grant_live: AtomicBool,
     high_water: AtomicUsize,
+    accepted: AtomicUsize,
+    rejected: AtomicUsize,
 }
 
 impl IqRing {
@@ -52,6 +54,8 @@ impl IqRing {
             read_pos: AtomicUsize::new(0),
             grant_live: AtomicBool::new(false),
             high_water: AtomicUsize::new(0),
+            accepted: AtomicUsize::new(0),
+            rejected: AtomicUsize::new(0),
         })
     }
 
@@ -79,6 +83,22 @@ impl IqRing {
             .fetch_max(self.occupancy(), Ordering::Relaxed);
     }
 
+    /// Returns the cumulative count of samples accepted by the producer.
+    pub fn accepted(&self) -> usize {
+        self.accepted.load(Ordering::Relaxed)
+    }
+
+    /// Returns the cumulative count of samples rejected by the producer.
+    pub fn rejected(&self) -> usize {
+        self.rejected.load(Ordering::Relaxed)
+    }
+
+    fn note_flow(&self, accepted: usize, offered: usize) {
+        self.accepted.fetch_add(accepted, Ordering::Relaxed);
+        self.rejected
+            .fetch_add(offered.saturating_sub(accepted), Ordering::Relaxed);
+    }
+
     /// Seeds wrapping counters so tests can cross `usize` overflow.
     #[doc(hidden)]
     pub fn seed_counters(&self, write: usize, read: usize) {
@@ -92,6 +112,7 @@ impl IqRing {
     /// Returns the accepted count.
     pub fn push(&self, samples: &[Iq32]) -> usize {
         if self.grant_live.load(Ordering::Relaxed) {
+            self.note_flow(0, samples.len());
             return 0;
         }
         let read = self.read.load(Ordering::Acquire);
@@ -109,6 +130,7 @@ impl IqRing {
         self.write
             .store(write.wrapping_add(accepted), Ordering::Release);
         self.note_high_water();
+        self.note_flow(accepted, samples.len());
         accepted
     }
 
