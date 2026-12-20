@@ -1,7 +1,7 @@
 use sdr_dsp::PhyError;
 use sdr_fec::{
-    encode_rs, GF_FIELD_POLY, GF_PRIMITIVE, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM,
-    RS_T,
+    encode_rs, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N,
+    RS_PRIM, RS_T,
 };
 
 const GENERATOR: [u8; 33] = [
@@ -127,4 +127,43 @@ fn rejects_inconsistent_lengths_and_retries_after_short_output() {
     assert_eq!(encode_rs(&info, &mut retry), Ok(255));
     assert_eq!(&retry[..223], &info);
     assert_eq!(&retry[223..], &GOLDEN_PARITY);
+}
+
+fn alpha_pow(exp: u16) -> u8 {
+    let mut value = 1u8;
+    for _ in 0..exp {
+        value = gf_mul(value, 0x02);
+    }
+    value
+}
+
+fn locked_root(i: u16) -> u8 {
+    alpha_pow((11 * (112 + i)) % 255)
+}
+
+fn syndrome_bytes(codeword: &[u8]) -> [u8; 32] {
+    let mut syndromes = [0u8; 32];
+    for (i, slot) in syndromes.iter_mut().enumerate() {
+        let root = locked_root(i as u16);
+        let mut acc = 0u8;
+        for &byte in codeword {
+            acc = gf_mul(acc, root) ^ byte;
+        }
+        *slot = acc;
+    }
+    syndromes
+}
+
+#[test]
+fn evaluates_all_syndromes_on_encoded_output() {
+    let info = counting_info();
+    let mut output = [0u8; 255];
+    assert_eq!(encode_rs(&info, &mut output), Ok(255));
+    assert_eq!(syndrome_bytes(&output), [0; 32]);
+
+    output[0] ^= 1;
+    assert_ne!(syndrome_bytes(&output), [0; 32]);
+    assert_eq!(encode_rs(&info, &mut output), Ok(255));
+    output[254] ^= 0x80;
+    assert_ne!(syndrome_bytes(&output), [0; 32]);
 }
