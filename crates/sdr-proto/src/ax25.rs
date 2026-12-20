@@ -18,3 +18,18 @@ pub struct Ax25Observation {
     pub payload_len: u16,
     pub payload: [u8; AX25_MAX_INFO + 1],
 }
+
+fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
+    if raw.len() < ADDRESS_LEN {
+        return Err(PhyError::InvalidParameter("address"));
+    }
+    let mut callsign = [b' '; 6];
+    for i in 0..6 {
+        if raw[i] & 1 != 0 {
+            return Err(PhyError::InvalidParameter("address"));
+        }
+        callsign[i] = raw[i] >> 1;
+    }
+    let ssid = (raw[6] >> 1) & 0x0f;
+    Ok((callsign, ssid, raw[6] & 1 == 1))
+}
