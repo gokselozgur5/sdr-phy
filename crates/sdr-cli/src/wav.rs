@@ -124,6 +124,7 @@ pub fn decode_pcm_frame(frame: [u8; 4]) -> Iq32 {
 }
 
 /// Reads stereo PCM WAV samples in bounded byte chunks.
+#[derive(Debug)]
 pub struct WavReader {
     file: File,
     buffer: Vec<u8>,
