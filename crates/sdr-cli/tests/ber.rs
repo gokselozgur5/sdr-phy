@@ -1,4 +1,7 @@
-use sdr_cli::ber::{format_report, run_cli, run_sweep, Modulation, SweepSpec};
+use sdr_cli::ber::{
+    count_errors, expand_sweep, format_report, report_bytes, run_cli, run_sweep, BerError,
+    Modulation, SweepSpec,
+};
 
 fn small_sweep() -> SweepSpec {
     SweepSpec {
@@ -40,4 +43,30 @@ fn writes_seed_modulation_errors_and_bits_in_stable_order() {
         expected.extend_from_slice(format_report(*report).as_bytes());
     }
     assert_eq!(cli, expected);
+}
+
+#[test]
+fn rejects_empty_sweeps_impossible_ranges_and_missing_samples() {
+    let mut reversed = small_sweep();
+    reversed.start_db = 8.0;
+    reversed.stop_db = 0.0;
+    assert_eq!(expand_sweep(reversed), Err(BerError::ImpossibleRange));
+
+    let mut zero_step = small_sweep();
+    zero_step.step_db = 0.0;
+    assert_eq!(expand_sweep(zero_step), Err(BerError::ImpossibleRange));
+
+    let mut zero_bits = small_sweep();
+    zero_bits.max_bits = 0;
+    assert_eq!(expand_sweep(zero_bits), Err(BerError::ImpossibleRange));
+    assert_eq!(report_bytes(&[]), Err(BerError::EmptySweep));
+
+    assert_eq!(
+        count_errors(&[0, 1, 0, 1], &[0, 1]),
+        Err(BerError::MissingSamples {
+            expected: 4,
+            provided: 2,
+        })
+    );
+    assert_eq!(count_errors(&[0, 1, 1], &[0, 1, 1]), Ok(0));
 }
