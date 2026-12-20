@@ -2,5 +2,6 @@
 
 #![forbid(unsafe_code)]
 
+pub mod format_convert;
 pub mod iqfile;
 pub mod pipe;
