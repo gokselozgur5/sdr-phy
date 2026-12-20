@@ -1,3 +1,4 @@
+use sdr_dsp::PhyError;
 use sdr_fec::{gf_add, gf_div, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 
 #[test]
@@ -85,4 +86,17 @@ fn golden_inverses_and_division() {
     assert_eq!(gf_div(0x87, 0x01), Ok(0x87));
     assert_eq!(gf_div(0xFF, 0xFF), Ok(0x01));
     assert_eq!(gf_div(0xA8, 0xCA), Ok(0x53));
+}
+
+#[test]
+fn field_polynomial_and_division_by_zero() {
+    assert_eq!(GF_FIELD_POLY, 0x187);
+    assert_eq!(GF_PRIMITIVE, 0x02);
+    assert_eq!(gf_mul(0x80, 0x02), 0x87);
+    let zero = Err(PhyError::InvalidParameter("division by zero"));
+    assert_eq!(gf_inv(0x00), zero);
+    assert_eq!(gf_div(0x00, 0x00), zero);
+    assert_eq!(gf_div(0x01, 0x00), zero);
+    assert_eq!(gf_div(0x53, 0x00), zero);
+    assert_eq!(gf_div(0xFF, 0x00), zero);
 }
