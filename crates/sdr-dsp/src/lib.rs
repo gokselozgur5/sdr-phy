@@ -6,6 +6,7 @@ mod fir;
 mod interp;
 mod iq;
 mod nco;
+mod ring;
 mod rrc;
 
 pub use block::{DspBlock, PhyError};
@@ -14,4 +15,5 @@ pub use fir::Fir;
 pub use interp::Interpolator;
 pub use iq::Iq32;
 pub use nco::NcoMixer;
+pub use ring::IqRing;
 pub use rrc::RrcDesign;
