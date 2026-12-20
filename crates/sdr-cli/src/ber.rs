@@ -2,8 +2,10 @@
 
 use sdr_channel::noise::AwgnChannel;
 use sdr_channel::random::RandomSource;
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 use sdr_mod::{Psk, Qam16};
+
+const CHUNK_SYMBOLS: usize = 32;
 
 fn noise_seed(seed: u64) -> u64 {
     seed.wrapping_add(1)
@@ -276,4 +278,45 @@ pub fn decide_payload(
     let count = demap_chunk(modulation, symbols, noise_var, &mut llrs)?;
     decide(&llrs[..count], bits)?;
     Ok(count)
+}
+
+fn measure_chunk(
+    modulation: Modulation,
+    bits_rng: &mut RandomSource,
+    channel: &mut AwgnChannel,
+    noise_var: f32,
+    chunk_bits: usize,
+) -> Result<u64, BerError> {
+    let mut tx = [0_u8; CHUNK_SYMBOLS * 4];
+    let mut decided = [0_u8; CHUNK_SYMBOLS * 4];
+    let mut symbols = [Iq32::default(); CHUNK_SYMBOLS];
+    let mut noisy = [Iq32::default(); CHUNK_SYMBOLS];
+    fill_bits(bits_rng, &mut tx[..chunk_bits]);
+    let nsym = map_chunk(modulation, &tx[..chunk_bits], &mut symbols)?;
+    let produced = channel.process(&symbols[..nsym], &mut noisy)?;
+    if produced != nsym {
+        return Err(BerError::MissingSamples {
+            expected: nsym,
+            provided: produced,
+        });
+    }
+    let decided_bits = decide_payload(modulation, &noisy[..produced], noise_var, &mut decided)?;
+    if decided_bits != chunk_bits {
+        return Err(BerError::MissingSamples {
+            expected: chunk_bits,
+            provided: decided_bits,
+        });
+    }
+    count_errors(&tx[..chunk_bits], &decided[..chunk_bits])
+}
+
+/// Measures one seeded AWGN chunk and returns the error count.
+pub fn measure_awgn_chunk(
+    modulation: Modulation,
+    bits_rng: &mut RandomSource,
+    channel: &mut AwgnChannel,
+    noise_var: f32,
+    chunk_bits: usize,
+) -> Result<u64, BerError> {
+    measure_chunk(modulation, bits_rng, channel, noise_var, chunk_bits)
 }
