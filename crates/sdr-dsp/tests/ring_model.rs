@@ -80,3 +80,52 @@ fn ring_matches_model_on_one_short_schedule() {
     compare_push(&ring, &mut model, &mut produced, 2);
     compare_pop(&ring, &mut model, 3);
 }
+
+#[derive(Clone, Copy, Debug)]
+enum Op {
+    Push(usize),
+    Pop(usize),
+}
+
+fn schedules(max_len: usize, max_request: usize) -> Vec<Vec<usize>> {
+    let mut all = vec![Vec::new()];
+    let mut layer = vec![Vec::new()];
+    for _ in 0..max_len {
+        let mut next = Vec::new();
+        for prefix in &layer {
+            for request in 0..=max_request {
+                let mut item = prefix.clone();
+                item.push(request);
+                next.push(item);
+            }
+        }
+        all.extend(next.iter().cloned());
+        layer = next;
+    }
+    all
+}
+
+fn interleavings(producer: &[usize], consumer: &[usize]) -> Vec<Vec<Op>> {
+    match (producer.split_first(), consumer.split_first()) {
+        (None, None) => vec![Vec::new()],
+        (Some((&push, rest)), None) => with_head(Op::Push(push), interleavings(rest, consumer)),
+        (None, Some((&pop, rest))) => with_head(Op::Pop(pop), interleavings(producer, rest)),
+        (Some((&push, prest)), Some((&pop, crest))) => {
+            let mut out = with_head(Op::Push(push), interleavings(prest, consumer));
+            out.extend(with_head(Op::Pop(pop), interleavings(producer, crest)));
+            out
+        }
+    }
+}
+
+fn with_head(op: Op, mut tails: Vec<Vec<Op>>) -> Vec<Vec<Op>> {
+    tails.iter_mut().for_each(|tail| tail.insert(0, op));
+    tails
+}
+
+#[test]
+fn short_schedules_cover_push_pop_interleavings() {
+    assert_eq!(schedules(1, 1).len(), 3);
+    assert!(matches!(interleavings(&[1], &[2])[1][0], Op::Pop(2)));
+    assert!(matches!(interleavings(&[1], &[2])[0][0], Op::Push(1)));
+}
