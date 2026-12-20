@@ -22,6 +22,18 @@ fn pack_lsb(bits: &[u8]) -> Vec<u8> {
     bytes
 }
 
+fn crc16_x25(bytes: &[u8]) -> u16 {
+    let mut crc = 0xffffu16;
+    for &byte in bytes {
+        crc ^= u16::from(byte);
+        for _ in 0..8 {
+            let mask = 0u16.wrapping_sub(crc & 1);
+            crc = (crc >> 1) ^ (0x8408 & mask);
+        }
+    }
+    !crc
+}
+
 #[test]
 fn published_payload_packs_168_lsb_first_bits() {
     let bits = armor_bits(PAYLOAD);
@@ -30,4 +42,6 @@ fn published_payload_packs_168_lsb_first_bits() {
     let bytes = pack_lsb(&bits);
     assert_eq!(bytes.len(), 21);
     assert_eq!(bytes[0], 0x20);
+    assert_eq!(crc16_x25(&bytes), 0x2fe6);
+    assert_eq!(crc16_x25(b"123456789"), 0x906e);
 }
