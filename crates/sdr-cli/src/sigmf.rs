@@ -145,3 +145,19 @@ pub fn split_interval(
     }
     Ok(segments)
 }
+
+/// Copies the requested samples and returns their split capture metadata.
+pub fn select_interval(
+    meta: &RecordingMeta,
+    samples: &[Iq32],
+    start: u64,
+    count: u64,
+) -> Result<SelectedInterval, SigmfError> {
+    let segments = split_interval(meta, samples.len() as u64, start, count)?;
+    let begin = usize::try_from(start).map_err(|_| SigmfError::InvalidParameter("interval"))?;
+    let len = usize::try_from(count).map_err(|_| SigmfError::InvalidParameter("interval"))?;
+    Ok(SelectedInterval {
+        samples: samples[begin..begin + len].to_vec(),
+        segments,
+    })
+}
