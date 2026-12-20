@@ -1,5 +1,5 @@
 use crate::{Iq32, PhyError};
-use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 struct Slot {
     re: AtomicU32,
@@ -34,6 +34,7 @@ pub struct IqRing {
     read: AtomicUsize,
     write_pos: AtomicUsize,
     read_pos: AtomicUsize,
+    grant_live: AtomicBool,
 }
 
 impl IqRing {
@@ -48,6 +49,7 @@ impl IqRing {
             read: AtomicUsize::new(0),
             write_pos: AtomicUsize::new(0),
             read_pos: AtomicUsize::new(0),
+            grant_live: AtomicBool::new(false),
         })
     }
 
@@ -68,6 +70,9 @@ impl IqRing {
     /// A full ring accepts none. Unread samples are never overwritten.
     /// Returns the accepted count.
     pub fn push(&self, samples: &[Iq32]) -> usize {
+        if self.grant_live.load(Ordering::Relaxed) {
+            return 0;
+        }
         let read = self.read.load(Ordering::Acquire);
         let write = self.write.load(Ordering::Relaxed);
         let write_pos = self.write_pos.load(Ordering::Relaxed);
@@ -104,5 +109,37 @@ impl IqRing {
             .store((read_pos + taken) % capacity, Ordering::Relaxed);
         self.read.store(read.wrapping_add(taken), Ordering::Release);
         taken
+    }
+
+    pub(crate) fn grant_is_live(&self) -> bool {
+        self.grant_live.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_grant_live(&self, live: bool) {
+        self.grant_live.store(live, Ordering::Relaxed);
+    }
+
+    pub(crate) fn published_free(&self) -> usize {
+        let read = self.read.load(Ordering::Acquire);
+        let write = self.write.load(Ordering::Relaxed);
+        self.capacity() - write.wrapping_sub(read)
+    }
+
+    pub(crate) fn current_write_pos(&self) -> usize {
+        self.write_pos.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn store_reserved(&self, write_pos: usize, offset: usize, sample: Iq32) {
+        let index = (write_pos + offset) % self.capacity();
+        self.slots[index].store(sample);
+    }
+
+    pub(crate) fn publish_prefix(&self, count: usize) {
+        let write_pos = self.write_pos.load(Ordering::Relaxed);
+        let write = self.write.load(Ordering::Relaxed);
+        self.write_pos
+            .store((write_pos + count) % self.capacity(), Ordering::Relaxed);
+        self.write
+            .store(write.wrapping_add(count), Ordering::Release);
     }
 }
