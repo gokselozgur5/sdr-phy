@@ -93,6 +93,26 @@ impl RsParityEncoder {
         Ok(info.len())
     }
 
+    /// Writes the 32 parity bytes of a completed 223-byte block.
+    ///
+    /// Requires exactly 223 absorbed information bytes since the last clear.
+    /// Success returns 32. Any unused output suffix remains untouched.
+    /// The register stays intact, so a later `finalize` on the same instance
+    /// writes the same 32 bytes until `reset`.
+    pub fn finalize(&self, output: &mut [u8]) -> Result<usize, PhyError> {
+        if self.filled != RS_K {
+            return Err(PhyError::InvalidParameter("information length"));
+        }
+        if output.len() < RS_2T {
+            return Err(PhyError::BufferTooSmall {
+                required: RS_2T,
+                provided: output.len(),
+            });
+        }
+        output[..RS_2T].copy_from_slice(&self.remainder);
+        Ok(RS_2T)
+    }
+
     /// Clears the parity register and the filled count.
     pub fn reset(&mut self) {
         *self = Self::default();
