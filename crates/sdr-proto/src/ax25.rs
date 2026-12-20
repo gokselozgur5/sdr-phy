@@ -35,7 +35,16 @@ fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
     Ok((callsign, ssid, raw[6] & 1 == 1))
 }
 
-fn parse_addresses(data: &[u8]) -> Result<([u8; 6], u8, [u8; 6], u8, u8, usize), PhyError> {
+struct ParsedAddresses {
+    destination: [u8; 6],
+    dest_ssid: u8,
+    source: [u8; 6],
+    source_ssid: u8,
+    count: u8,
+    offset: usize,
+}
+
+fn parse_addresses(data: &[u8]) -> Result<ParsedAddresses, PhyError> {
     let mut offset = 0usize;
     let mut count = 0usize;
     let mut destination = [b' '; 6];
@@ -66,36 +75,35 @@ fn parse_addresses(data: &[u8]) -> Result<([u8; 6], u8, [u8; 6], u8, u8, usize),
     if count < 2 {
         return Err(PhyError::InvalidParameter("address count"));
     }
-    Ok((
+    Ok(ParsedAddresses {
         destination,
         dest_ssid,
         source,
         source_ssid,
-        count as u8,
+        count: count as u8,
         offset,
-    ))
+    })
 }
 
 /// Parses destination, source, control, and payload from a destuffed AX.25 packet.
 pub fn decode_ax25(packet: &[u8]) -> Result<Ax25Observation, PhyError> {
-    let (destination, dest_ssid, source, source_ssid, address_count, offset) =
-        parse_addresses(packet)?;
-    if offset >= packet.len() {
+    let parsed = parse_addresses(packet)?;
+    if parsed.offset >= packet.len() {
         return Err(PhyError::InvalidParameter("control"));
     }
-    let control = packet[offset];
-    let payload_bytes = &packet[offset + 1..];
+    let control = packet[parsed.offset];
+    let payload_bytes = &packet[parsed.offset + 1..];
     if payload_bytes.len() > AX25_MAX_INFO + 1 {
         return Err(PhyError::InvalidParameter("payload"));
     }
     let mut payload = [0u8; AX25_MAX_INFO + 1];
     payload[..payload_bytes.len()].copy_from_slice(payload_bytes);
     Ok(Ax25Observation {
-        destination,
-        dest_ssid,
-        source,
-        source_ssid,
-        address_count,
+        destination: parsed.destination,
+        dest_ssid: parsed.dest_ssid,
+        source: parsed.source,
+        source_ssid: parsed.source_ssid,
+        address_count: parsed.count,
         control,
         payload_len: payload_bytes.len() as u16,
         payload,
