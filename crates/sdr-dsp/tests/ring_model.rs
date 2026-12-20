@@ -51,23 +51,40 @@ fn reference_model_keeps_fifo_and_capacity() {
     assert_eq!(out, [sample(1), sample(2)]);
 }
 
-fn compare_push(ring: &IqRing, model: &mut Model, produced: &mut u32, count: usize) {
+fn compare_push(
+    ring: &IqRing,
+    model: &mut Model,
+    produced: &mut u32,
+    count: usize,
+) -> Result<(), String> {
     let incoming: Vec<_> = (0..count)
         .map(|offset| sample(*produced + offset as u32))
         .collect();
     let ring_accepted = ring.push(&incoming);
     let model_accepted = model.push(&incoming);
-    assert_eq!(ring_accepted, model_accepted, "push request {count}");
+    if ring_accepted != model_accepted {
+        return Err(format!(
+            "accepted {ring_accepted} != {model_accepted} for push {count}"
+        ));
+    }
     *produced += ring_accepted as u32;
+    Ok(())
 }
 
-fn compare_pop(ring: &IqRing, model: &mut Model, count: usize) {
+fn compare_pop(ring: &IqRing, model: &mut Model, count: usize) -> Result<(), String> {
     let mut ring_out = vec![SENTINEL; count];
     let mut model_out = vec![SENTINEL; count];
     let ring_taken = ring.pop(&mut ring_out);
     let model_taken = model.pop(&mut model_out);
-    assert_eq!(ring_taken, model_taken, "pop request {count}");
-    assert_eq!(ring_out, model_out, "FIFO order for pop request {count}");
+    if ring_taken != model_taken {
+        return Err(format!(
+            "taken {ring_taken} != {model_taken} for pop {count}"
+        ));
+    }
+    if ring_out != model_out {
+        return Err(format!("FIFO mismatch for pop {count}"));
+    }
+    Ok(())
 }
 
 #[test]
@@ -75,10 +92,10 @@ fn ring_matches_model_on_one_short_schedule() {
     let ring = IqRing::new(2).expect("capacity");
     let mut model = Model::new(2);
     let mut produced = 0;
-    compare_push(&ring, &mut model, &mut produced, 3);
-    compare_pop(&ring, &mut model, 1);
-    compare_push(&ring, &mut model, &mut produced, 2);
-    compare_pop(&ring, &mut model, 3);
+    compare_push(&ring, &mut model, &mut produced, 3).expect("push");
+    compare_pop(&ring, &mut model, 1).expect("pop");
+    compare_push(&ring, &mut model, &mut produced, 2).expect("push");
+    compare_pop(&ring, &mut model, 3).expect("pop");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -136,11 +153,11 @@ fn replay(capacity: usize, ops: &[Op]) {
     let mut produced = 0;
     for &op in ops {
         match op {
-            Op::Push(count) => compare_push(&ring, &mut model, &mut produced, count),
-            Op::Pop(count) => compare_pop(&ring, &mut model, count),
+            Op::Push(count) => compare_push(&ring, &mut model, &mut produced, count).expect("push"),
+            Op::Pop(count) => compare_pop(&ring, &mut model, count).expect("pop"),
         }
     }
-    compare_pop(&ring, &mut model, capacity);
+    compare_pop(&ring, &mut model, capacity).expect("drain");
 }
 
 #[test]
@@ -172,10 +189,11 @@ fn fifo_and_accepted_counts_hold_through_counter_wraparound() {
                 &mut model,
                 &mut produced,
                 push_pace[step % push_pace.len()],
-            );
-            compare_pop(&ring, &mut model, pop_pace[step % pop_pace.len()]);
+            )
+            .expect("push");
+            compare_pop(&ring, &mut model, pop_pace[step % pop_pace.len()]).expect("pop");
         }
-        compare_pop(&ring, &mut model, capacity);
+        compare_pop(&ring, &mut model, capacity).expect("drain");
         assert!(
             produced as usize > capacity * 8,
             "capacity {capacity} produced {produced}, expected repeated wraparound"
