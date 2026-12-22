@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Fft, Iq32, RealSpectrum};
+use sdr_dsp::{DspBlock, Fft, Iq32, PhyError, RealSpectrum};
 
 #[test]
 fn packs_positive_bins_and_reconstructs_the_full_transform() {
@@ -22,4 +22,50 @@ fn packs_positive_bins_and_reconstructs_the_full_transform() {
 
     assert_eq!(packed, full[..3]);
     assert_eq!([dc, positive, nyquist, positive.conj()], full);
+}
+
+#[test]
+fn validates_lengths_and_preserves_output_outside_written_bins() {
+    for invalid in [0, 3] {
+        assert!(matches!(
+            RealSpectrum::new(invalid),
+            Err(PhyError::InvalidParameter("length"))
+        ));
+    }
+
+    let sentinel = Iq32 { re: 8.0, im: 9.0 };
+    let mut output = [sentinel; 3];
+    let mut spectrum = RealSpectrum::new(2).unwrap();
+    assert_eq!(
+        spectrum.process(&[1.0], &mut output),
+        Err(PhyError::InvalidParameter("length"))
+    );
+    assert_eq!(
+        spectrum.process(&[3.0, 2.0], &mut output[..1]),
+        Err(PhyError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        })
+    );
+    assert_eq!(output, [sentinel; 3]);
+
+    assert_eq!(spectrum.process(&[3.0, 2.0], &mut output), Ok(2));
+    assert_eq!(
+        output,
+        [
+            Iq32 { re: 5.0, im: 0.0 },
+            Iq32 { re: 1.0, im: 0.0 },
+            sentinel
+        ]
+    );
+    assert_eq!(spectrum.process(&[0.0; 2], &mut output), Ok(2));
+    assert_eq!(output[..2], [Iq32::default(); 2]);
+}
+
+#[test]
+fn one_sample_produces_only_dc() {
+    let mut spectrum = RealSpectrum::new(1).unwrap();
+    let mut output = [Iq32::default(); 1];
+    assert_eq!(spectrum.process(&[-2.0], &mut output), Ok(1));
+    assert_eq!(output, [Iq32 { re: -2.0, im: 0.0 }]);
 }
