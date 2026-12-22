@@ -424,6 +424,10 @@ fn parse_f64(value: &str, name: &'static str) -> Result<f64, BerError> {
 }
 
 pub fn parse_cli(args: &[&str]) -> Result<SweepSpec, BerError> {
+    parse_args(args, false).map(|(spec, _)| spec)
+}
+
+fn parse_args(args: &[&str], allow_target: bool) -> Result<(SweepSpec, Option<f64>), BerError> {
     if args.first().copied() != Some("ber") {
         return Err(BerError::InvalidParameter("command"));
     }
@@ -434,6 +438,7 @@ pub fn parse_cli(args: &[&str]) -> Result<SweepSpec, BerError> {
     let mut step_db = None;
     let mut max_bits = None;
     let mut max_errors = None;
+    let mut target = None;
     let mut index = 1;
     while index < args.len() {
         let key = args[index];
@@ -448,6 +453,13 @@ pub fn parse_cli(args: &[&str]) -> Result<SweepSpec, BerError> {
             "--step" => step_db = Some(parse_f64(value, "step")?),
             "--bits" => max_bits = Some(parse_u64(value, "bits")?),
             "--errors" => max_errors = Some(parse_u64(value, "errors")?),
+            "--target" if allow_target => {
+                let probability = parse_f64(value, "target")?;
+                if !(0.0..=1.0).contains(&probability) {
+                    return Err(BerError::InvalidParameter("target"));
+                }
+                target = Some(probability);
+            }
             _ => return Err(BerError::InvalidParameter("argument")),
         }
         index += 2;
@@ -462,10 +474,42 @@ pub fn parse_cli(args: &[&str]) -> Result<SweepSpec, BerError> {
         max_errors: max_errors.ok_or(BerError::InvalidParameter("errors"))?,
     };
     validate_sweep(spec)?;
-    Ok(spec)
+    Ok((spec, target))
 }
 
-/// Runs a command-line sweep and returns canonical report bytes.
+fn format_target_report(report: PointReport, target: f64) -> String {
+    const Z: f64 = 1.959_963_984_540_054;
+    let bits = report.bits as f64;
+    let rate = report.errors as f64 / bits;
+    let correction = Z * Z / bits;
+    let center = (rate + correction / 2.0) / (1.0 + correction);
+    let radius = Z * ((rate * (1.0 - rate) + correction / 4.0) / bits).sqrt() / (1.0 + correction);
+    let (lower, upper) = match report.errors {
+        0 => (0.0, correction / (1.0 + correction)),
+        count if count == report.bits => (1.0 / (1.0 + correction), 1.0),
+        _ => ((center - radius).max(0.0), (center + radius).min(1.0)),
+    };
+    let status = match target {
+        _ if upper < target => "below",
+        _ if lower > target => "above",
+        _ => "unresolved",
+    };
+    let line = format_report(report);
+    let counts = line.trim_end();
+    format!("{counts} wilson95_nominal {lower:e} {upper:e} {status}\n")
+}
+
+/// With `--target <probability>`, appends a nominal 95% Wilson interval and
+/// its relation to the target. Coverage assumes independent bits and a fixed
+/// trial count, which may differ from the sweep's error-dependent stop rule.
 pub fn run_cli(args: &[&str]) -> Result<Vec<u8>, BerError> {
-    report_bytes(&run_sweep(parse_cli(args)?)?)
+    let (spec, target) = parse_args(args, true)?;
+    let reports = run_sweep(spec)?;
+    let Some(target) = target else {
+        return report_bytes(&reports);
+    };
+    let report = reports
+        .into_iter()
+        .map(|row| format_target_report(row, target));
+    Ok(report.collect::<String>().into_bytes())
 }
