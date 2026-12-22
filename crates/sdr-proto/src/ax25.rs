@@ -51,7 +51,7 @@ impl Ax25Path {
     }
 }
 
-fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
+fn decode_address(raw: &[u8]) -> Result<Ax25Address, PhyError> {
     if raw.len() < ADDRESS_LEN {
         return Err(PhyError::InvalidParameter("address"));
     }
@@ -62,8 +62,10 @@ fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
         }
         callsign[i] = raw[i] >> 1;
     }
-    let ssid = (raw[6] >> 1) & 0x0f;
-    Ok((callsign, ssid, raw[6] & 1 == 1))
+    Ok(Ax25Address {
+        callsign,
+        ssid_octet: raw[6],
+    })
 }
 
 struct ParsedAddresses {
@@ -71,6 +73,7 @@ struct ParsedAddresses {
     dest_ssid: u8,
     source: [u8; 6],
     source_ssid: u8,
+    path: Ax25Path,
     count: u8,
     offset: usize,
 }
@@ -82,21 +85,23 @@ fn parse_addresses(data: &[u8]) -> Result<ParsedAddresses, PhyError> {
     let mut dest_ssid = 0u8;
     let mut source = [b' '; 6];
     let mut source_ssid = 0u8;
+    let mut path = Ax25Path::default();
     loop {
         if count == AX25_MAX_ADDRESSES {
             return Err(PhyError::InvalidParameter("address count"));
         }
-        let (callsign, ssid, last) = decode_address(&data[offset..])?;
+        let address = decode_address(&data[offset..])?;
+        path.entries[count] = address;
         if count == 0 {
-            destination = callsign;
-            dest_ssid = ssid;
+            destination = address.callsign;
+            dest_ssid = address.ssid();
         } else if count == 1 {
-            source = callsign;
-            source_ssid = ssid;
+            source = address.callsign;
+            source_ssid = address.ssid();
         }
         count += 1;
         offset += ADDRESS_LEN;
-        if last {
+        if address.ssid_octet & 1 != 0 {
             break;
         }
         if offset >= data.len() {
@@ -106,7 +111,9 @@ fn parse_addresses(data: &[u8]) -> Result<ParsedAddresses, PhyError> {
     if count < 2 {
         return Err(PhyError::InvalidParameter("address count"));
     }
+    path.len = count;
     Ok(ParsedAddresses {
+        path,
         destination,
         dest_ssid,
         source,
@@ -118,6 +125,11 @@ fn parse_addresses(data: &[u8]) -> Result<ParsedAddresses, PhyError> {
 
 /// Parses destination, source, control, and payload from a destuffed AX.25 packet.
 pub fn decode_ax25(packet: &[u8]) -> Result<Ax25Observation, PhyError> {
+    decode_ax25_with_path(packet).map(|(observation, _)| observation)
+}
+
+/// Parses a destuffed AX.25 packet and its complete address path.
+pub fn decode_ax25_with_path(packet: &[u8]) -> Result<(Ax25Observation, Ax25Path), PhyError> {
     let parsed = parse_addresses(packet)?;
     if parsed.offset >= packet.len() {
         return Err(PhyError::InvalidParameter("control"));
@@ -129,7 +141,7 @@ pub fn decode_ax25(packet: &[u8]) -> Result<Ax25Observation, PhyError> {
     }
     let mut payload = [0u8; AX25_MAX_INFO + 1];
     payload[..payload_bytes.len()].copy_from_slice(payload_bytes);
-    Ok(Ax25Observation {
+    let observation = Ax25Observation {
         destination: parsed.destination,
         dest_ssid: parsed.dest_ssid,
         source: parsed.source,
@@ -138,7 +150,8 @@ pub fn decode_ax25(packet: &[u8]) -> Result<Ax25Observation, PhyError> {
         control,
         payload_len: payload_bytes.len() as u16,
         payload,
-    })
+    };
+    Ok((observation, parsed.path))
 }
 
 /// Streaming AX.25 decoder for stored HDLC bit vectors.
