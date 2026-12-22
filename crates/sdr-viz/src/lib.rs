@@ -2,8 +2,10 @@
 
 use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 
+mod peak_hold;
 mod spectral_axis;
 
+pub use peak_hold::PeakHold;
 pub use spectral_axis::SpectralAxis;
 
 /// Minimum displayed power in dB relative to a unit-amplitude complex tone.
