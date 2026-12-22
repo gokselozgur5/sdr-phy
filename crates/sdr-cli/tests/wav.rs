@@ -108,6 +108,8 @@ fn rejects_unsupported_truncated_and_misaligned_wav() {
     let size_at = chunk_payload(&odd, b"data") - 4;
     odd[size_at..size_at + 4].copy_from_slice(&6u32.to_le_bytes());
     odd.extend_from_slice(&[0, 0]);
+    let riff_size = (odd.len() - 8) as u32;
+    odd[4..8].copy_from_slice(&riff_size.to_le_bytes());
     match open_error("align", &odd) {
         WavError::MisalignedFrame { data_bytes: 6 } => {}
         other => panic!("expected misaligned frame, got {other:?}"),
