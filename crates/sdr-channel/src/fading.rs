@@ -45,10 +45,11 @@ pub struct DelayedPath {
     pub power: f32,
 }
 
-/// One multipath component stored by the channel.
+/// One multipath component delayed by `delay + fraction` samples.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct FractionalPath {
+pub struct FractionalPath {
     pub delay: usize,
+    pub fraction: f32,
     pub power: f32,
 }
 
@@ -80,16 +81,22 @@ impl RicianChannel {
             .iter()
             .map(|path| FractionalPath {
                 delay: path.delay,
+                fraction: 0.0,
                 power: path.power,
             })
             .collect();
-        Self::from_paths(seed, k_factor, paths.into_boxed_slice())
+        Self::new_fractional(seed, k_factor, &paths)
     }
 
-    fn from_paths(
+    /// Builds a seeded channel with linear interpolation between adjacent samples.
+    ///
+    /// # Errors
+    ///
+    /// Uses the errors of [Self::new] and rejects fractions outside `[0, 1)`.
+    pub fn new_fractional(
         seed: u64,
         k_factor: f32,
-        paths: Box<[FractionalPath]>,
+        paths: &[FractionalPath],
     ) -> Result<Self, PhyError> {
         if paths.is_empty() {
             return Err(PhyError::InvalidParameter("paths"));
@@ -97,24 +104,31 @@ impl RicianChannel {
         if k_factor != f32::INFINITY && (!k_factor.is_finite() || k_factor < 0.0) {
             return Err(PhyError::InvalidParameter("k factor"));
         }
+        let mut history_len = 1;
         for (index, path) in paths.iter().enumerate() {
             if !path.power.is_finite() || path.power < 0.0 {
                 return Err(PhyError::InvalidParameter("path power"));
             }
-            if paths[..index].iter().any(|prior| prior.delay == path.delay) {
+            if !(0.0..1.0).contains(&path.fraction)
+                || paths[..index]
+                    .iter()
+                    .any(|prior| prior.delay == path.delay && prior.fraction == path.fraction)
+            {
                 return Err(PhyError::InvalidParameter("path delay"));
             }
+            let samples = path
+                .delay
+                .checked_add(if path.fraction == 0.0 { 1 } else { 2 })
+                .filter(|&len| len <= isize::MAX as usize / std::mem::size_of::<Iq32>())
+                .ok_or(PhyError::InvalidParameter("path delay"))?;
+            history_len = history_len.max(samples);
         }
-        let max_delay = paths.iter().map(|path| path.delay).max().unwrap_or(0);
-        let history_len = max_delay
-            .checked_add(1)
-            .ok_or(PhyError::InvalidParameter("path delay"))?;
         let mut rng = RandomSource::new(seed);
-        let gains = draw_gains(&mut rng, k_factor, &paths);
+        let gains = draw_gains(&mut rng, k_factor, paths);
         Ok(Self {
             seed,
             k_factor,
-            paths,
+            paths: paths.into(),
             gains,
             history: vec![Iq32::default(); history_len].into_boxed_slice(),
             newest: 0,
@@ -152,7 +166,16 @@ impl DspBlock for RicianChannel {
             self.history[self.newest] = sample;
             let mut acc = Iq32::default();
             for (path, gain) in self.paths.iter().zip(self.gains.iter()) {
-                let delayed = self.history[(self.newest + path.delay) % len];
+                let index = (self.newest + path.delay) % len;
+                let mut delayed = self.history[index];
+                if path.fraction != 0.0 {
+                    let older = self.history[(index + 1) % len];
+                    let weight = path.fraction;
+                    delayed = Iq32 {
+                        re: (1.0 - weight) * delayed.re + weight * older.re,
+                        im: (1.0 - weight) * delayed.im + weight * older.im,
+                    };
+                }
                 acc = acc + *gain * delayed;
             }
             *faded = acc;
