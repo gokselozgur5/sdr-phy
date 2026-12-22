@@ -2,6 +2,10 @@
 
 use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 
+mod spectral_axis;
+
+pub use spectral_axis::SpectralAxis;
+
 /// Minimum displayed power in dB relative to a unit-amplitude complex tone.
 pub const DISPLAY_FLOOR_DB: f32 = -120.0;
 
