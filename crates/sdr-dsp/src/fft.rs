@@ -126,8 +126,12 @@ pub struct RealSpectrum {
 
 impl RealSpectrum {
     /// Builds a spectrum for a positive power-of-two input length.
+    /// Returns an invalid length error if the scratch buffer exceeds the byte limit.
     pub fn new(len: usize) -> Result<Self, PhyError> {
         let fft = Fft::new(len)?;
+        if len > isize::MAX as usize / core::mem::size_of::<Iq32>() {
+            return Err(PhyError::InvalidParameter("length"));
+        }
         Ok(Self {
             fft,
             scratch: vec![Iq32::default(); len],
