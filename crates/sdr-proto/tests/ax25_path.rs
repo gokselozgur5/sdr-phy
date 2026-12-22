@@ -82,3 +82,41 @@ fn malformed_paths_leave_the_preceding_record_intact() {
         assert_eq!(decoder.address_path(), path.as_slice());
     }
 }
+
+#[test]
+fn full_path_is_published_only_when_output_accepts_it() {
+    let mut bytes = packet();
+    let relay = bytes[14..21].to_vec();
+    bytes.truncate(21);
+    for _ in 0..6 {
+        bytes.extend_from_slice(&relay);
+    }
+    bytes.extend(packet()[21..].iter().copied());
+    let (expected, path) = decode_ax25_with_path(&bytes).unwrap();
+    assert_eq!(path.as_slice().len(), 10);
+    assert_eq!(path.as_slice()[9].ssid_octet, 0x65);
+
+    let bits = recording(&bytes);
+    let mut decoder = Ax25Decoder::new();
+    assert_eq!(
+        decoder.feed(&bits, &mut []),
+        (
+            bits.len(),
+            Err(PhyError::BufferTooSmall {
+                required: 1,
+                provided: 0,
+            }),
+        )
+    );
+    assert!(decoder.address_path().is_empty());
+    let mut out = [decode_ax25(&packet()).unwrap()];
+    assert_eq!(decoder.feed(&[], &mut out), (0, Ok(Some(1))));
+    assert_eq!(out[0], expected);
+    assert_eq!(decoder.address_path(), path.as_slice());
+
+    bytes[69] &= !1;
+    assert_eq!(
+        decode_ax25_with_path(&bytes),
+        Err(PhyError::InvalidParameter("address count"))
+    );
+}
