@@ -35,3 +35,15 @@ fn silence_has_a_finite_floor_and_short_input_is_rejected() {
     let rows = spectrum.rows(&silent_frame).unwrap();
     assert_eq!(rows, vec![vec![-120.0; 4]]);
 }
+
+#[test]
+fn a_single_impulse_leaves_the_second_overlapping_frame() {
+    let mut samples = [Iq32::default(); 6];
+    samples[0].re = 1.0;
+    let rows = Spectrum::new(4, 2).unwrap().rows(&samples).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0]
+        .iter()
+        .all(|&power| (power + 12.0412).abs() < 0.0001));
+    assert_eq!(rows[1], vec![DISPLAY_FLOOR_DB; 4]);
+}
