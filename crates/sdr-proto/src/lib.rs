@@ -17,7 +17,7 @@ pub use ais_fragments::{
     AIS_MAX_ASSEMBLED_ARMOR, AIS_MAX_FRAGMENT_ARMOR, AIS_MAX_PAYLOAD_BYTES, AIS_MAX_SENTENCES,
 };
 pub use ax25::{
-    decode_ax25, Ax25Address, Ax25Decoder, Ax25Observation, Ax25Path, AX25_MAX_ADDRESSES,
-    AX25_MAX_INFO,
+    decode_ax25, decode_ax25_with_path, Ax25Address, Ax25Decoder, Ax25Observation, Ax25Path,
+    AX25_MAX_ADDRESSES, AX25_MAX_INFO,
 };
 pub use hdlc::{crc16_hdlc, HdlcDecoder, MAX_FRAME};
