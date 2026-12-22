@@ -30,7 +30,7 @@ fn draw_gain(rng: &mut RandomSource, k_factor: f32, power: f32) -> Iq32 {
     }
 }
 
-fn draw_gains(rng: &mut RandomSource, k_factor: f32, paths: &[DelayedPath]) -> Box<[Iq32]> {
+fn draw_gains(rng: &mut RandomSource, k_factor: f32, paths: &[FractionalPath]) -> Box<[Iq32]> {
     paths
         .iter()
         .enumerate()
@@ -45,6 +45,13 @@ pub struct DelayedPath {
     pub power: f32,
 }
 
+/// One multipath component stored by the channel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FractionalPath {
+    pub delay: usize,
+    pub power: f32,
+}
+
 /// Quasi-static Rician and Rayleigh tapped-delay channel.
 ///
 /// The first path is Rician with the given K-factor. Later paths are Rayleigh.
@@ -53,7 +60,7 @@ pub struct DelayedPath {
 pub struct RicianChannel {
     seed: u64,
     k_factor: f32,
-    paths: Box<[DelayedPath]>,
+    paths: Box<[FractionalPath]>,
     gains: Box<[Iq32]>,
     history: Box<[Iq32]>,
     newest: usize,
@@ -69,6 +76,21 @@ impl RicianChannel {
     /// non-finite K-factor other than infinity, a negative or non-finite path
     /// power, or a repeated delay.
     pub fn new(seed: u64, k_factor: f32, paths: &[DelayedPath]) -> Result<Self, PhyError> {
+        let paths: Vec<_> = paths
+            .iter()
+            .map(|path| FractionalPath {
+                delay: path.delay,
+                power: path.power,
+            })
+            .collect();
+        Self::from_paths(seed, k_factor, paths.into_boxed_slice())
+    }
+
+    fn from_paths(
+        seed: u64,
+        k_factor: f32,
+        paths: Box<[FractionalPath]>,
+    ) -> Result<Self, PhyError> {
         if paths.is_empty() {
             return Err(PhyError::InvalidParameter("paths"));
         }
@@ -88,11 +110,11 @@ impl RicianChannel {
             .checked_add(1)
             .ok_or(PhyError::InvalidParameter("path delay"))?;
         let mut rng = RandomSource::new(seed);
-        let gains = draw_gains(&mut rng, k_factor, paths);
+        let gains = draw_gains(&mut rng, k_factor, &paths);
         Ok(Self {
             seed,
             k_factor,
-            paths: paths.into(),
+            paths,
             gains,
             history: vec![Iq32::default(); history_len].into_boxed_slice(),
             newest: 0,
