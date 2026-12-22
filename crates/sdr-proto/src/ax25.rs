@@ -157,7 +157,8 @@ pub fn decode_ax25_with_path(packet: &[u8]) -> Result<(Ax25Observation, Ax25Path
 /// Streaming AX.25 decoder for stored HDLC bit vectors.
 pub struct Ax25Decoder {
     hdlc: HdlcDecoder,
-    pending: Option<Ax25Observation>,
+    pending: Option<(Ax25Observation, Ax25Path)>,
+    path: Ax25Path,
     frame: [u8; MAX_FRAME],
 }
 
@@ -173,20 +174,26 @@ impl Ax25Decoder {
         Self {
             hdlc: HdlcDecoder::new(),
             pending: None,
+            path: Ax25Path::default(),
             frame: [0; MAX_FRAME],
         }
     }
 
-    /// Drops HDLC hunt state and any pending observation.
+    /// Returns the address path of the last observation written by `feed`.
+    pub fn address_path(&self) -> &[Ax25Address] {
+        self.path.as_slice()
+    }
+
+    /// Drops HDLC hunt state, any pending observation, and the last published path.
     pub fn reset(&mut self) {
         self.hdlc.reset();
         self.pending = None;
+        self.path = Ax25Path::default();
     }
 
-    fn take_frame(&mut self) -> Result<Option<Ax25Observation>, PhyError> {
+    fn take_frame(&mut self) -> Result<Option<(Ax25Observation, Ax25Path)>, PhyError> {
         match self.hdlc.feed(&[], &mut self.frame) {
-            (_, Ok(Some(len))) if len >= 2 => decode_ax25(&self.frame[..len - 2]).map(Some),
-            (_, Ok(Some(_))) => Err(PhyError::InvalidParameter("frame length")),
+            (_, Ok(Some(len))) => self.close_packet(len).map(Some),
             (_, Ok(None)) => Ok(None),
             (_, Err(err)) => Err(err),
         }
@@ -194,12 +201,12 @@ impl Ax25Decoder {
 
     fn publish(
         &mut self,
-        obs: Ax25Observation,
+        decoded: (Ax25Observation, Ax25Path),
         output: &mut [Ax25Observation],
         consumed: usize,
     ) -> (usize, Result<Option<usize>, PhyError>) {
         if output.is_empty() {
-            self.pending = Some(obs);
+            self.pending = Some(decoded);
             return (
                 consumed,
                 Err(PhyError::BufferTooSmall {
@@ -208,16 +215,18 @@ impl Ax25Decoder {
                 }),
             );
         }
-        output[0] = obs;
+        let (observation, path) = decoded;
+        output[0] = observation;
+        self.path = path;
         self.pending = None;
         (consumed, Ok(Some(1)))
     }
 
-    fn close_packet(&mut self, len: usize) -> Result<Ax25Observation, PhyError> {
+    fn close_packet(&self, len: usize) -> Result<(Ax25Observation, Ax25Path), PhyError> {
         if len < 2 {
             return Err(PhyError::InvalidParameter("frame length"));
         }
-        decode_ax25(&self.frame[..len - 2])
+        decode_ax25_with_path(&self.frame[..len - 2])
     }
 
     /// Consumes HDLC bits and writes at most one AX.25 observation.
