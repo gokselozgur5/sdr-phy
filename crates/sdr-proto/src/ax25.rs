@@ -20,6 +20,37 @@ pub struct Ax25Observation {
     pub payload: [u8; AX25_MAX_INFO + 1],
 }
 
+/// One AX.25 address in wire order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ax25Address {
+    pub callsign: [u8; 6],
+    /// Original seventh address octet, preserving all flags.
+    pub ssid_octet: u8,
+}
+
+impl Ax25Address {
+    pub fn ssid(&self) -> u8 {
+        (self.ssid_octet >> 1) & 0x0f
+    }
+
+    pub fn flags(&self) -> u8 {
+        self.ssid_octet & 0xe1
+    }
+}
+
+/// Fixed-capacity AX.25 address path, starting with destination and source.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ax25Path {
+    entries: [Ax25Address; AX25_MAX_ADDRESSES],
+    len: usize,
+}
+
+impl Ax25Path {
+    pub fn as_slice(&self) -> &[Ax25Address] {
+        &self.entries[..self.len]
+    }
+}
+
 fn decode_address(raw: &[u8]) -> Result<([u8; 6], u8, bool), PhyError> {
     if raw.len() < ADDRESS_LEN {
         return Err(PhyError::InvalidParameter("address"));
