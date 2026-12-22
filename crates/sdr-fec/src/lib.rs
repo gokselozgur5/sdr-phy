@@ -16,7 +16,7 @@ pub use conv::ConvolutionalEncoder;
 pub use frame::encode_frame;
 pub use gf::{gf_add, gf_div, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 pub use parse::FrameParser;
-pub use quant::{quantize_likelihood, quantize_likelihoods, SOFT_BIT_SCALE};
+pub use quant::{quantize_likelihood, quantize_likelihoods, SoftBitQuantizer, SOFT_BIT_SCALE};
 pub use rsencode::{
     encode_rs, RsParityEncoder, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM, RS_T,
 };
