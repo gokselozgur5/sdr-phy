@@ -67,3 +67,12 @@ fn inclusive_zoom_keeps_bins_at_exact_odd_length_boundaries() {
     assert_eq!(bins.first(), Some(&(18, -700.0)));
     assert_eq!(bins.last(), Some(&(7, 700.0)));
 }
+
+#[test]
+fn frequency_scaling_handles_extreme_finite_sample_rates() {
+    let highest_rate = SpectralAxis::new(8, f64::MAX).unwrap();
+    assert_eq!(highest_rate.bins().next(), Some((4, -f64::MAX / 2.0)));
+
+    let subnormal_rate = SpectralAxis::new(8, f64::from_bits(3)).unwrap();
+    assert_eq!(subnormal_rate.bins().next(), Some((4, -f64::from_bits(2))));
+}
