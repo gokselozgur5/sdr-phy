@@ -34,3 +34,15 @@ fn skipping_matches_sequential_processing() {
         }
     }
 }
+
+#[test]
+fn huge_skip_preserves_low_count_bits_and_wraps() {
+    let mut mixer = NcoMixer::new(8.0, -2.0).unwrap();
+    assert_close(sample(&mut mixer), ONE);
+    mixer.advance(0);
+    mixer.advance(usize::MAX - 3);
+    assert_close(sample(&mut mixer), Iq32 { re: 0.0, im: -1.0 });
+    mixer.advance(usize::MAX - 2);
+    assert_close(sample(&mut mixer), Iq32 { re: 0.0, im: 1.0 });
+    assert_close(sample(&mut mixer), ONE);
+}
