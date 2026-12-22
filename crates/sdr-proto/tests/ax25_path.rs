@@ -1,4 +1,5 @@
-use sdr_proto::{decode_ax25, decode_ax25_with_path};
+use sdr_dsp::PhyError;
+use sdr_proto::{crc16_hdlc, decode_ax25, decode_ax25_with_path, Ax25Decoder};
 
 const ADDRESSES: [(&[u8; 6], u8); 4] = [
     (b"APZ001", 0xe0),
@@ -36,4 +37,48 @@ fn preserves_the_recorded_address_path() {
             (*b"WIDE2 ", 2, 0x61),
         ]
     );
+}
+
+fn recording(bytes: &[u8]) -> Vec<u8> {
+    let flag = [0, 1, 1, 1, 1, 1, 1, 0];
+    let mut bits = flag.to_vec();
+    let mut ones = 0;
+    for byte in bytes.iter().copied().chain(crc16_hdlc(bytes).to_le_bytes()) {
+        for shift in 0..8 {
+            let bit = (byte >> shift) & 1;
+            bits.push(bit);
+            ones = if bit == 1 { ones + 1 } else { 0 };
+            if ones == 5 {
+                bits.push(0);
+                ones = 0;
+            }
+        }
+    }
+    bits.extend(flag);
+    bits
+}
+
+#[test]
+fn malformed_paths_leave_the_preceding_record_intact() {
+    let bytes = packet();
+    let (expected, path) = decode_ax25_with_path(&bytes).unwrap();
+    let mut decoder = Ax25Decoder::new();
+    let mut out = [expected];
+    out[0].control = 0;
+    let good = recording(&bytes);
+    assert_eq!(decoder.feed(&good, &mut out), (good.len(), Ok(Some(1))));
+    assert_eq!(out[0], expected);
+    assert_eq!(decoder.address_path(), path.as_slice());
+
+    let mut missing_terminal = bytes[..28].to_vec();
+    missing_terminal[27] &= !1;
+    for malformed in [&missing_terminal[..], &bytes[..27]] {
+        let bits = recording(malformed);
+        assert_eq!(
+            decoder.feed(&bits, &mut out),
+            (bits.len(), Err(PhyError::InvalidParameter("address")))
+        );
+        assert_eq!(out[0], expected);
+        assert_eq!(decoder.address_path(), path.as_slice());
+    }
 }
