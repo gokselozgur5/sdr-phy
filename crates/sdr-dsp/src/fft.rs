@@ -78,6 +78,12 @@ impl Fft {
         }
     }
 
+    fn transform(&self, samples: &mut [Iq32]) {
+        self.rearrange(samples);
+        self.butterflies(samples);
+        self.normalize(samples);
+    }
+
     fn normalize(&self, samples: &mut [Iq32]) {
         if !self.inverse {
             return;
@@ -105,9 +111,7 @@ impl DspBlock for Fft {
             });
         }
         output[..self.len].copy_from_slice(input);
-        self.rearrange(&mut output[..self.len]);
-        self.butterflies(&mut output[..self.len]);
-        self.normalize(&mut output[..self.len]);
+        self.transform(&mut output[..self.len]);
         Ok(self.len)
     }
 
