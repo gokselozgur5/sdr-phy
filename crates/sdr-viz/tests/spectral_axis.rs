@@ -58,3 +58,12 @@ fn zoom_preserves_dc_and_the_full_sampled_bandwidth() {
     );
     assert_eq!(axis.sampled_bandwidth_hz(), 800.0);
 }
+
+#[test]
+fn inclusive_zoom_keeps_bins_at_exact_odd_length_boundaries() {
+    let axis = SpectralAxis::new(25, 2500.0).unwrap();
+    let bins: Vec<_> = axis.visible_bins(-700.0..=700.0).collect();
+    assert_eq!(bins.len(), 15);
+    assert_eq!(bins.first(), Some(&(18, -700.0)));
+    assert_eq!(bins.last(), Some(&(7, 700.0)));
+}
