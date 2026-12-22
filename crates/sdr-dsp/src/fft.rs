@@ -117,3 +117,48 @@ impl DspBlock for Fft {
 
     fn reset(&mut self) {}
 }
+
+/// A fixed-length forward spectrum of real samples with reusable FFT scratch space.
+pub struct RealSpectrum {
+    fft: Fft,
+    scratch: Vec<Iq32>,
+}
+
+impl RealSpectrum {
+    /// Builds a spectrum for a positive power-of-two input length.
+    pub fn new(len: usize) -> Result<Self, PhyError> {
+        let fft = Fft::new(len)?;
+        Ok(Self {
+            fft,
+            scratch: vec![Iq32::default(); len],
+        })
+    }
+}
+
+impl DspBlock for RealSpectrum {
+    type In = f32;
+    type Out = Iq32;
+
+    /// Writes `len / 2 + 1` unscaled bins in frequency order, starting at DC.
+    /// For lengths above one, the final bin is the separate Nyquist bin.
+    fn process(&mut self, input: &[f32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        if input.len() != self.fft.len {
+            return Err(PhyError::InvalidParameter("length"));
+        }
+        let bins = self.fft.len / 2 + 1;
+        if output.len() < bins {
+            return Err(PhyError::BufferTooSmall {
+                required: bins,
+                provided: output.len(),
+            });
+        }
+        for (sample, &re) in self.scratch.iter_mut().zip(input) {
+            *sample = Iq32 { re, im: 0.0 };
+        }
+        self.fft.transform(&mut self.scratch);
+        output[..bins].copy_from_slice(&self.scratch[..bins]);
+        Ok(bins)
+    }
+
+    fn reset(&mut self) {}
+}
