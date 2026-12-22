@@ -35,8 +35,15 @@ impl SpectralAxis {
             .chain(0..self.len - center)
             .enumerate()
             .map(move |(index, native_index)| {
-                let offset = (index as f64 - center as f64) / self.len as f64;
-                (native_index, offset * self.sample_rate_hz)
+                let offset = index as f64 - center as f64;
+                let scaled = offset * self.sample_rate_hz;
+                // Scale first to avoid rounding the bin fraction before zoom filtering.
+                let hz = if scaled.is_finite() {
+                    scaled / self.len as f64
+                } else {
+                    (offset / self.len as f64) * self.sample_rate_hz
+                };
+                (native_index, hz)
             })
     }
 
