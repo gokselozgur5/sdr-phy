@@ -46,3 +46,15 @@ fn signed_tones_have_the_expected_frequency_for_odd_and_even_lengths() {
         }
     }
 }
+
+#[test]
+fn zoom_preserves_dc_and_the_full_sampled_bandwidth() {
+    let axis = SpectralAxis::new(8, 800.0).unwrap();
+    assert_eq!(axis.bins().nth(4), Some((0, 0.0)));
+    assert_eq!(axis.bins().next(), Some((4, -400.0)));
+    assert_eq!(
+        axis.visible_bins(-100.0..=100.0).collect::<Vec<_>>(),
+        [(7, -100.0), (0, 0.0), (1, 100.0)]
+    );
+    assert_eq!(axis.sampled_bandwidth_hz(), 800.0);
+}

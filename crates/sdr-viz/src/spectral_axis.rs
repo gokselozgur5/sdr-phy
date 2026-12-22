@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use sdr_dsp::PhyError;
 
 /// Maps FFT output to signed baseband frequencies in display order.
@@ -36,5 +38,13 @@ impl SpectralAxis {
                 let offset = (index as f64 - center as f64) / self.len as f64;
                 (native_index, offset * self.sample_rate_hz)
             })
+    }
+
+    /// Selects display bins in an inclusive zoom range without rescaling them.
+    pub fn visible_bins(
+        &self,
+        range: RangeInclusive<f64>,
+    ) -> impl Iterator<Item = (usize, f64)> + '_ {
+        self.bins().filter(move |&(_, hz)| range.contains(&hz))
     }
 }
