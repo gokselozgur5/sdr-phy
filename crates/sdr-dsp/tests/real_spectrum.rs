@@ -1,3 +1,4 @@
+use core::mem::size_of;
 use sdr_dsp::{DspBlock, Fft, Iq32, PhyError, RealSpectrum};
 
 #[test]
@@ -68,4 +69,32 @@ fn one_sample_produces_only_dc() {
     let mut output = [Iq32::default(); 1];
     assert_eq!(spectrum.process(&[-2.0], &mut output), Ok(1));
     assert_eq!(output, [Iq32 { re: -2.0, im: 0.0 }]);
+}
+
+#[test]
+fn rejects_a_length_that_exceeds_the_scratch_byte_limit() {
+    let len = (isize::MAX as usize / size_of::<Iq32>()) + 1;
+    assert!(len.is_power_of_two());
+    assert!(matches!(
+        RealSpectrum::new(len),
+        Err(PhyError::InvalidParameter("length"))
+    ));
+}
+
+#[test]
+fn short_output_reports_the_packed_length() {
+    let sentinel = Iq32 { re: 8.0, im: 9.0 };
+    let mut output = [sentinel; 4];
+    let mut spectrum = RealSpectrum::new(4).unwrap();
+    assert_eq!(
+        spectrum.process(&[1.0, 2.0, 3.0, 4.0], &mut output[..2]),
+        Err(PhyError::BufferTooSmall {
+            required: 3,
+            provided: 2,
+        })
+    );
+    assert_eq!(output, [sentinel; 4]);
+
+    assert_eq!(spectrum.process(&[1.0, 2.0, 3.0, 4.0], &mut output), Ok(3));
+    assert_eq!(output[3], sentinel);
 }
