@@ -27,6 +27,20 @@ impl NcoMixer {
         Ok(())
     }
 
+    /// Advances phase by a gap of `samples` without reading or writing a buffer.
+    ///
+    /// Uses at most one iteration per bit in the sample count.
+    pub fn advance(&mut self, mut samples: usize) {
+        let mut step = self.step;
+        while samples != 0 {
+            if samples & 1 != 0 {
+                self.phase = (self.phase + step) % 1.0;
+            }
+            step = (step * 2.0) % 1.0;
+            samples >>= 1;
+        }
+    }
+
     fn phase_step(sample_rate: f64, frequency: f64) -> Result<f64, PhyError> {
         if !frequency.is_finite() {
             return Err(PhyError::InvalidParameter("frequency"));
