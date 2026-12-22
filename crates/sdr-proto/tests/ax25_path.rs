@@ -25,7 +25,7 @@ fn preserves_the_recorded_address_path() {
     let path: Vec<_> = path
         .as_slice()
         .iter()
-        .map(|entry| (entry.callsign, entry.ssid, entry.flags))
+        .map(|entry| (entry.callsign, entry.ssid(), entry.flags()))
         .collect();
     assert_eq!(
         path,
