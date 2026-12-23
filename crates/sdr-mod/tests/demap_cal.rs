@@ -46,3 +46,52 @@ fn seeded_bpsk_noise_has_expected_component_power() {
         assert!((component / SAMPLES as f32 - VARIANCE).abs() < 0.01);
     }
 }
+
+const MAPPERS: [(&str, &dyn ConstellationMapper); 3] = [
+    ("BPSK", &sdr_mod::Psk::Bpsk),
+    ("QPSK", &sdr_mod::Psk::Qpsk),
+    ("16-QAM", &sdr_mod::Qam16),
+];
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Bin {
+    count: u32,
+    observed_ones: u32,
+    expected_ones: f64,
+}
+
+impl Bin {
+    fn calibrated(self) -> bool {
+        // Two-sided Hoeffding bound with per-bin alpha = 1e-6.
+        let margin = (f64::from(self.count) * 0.5 * 2e6_f64.ln()).sqrt();
+        (f64::from(self.observed_ones) - self.expected_ones).abs() <= margin
+    }
+}
+
+fn measure(mapper: &dyn ConstellationMapper, variance: f32) -> Vec<[Bin; 5]> {
+    let width = mapper.bits_per_symbol();
+    let mut bins = vec![[Bin::default(); 5]; width];
+    let mut llrs = [0.0; 4];
+    for (bits, sample) in noisy_symbols(mapper) {
+        assert_eq!(mapper.demap_llr(&[sample], variance, &mut llrs), Ok(width));
+        for ((&llr, bit), lane) in llrs.iter().zip(bits).zip(&mut bins) {
+            assert!(llr.is_finite(), "{sample:?}: {llr}");
+            let probability = (1.0 + f64::from(llr).exp()).recip();
+            let bin = &mut lane[((5.0 * probability) as usize).min(4)];
+            bin.count += 1;
+            bin.observed_ones += u32::from(bit);
+            bin.expected_ones += probability;
+        }
+    }
+    bins
+}
+
+#[test]
+fn exact_llrs_predict_bit_one_frequencies() {
+    for (name, mapper) in MAPPERS {
+        for (lane, bins) in measure(mapper, VARIANCE).into_iter().enumerate() {
+            let calibrated = bins.into_iter().all(Bin::calibrated);
+            assert!(calibrated, "{name} lane {lane} is miscalibrated: {bins:?}");
+        }
+    }
+}
