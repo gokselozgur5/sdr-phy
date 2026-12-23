@@ -68,7 +68,7 @@ impl Bin {
     }
 }
 
-fn measure(mapper: &dyn ConstellationMapper, variance: f32) -> Vec<[Bin; 5]> {
+fn measure(mapper: &dyn ConstellationMapper, variance: f32, sign: f64) -> Vec<[Bin; 5]> {
     let width = mapper.bits_per_symbol();
     let mut bins = vec![[Bin::default(); 5]; width];
     let mut llrs = [0.0; 4];
@@ -76,7 +76,7 @@ fn measure(mapper: &dyn ConstellationMapper, variance: f32) -> Vec<[Bin; 5]> {
         assert_eq!(mapper.demap_llr(&[sample], variance, &mut llrs), Ok(width));
         for ((&llr, bit), lane) in llrs.iter().zip(bits).zip(&mut bins) {
             assert!(llr.is_finite(), "{sample:?}: {llr}");
-            let probability = (1.0 + f64::from(llr).exp()).recip();
+            let probability = (1.0 + (sign * f64::from(llr)).exp()).recip();
             let bin = &mut lane[((5.0 * probability) as usize).min(4)];
             bin.count += 1;
             bin.observed_ones += u32::from(bit);
@@ -89,9 +89,26 @@ fn measure(mapper: &dyn ConstellationMapper, variance: f32) -> Vec<[Bin; 5]> {
 #[test]
 fn exact_llrs_predict_bit_one_frequencies() {
     for (name, mapper) in MAPPERS {
-        for (lane, bins) in measure(mapper, VARIANCE).into_iter().enumerate() {
+        for (lane, bins) in measure(mapper, VARIANCE, 1.0).into_iter().enumerate() {
+            let populated = bins[1..4].iter().all(|bin| bin.count >= 128);
+            assert!(populated, "{name} lane {lane} lacks coverage: {bins:?}");
             let calibrated = bins.into_iter().all(Bin::calibrated);
             assert!(calibrated, "{name} lane {lane} is miscalibrated: {bins:?}");
+        }
+    }
+}
+
+#[test]
+fn confidence_bound_rejects_sign_and_variance_errors() {
+    for (name, mapper) in MAPPERS {
+        for (fault, variance, sign) in [("sign", VARIANCE, -1.0), ("variance", 2.0 * VARIANCE, 1.0)]
+        {
+            for (lane, bins) in measure(mapper, variance, sign).into_iter().enumerate() {
+                assert!(
+                    !bins.into_iter().all(Bin::calibrated),
+                    "{name} lane {lane}: undetected {fault} error, {bins:?}"
+                );
+            }
         }
     }
 }
