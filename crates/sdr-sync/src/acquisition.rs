@@ -21,30 +21,6 @@ impl BandEdge {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn band_edge_impulse_response() {
-        let mut filter = BandEdge::default();
-        for (index, coefficient) in [1, 0, -4, 0, 6, 0, -4, 0, 1, 0].into_iter().enumerate() {
-            let sample = if index == 0 {
-                Iq32 { re: 1.0, im: -2.0 }
-            } else {
-                Iq32::default()
-            };
-            let tap = coefficient as f32 / 16.0;
-            assert_eq!(
-                filter.push(sample),
-                Iq32 {
-                    re: tap,
-                    im: -2.0 * tap
-                }
-            );
-        }
-    }
-}
 /// Centered Gardner timing at two input samples per symbol.
 /// Count raw sample 1 as the uncorrected anchor. The first report is sample 2
 /// (the midpoint of [1, 3]), emitted at sample 8 after consuming 4.5 symbols.
@@ -192,5 +168,30 @@ impl LinearSymbolClock {
     /// Clears all observations and restarts numbering at symbol 1.
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn band_edge_impulse_response() {
+        let mut filter = BandEdge::default();
+        for (index, coefficient) in [1, 0, -4, 0, 6, 0, -4, 0, 1, 0].into_iter().enumerate() {
+            let sample = if index == 0 {
+                Iq32 { re: 1.0, im: -2.0 }
+            } else {
+                Iq32::default()
+            };
+            let tap = coefficient as f32 / 16.0;
+            assert_eq!(
+                filter.push(sample),
+                Iq32 {
+                    re: tap,
+                    im: -2.0 * tap
+                }
+            );
+        }
     }
 }
