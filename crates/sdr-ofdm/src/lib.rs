@@ -1,4 +1,5 @@
 //! Allocation-free OFDM cyclic prefix framing.
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PrefixError {
     InvalidLengths,
@@ -23,17 +24,41 @@ impl CyclicPrefix {
         Ok(Self { useful, framed })
     }
 
-    /// Frame one complete symbol. On error the output remains unchanged.
+    /// Frame complete symbols. On error the output remains unchanged.
     pub fn insert<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PrefixError> {
-        if input.len() != self.useful {
-            return Err(PrefixError::IncompleteBlock);
-        }
-        if output.len() < self.framed {
-            return Err(PrefixError::ShortOutput);
-        }
+        let len = output_len(input.len(), output.len(), self.useful, self.framed)?;
         let prefix = self.framed - self.useful;
-        output[..prefix].copy_from_slice(&input[self.useful - prefix..]);
-        output[prefix..self.framed].copy_from_slice(input);
-        Ok(self.framed)
+        for (symbol, block) in input
+            .chunks_exact(self.useful)
+            .zip(output[..len].chunks_exact_mut(self.framed))
+        {
+            block[..prefix].copy_from_slice(&symbol[self.useful - prefix..]);
+            block[prefix..].copy_from_slice(symbol);
+        }
+        Ok(len)
     }
+
+    /// Recover complete symbols. On error the output remains unchanged.
+    pub fn remove<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PrefixError> {
+        let len = output_len(input.len(), output.len(), self.framed, self.useful)?;
+        let prefix = self.framed - self.useful;
+        for (block, symbol) in input
+            .chunks_exact(self.framed)
+            .zip(output[..len].chunks_exact_mut(self.useful))
+        {
+            symbol.copy_from_slice(&block[prefix..]);
+        }
+        Ok(len)
+    }
+}
+
+fn output_len(input: usize, capacity: usize, from: usize, to: usize) -> Result<usize, PrefixError> {
+    if !input.is_multiple_of(from) {
+        return Err(PrefixError::IncompleteBlock);
+    }
+    let blocks = input / from;
+    if blocks > capacity / to {
+        return Err(PrefixError::ShortOutput);
+    }
+    Ok(blocks * to)
 }
