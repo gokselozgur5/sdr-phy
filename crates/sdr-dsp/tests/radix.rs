@@ -38,5 +38,10 @@ fn power_of_four_and_mixed_lengths_match_scalar_dft() {
         let mut output = vec![Iq32::default(); len];
         assert_eq!(Fft::new(len).unwrap().process(&input, &mut output), Ok(len));
         assert_matches_dft(&output, &input, false);
+        assert_eq!(
+            Fft::inverse(len).unwrap().process(&input, &mut output),
+            Ok(len)
+        );
+        assert_matches_dft(&output, &input, true);
     }
 }
