@@ -62,6 +62,7 @@ pub struct AisReassembler {
     groups: [GroupSlot; AIS_GROUP_CAPACITY],
     pending: [u8; AIS_MAX_PAYLOAD_BYTES],
     pending_len: Option<usize>,
+    payload_bits: Option<usize>,
 }
 
 impl Default for AisReassembler {
@@ -77,6 +78,7 @@ impl AisReassembler {
             groups: [GroupSlot::EMPTY; AIS_GROUP_CAPACITY],
             pending: [0; AIS_MAX_PAYLOAD_BYTES],
             pending_len: None,
+            payload_bits: None,
         }
     }
 
@@ -88,6 +90,13 @@ impl AisReassembler {
     /// Returns the number of incomplete groups, `0..=30`.
     pub fn pending_groups(&self) -> usize {
         self.groups.iter().filter(|slot| slot.occupied).count()
+    }
+
+    /// Bit length, before octet padding, of the payload `push` last completed.
+    ///
+    /// Covers a written or pending payload. `None` before any and after `reset`.
+    pub fn payload_bits(&self) -> Option<usize> {
+        self.payload_bits
     }
 
     /// Writes a completed payload that did not fit a previous output buffer.
@@ -106,7 +115,14 @@ impl AisReassembler {
         Ok(Some(len))
     }
 
-    fn emit(&mut self, packed: &[u8], output: &mut [u8]) -> Result<Option<usize>, PhyError> {
+    fn emit(
+        &mut self,
+        buffer: &[u8],
+        bits: usize,
+        output: &mut [u8],
+    ) -> Result<Option<usize>, PhyError> {
+        let packed = &buffer[..bits.div_ceil(8)];
+        self.payload_bits = Some(bits);
         if output.len() < packed.len() {
             self.pending[..packed.len()].copy_from_slice(packed);
             self.pending_len = Some(packed.len());
@@ -132,8 +148,8 @@ impl AisReassembler {
         if fragment.total == 1 {
             let mut packed = [0u8; AIS_MAX_PAYLOAD_BYTES];
             let armor = &fragment.armor[..usize::from(fragment.armor_len)];
-            let len = pack_armor(armor, fragment.fill_bits, &mut packed)?;
-            return self.emit(&packed[..len], output);
+            let bits = pack_armor(armor, fragment.fill_bits, &mut packed)?;
+            return self.emit(&packed, bits, output);
         }
         self.store_multipart(fragment, output)
     }
@@ -216,9 +232,9 @@ impl AisReassembler {
             .unwrap_or(0);
         let mut packed = [0u8; AIS_MAX_PAYLOAD_BYTES];
         match pack_armor(&armor[..armor_len], fill_bits, &mut packed) {
-            Ok(len) => {
+            Ok(bits) => {
                 self.groups[index] = GroupSlot::EMPTY;
-                self.emit(&packed[..len], output)
+                self.emit(&packed, bits, output)
             }
             Err(err) => {
                 self.groups[index] = GroupSlot::EMPTY;
@@ -324,5 +340,5 @@ fn pack_armor(armor: &[u8], fill_bits: u8, output: &mut [u8]) -> Result<usize, P
             output[stream / 8] |= ((value >> shifted) & 1) << (stream % 8);
         }
     }
-    Ok(byte_len)
+    Ok(remaining)
 }
