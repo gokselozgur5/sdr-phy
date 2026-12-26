@@ -72,3 +72,22 @@ fn full_blocks_spread_bursts_across_rows() {
         }
     }
 }
+
+#[test]
+fn ragged_blocks_match_the_model_burst_concentration() {
+    // Positions 9..12 hold labels 3, 8, 4 from rows 0, 1, 0: above ceil(3 / 3).
+    assert_eq!(worst_row(&mixed(3, 5, 13)[9..12], 5), 2);
+    for (depth, width) in SHAPES.into_iter().chain([(3, 5)]) {
+        for cells in 1..depth * width {
+            let (output, expected) = (mixed(depth, width, cells), model(depth, width, cells));
+            for len in 1..=cells {
+                let worst = |order: &[u8]| {
+                    let hits = order.windows(len).map(|burst| worst_row(burst, width));
+                    hits.max()
+                };
+                let context = format!("{depth}x{width} len {cells} burst {len}");
+                assert_eq!(worst(&output), worst(&expected), "{context}");
+            }
+        }
+    }
+}
