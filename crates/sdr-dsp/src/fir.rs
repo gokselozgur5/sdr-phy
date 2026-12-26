@@ -21,6 +21,19 @@ impl Fir {
         })
     }
 
+    /// Replaces the coefficient bank between two `process` calls.
+    ///
+    /// The delay line is kept, so later input and `drain` apply the new taps
+    /// to the retained history. A replacement of a different length or with a
+    /// non-finite tap is refused and the old bank stays active.
+    pub fn switch_taps(&mut self, taps: &[f32]) -> Result<(), PhyError> {
+        if taps.len() != self.taps.len() || taps.iter().any(|tap| !tap.is_finite()) {
+            return Err(PhyError::InvalidParameter("taps"));
+        }
+        self.taps.copy_from_slice(taps);
+        Ok(())
+    }
+
     /// Ends a finite recording by writing the `taps - 1` samples that explicit
     /// zero input would produce, then resets the filter for a new recording.
     ///
