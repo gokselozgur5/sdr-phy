@@ -161,3 +161,32 @@ fn rows_reach_their_ring_slots_in_gpu_memory() {
     store.resize(2).unwrap();
     check(&mut store, &[300, 400], 0);
 }
+
+/// Slots from `len` up may keep rows of an earlier upload, so they are not compared.
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn only_the_first_len_slots_match_the_store_in_gpu_memory() {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = wgpu::Backends::PRIMARY;
+    let (device, queue) = open(descriptor);
+    let check = |binding: &mut WaterfallTexture, store: &mut Waterfall, len: usize| {
+        assert_eq!(binding.upload(&queue, store), Ok(len));
+        assert_eq!(store.len(), len);
+        let texels = read_back(&device, &queue, binding.texture());
+        let kept: Vec<f32> = store.rows().flatten().copied().collect();
+        assert_eq!(texels[..len * 64], kept);
+    };
+    let mut store = Waterfall::new(4, 64).unwrap();
+    let mut binding = WaterfallTexture::new(&device, &store).unwrap();
+    store.push(&[7.0; 64]).unwrap();
+    check(&mut binding, &mut store, 1);
+    let mut store = Waterfall::new(4, 64).unwrap();
+    let mut binding = WaterfallTexture::new(&device, &store).unwrap();
+    for value in [1.0, 2.0, 3.0, 4.0] {
+        store.push(&[value; 64]).unwrap();
+    }
+    check(&mut binding, &mut store, 4);
+    store.resize(2).unwrap();
+    store.resize(4).unwrap();
+    check(&mut binding, &mut store, 2);
+}
