@@ -29,3 +29,38 @@ fn restores_twenty_eight_erasures_and_two_errors() {
     assert_eq!(rs_correct_erasures(&mut word, &erasures), Ok(30));
     assert_eq!(word, codeword());
 }
+
+fn assert_rejected(mut word: [u8; RS_N], erasures: &[usize]) {
+    let before = word;
+    assert!(rs_correct_erasures(&mut word, erasures).is_err());
+    assert_eq!(word, before);
+}
+
+#[test]
+fn rejects_bad_erasure_lists_without_writing() {
+    let mut word = codeword();
+    word[5] ^= 0xA5;
+    assert_rejected(word, &[5, 5]);
+    assert_rejected(word, &(0..33).collect::<Vec<_>>());
+    assert_rejected(word, &[RS_N]);
+    assert_rejected(word, &[usize::MAX]);
+}
+
+#[test]
+fn rejects_words_beyond_the_budget_without_writing() {
+    for erased in [31, 32] {
+        let mut word = codeword();
+        for byte in &mut word[..erased] {
+            *byte ^= 0xA5;
+        }
+        word[200] ^= 0x01;
+        assert_rejected(word, &(0..erased).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn counts_erased_bytes_that_are_already_right() {
+    let mut word = codeword();
+    assert_eq!(rs_correct_erasures(&mut word, &[0, 254]), Ok(2));
+    assert_eq!(word, codeword());
+}
