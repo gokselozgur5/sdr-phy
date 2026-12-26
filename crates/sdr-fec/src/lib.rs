@@ -21,7 +21,7 @@ pub use quant::{quantize_likelihood, quantize_likelihoods, SoftBitQuantizer, SOF
 pub use rsencode::{
     encode_rs, RsParityEncoder, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM, RS_T,
 };
-pub use rslocate::rs_syndromes;
+pub use rslocate::{rs_error_locator, rs_syndromes};
 pub use traceback::decode_terminated;
 pub use trellis::{SurvivorRow, ViterbiTrellis, TRELLIS_STATES};
 pub use whiten::Whitener;
