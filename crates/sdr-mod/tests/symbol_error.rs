@@ -63,3 +63,42 @@ fn non_finite_symbols_leave_the_report_unchanged() {
         .is_err());
     assert_eq!(report, before);
 }
+
+#[test]
+fn boundary_neighbors_split_and_edge_and_total_use_mean_power() {
+    let mut levels = [Iq32::default()];
+    Qam16.map_bits(&[0, 0, 0, 1], &mut levels).unwrap();
+    let (outer, inner) = (levels[0].re, levels[0].im);
+    let boundary = 0.5 * (f64::from(outer) + f64::from(inner));
+    let mut below = boundary as f32;
+    while f64::from(below) > boundary {
+        below = below.next_down();
+    }
+    let mut above = below;
+    while f64::from(above) <= boundary {
+        above = above.next_up();
+    }
+    let symbols = [
+        Iq32 {
+            re: below,
+            im: -below,
+        },
+        Iq32 {
+            re: above,
+            im: -below,
+        },
+        Iq32 {
+            re: above,
+            im: -above,
+        },
+    ];
+    let mut report = EvmReport::default();
+    assert_eq!(Qam16.measure_evm(&symbols, &mut report), Ok(3));
+    // Each axis is half a grid step of 2/sqrt(10) from its point.
+    let expected = 0.2_f64.sqrt();
+    for region in [report.inner, report.edge, report.corner] {
+        assert_eq!(region.symbols, 1);
+        assert!((region.evm.unwrap() - expected).abs() < 1e-6);
+    }
+    assert!((report.total.evm.unwrap() - expected).abs() < 1e-6);
+}
