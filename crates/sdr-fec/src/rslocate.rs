@@ -80,17 +80,25 @@ pub fn rs_error_positions(word: &[u8], positions: &mut [usize]) -> Result<usize,
 /// write, so errors leave `word` untouched.
 pub fn rs_correct(word: &mut [u8]) -> Result<usize, PhyError> {
     let (terms, count, found) = locate(word)?;
+    apply(word, &terms[..=count], &found[..count])?;
+    Ok(count)
+}
+
+/// Applies the Forney magnitude at every position, one per locator degree.
+///
+/// Syndromes are rechecked before the write, so errors leave `word` untouched.
+fn apply(word: &mut [u8], locator: &[u8], positions: &[usize]) -> Result<(), PhyError> {
     let syndromes = rs_syndromes(word)?;
     let mut corrected = [0; RS_N];
     corrected.copy_from_slice(word);
-    for &index in &found[..count] {
-        corrected[index] ^= magnitude(&syndromes, &terms[..=count], index)?;
+    for &index in positions {
+        corrected[index] ^= magnitude(&syndromes, locator, index)?;
     }
     if rs_syndromes(&corrected)? != [0; RS_2T] {
         return Err(PhyError::InvalidParameter("error magnitude"));
     }
     word.copy_from_slice(&corrected);
-    Ok(count)
+    Ok(())
 }
 
 /// Forney magnitude of the error at byte `index`, one root of `locator`.
@@ -123,28 +131,40 @@ fn locate(word: &[u8]) -> Result<Located, PhyError> {
     if length > RS_T {
         return Err(inconsistent);
     }
-    let (mut found, mut count) = ([0; RS_T], 0);
-    for index in 0..RS_N {
-        let x = root_power(RS_N - 1 - index);
-        // Reversed evaluation: zero exactly when 1/X_j is a locator root.
-        if terms[..=length].iter().fold(0, |s, &c| gf_mul(s, x) ^ c) == 0 {
-            found[count] = index;
-            count += 1;
-        }
-    }
-    if count != length {
-        return Err(inconsistent);
-    }
+    let mut found = [0; RS_T];
+    find_roots(&terms[..=length], &mut found[..length])?;
     Ok((terms, length, found))
 }
 
-/// Berlekamp-Massey. Returns the locator, low degree first, and its length.
-fn berlekamp_massey(syndromes: &[u8; RS_2T]) -> Result<([u8; RS_2T + 1], usize), PhyError> {
+/// Writes the byte indices whose X_j inverse is a root of `locator`.
+///
+/// Requires one distinct root in the word per degree: `found.len()` of them.
+fn find_roots(locator: &[u8], found: &mut [usize]) -> Result<(), PhyError> {
+    let inconsistent = PhyError::InvalidParameter("error locator");
+    let mut count = 0;
+    for index in 0..RS_N {
+        let x = root_power(RS_N - 1 - index);
+        // Reversed evaluation: zero exactly when 1/X_j is a locator root.
+        if locator.iter().fold(0, |s, &c| gf_mul(s, x) ^ c) == 0 {
+            *found.get_mut(count).ok_or(inconsistent)? = index;
+            count += 1;
+        }
+    }
+    if count != found.len() {
+        return Err(inconsistent);
+    }
+    Ok(())
+}
+
+/// Berlekamp-Massey over at most 32 syndromes.
+///
+/// Returns the locator, low degree first, and its length.
+fn berlekamp_massey(syndromes: &[u8]) -> Result<([u8; RS_2T + 1], usize), PhyError> {
     let mut locator = [0; RS_2T + 1];
     locator[0] = 1;
     let mut previous = locator;
     let (mut length, mut shift, mut last) = (0, 1, 1);
-    for n in 0..RS_2T {
+    for n in 0..syndromes.len() {
         let delta = (0..=length).fold(0, |sum, i| sum ^ gf_mul(locator[i], syndromes[n - i]));
         if delta == 0 {
             shift += 1;
