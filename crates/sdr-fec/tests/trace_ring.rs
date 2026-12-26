@@ -48,3 +48,43 @@ fn every_cut_matches_one_shot_decoding() {
         }
     }
 }
+
+#[test]
+fn short_ring_matches_full_history_on_a_noiseless_frame() {
+    let soft = frame(&payload());
+    let mut full = [2; 32];
+    assert_eq!(decode_terminated(&soft, usize::MAX, &mut full), Ok(32));
+    let chunks: Vec<_> = soft.chunks(10).collect();
+    assert_eq!(stream(8, &chunks), full);
+    assert_eq!(full[..], payload());
+}
+
+#[test]
+fn errors_preserve_output_and_history() {
+    use sdr_dsp::PhyError;
+
+    let depth_error = PhyError::InvalidParameter("traceback depth");
+    assert_eq!(StreamingViterbi::new(5).err(), Some(depth_error));
+
+    let soft = frame(&payload());
+    let mut decoder = StreamingViterbi::new(8).unwrap();
+    let mut output = [2; 32];
+    let short = Err(PhyError::InvalidParameter("terminated frame length"));
+    assert_eq!(decoder.flush(&mut output), short);
+    let odd = Err(PhyError::InvalidParameter("soft input length"));
+    assert_eq!(decoder.push(&soft[..3], &mut output), odd);
+    let small = |required, provided| Err(PhyError::BufferTooSmall { required, provided });
+    assert_eq!(decoder.push(&soft, &mut output[..29]), small(30, 29));
+    assert_eq!(output, [2; 32]);
+
+    assert_eq!(decoder.push(&soft, &mut output), Ok(30));
+    assert_eq!(decoder.flush(&mut output[30..31]), small(2, 1));
+    assert_eq!(output[30..], [2; 2]);
+    assert_eq!(decoder.flush(&mut output[30..]), Ok(2));
+    assert_eq!(output[..], payload());
+
+    // A flushed decoder starts the next frame from state zero.
+    assert_eq!(decoder.push(&soft, &mut output), Ok(30));
+    assert_eq!(decoder.flush(&mut output[30..]), Ok(2));
+    assert_eq!(output[..], payload());
+}
