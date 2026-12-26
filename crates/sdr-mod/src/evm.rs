@@ -31,8 +31,12 @@ impl Qam16 {
     /// Every EVM is an amplitude ratio referred to the mean constellation
     /// power, which is one, never to the power of the decided point. A sample
     /// on a decision boundary counts toward the smaller amplitude. Empty input
-    /// gives zero counts and `None` values.
+    /// gives zero counts and `None` values. A non-finite symbol is an error and
+    /// leaves the report unchanged.
     pub fn measure_evm(&self, symbols: &[Iq32], report: &mut EvmReport) -> Result<usize, PhyError> {
+        if !symbols.iter().all(|s| s.re.is_finite() && s.im.is_finite()) {
+            return Err(PhyError::InvalidParameter("symbols"));
+        }
         // The first inner and outer points give the two levels of the grid.
         let mut levels = [Iq32::default(); 2];
         self.map_bits(&[0, 1, 0, 1, 0, 0, 0, 0], &mut levels)?;
