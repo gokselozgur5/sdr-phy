@@ -25,4 +25,4 @@ jobs:
       - name: Test release workspace
         run: cargo +stable test --locked --workspace --release
       - name: Check WebAssembly target
-        run: cargo +stable check --locked -p sdr-dsp --target wasm32-unknown-unknown
+        run: cargo +stable check --locked -p sdr-dsp -p sdr-mod -p sdr-sync -p sdr-fec -p sdr-viz --target wasm32-unknown-unknown
