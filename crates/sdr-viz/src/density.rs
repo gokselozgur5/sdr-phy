@@ -39,4 +39,21 @@ impl ConstellationDensity {
             outside: 0,
         })
     }
+
+    /// Returns row-major counts: rows follow `im`, columns follow `re`.
+    pub fn counts(&self) -> &[u32] {
+        &self.counts
+    }
+
+    /// Returns how many points in the window are out of view.
+    pub fn outside(&self) -> usize {
+        self.outside
+    }
+
+    /// Discards all points and keeps the storage.
+    pub fn reset(&mut self) {
+        self.counts.fill(0);
+        self.ring.clear();
+        self.outside = 0;
+    }
 }
