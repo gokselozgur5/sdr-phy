@@ -49,6 +49,21 @@ impl Fft {
         }
     }
 
+    fn difference(lhs: Iq32, rhs: Iq32) -> Iq32 {
+        Iq32 {
+            re: lhs.re - rhs.re,
+            im: lhs.im - rhs.im,
+        }
+    }
+
+    fn twiddle(angle: f64) -> Iq32 {
+        let (sin, cos) = angle.sin_cos();
+        Iq32 {
+            re: cos as f32,
+            im: sin as f32,
+        }
+    }
+
     fn butterflies(&self, samples: &mut [Iq32]) {
         let mut width = 2;
         while width <= self.len {
@@ -57,21 +72,11 @@ impl Fft {
             let step = sign * TAU / width as f64;
             for start in (0..self.len).step_by(width) {
                 for offset in 0..half {
-                    let (sin, cos) = (step * offset as f64).sin_cos();
-                    let twiddle = Iq32 {
-                        re: cos as f32,
-                        im: sin as f32,
-                    };
+                    let twiddle = Self::twiddle(step * offset as f64);
                     let even = samples[start + offset];
                     let odd = samples[start + offset + half] * twiddle;
-                    samples[start + offset] = Iq32 {
-                        re: even.re + odd.re,
-                        im: even.im + odd.im,
-                    };
-                    samples[start + offset + half] = Iq32 {
-                        re: even.re - odd.re,
-                        im: even.im - odd.im,
-                    };
+                    samples[start + offset] = even + odd;
+                    samples[start + offset + half] = Self::difference(even, odd);
                 }
             }
             width *= 2;
