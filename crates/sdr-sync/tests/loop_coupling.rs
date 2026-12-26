@@ -63,3 +63,32 @@ fn labels() -> Vec<(f64, f64)> {
         .map(|_| (sign(), sign()))
         .collect()
 }
+
+// Matched QPSK at 15 dB Es/N0 with both clock and carrier offsets. The level
+// falls from 1.0 to `late_level` halfway through, noise included.
+fn waveform(symbols: &[(f64, f64)], offset: Impairment, late_level: f64) -> Vec<Iq32> {
+    let mut noise = Random(!SEED);
+    let sigma = (0.5 * 10_f64.powf(-1.5)).sqrt();
+    let samples = 2 * (SYMBOLS - PULSE_SPAN);
+    (0..samples)
+        .map(|index| {
+            let t = clock_time(index as f64, offset.ppm);
+            let center = t.round() as isize;
+            let (mut re, mut im) = (0.0, 0.0);
+            for k in center - PULSE_SPAN as isize..=center + PULSE_SPAN as isize {
+                if let Some(&(i, q)) = usize::try_from(k).ok().and_then(|k| symbols.get(k)) {
+                    let weight = raised_cosine(t - k as f64);
+                    re += i * weight;
+                    im += q * weight;
+                }
+            }
+            let (sin, cos) = (TAU * offset.cycles_per_symbol * t).sin_cos();
+            let (i, q) = noise.gaussian_pair();
+            let level = if index < samples / 2 { 1.0 } else { late_level };
+            Iq32 {
+                re: (level * (re * cos - im * sin + sigma * i)) as f32,
+                im: (level * (re * sin + im * cos + sigma * q)) as f32,
+            }
+        })
+        .collect()
+}
