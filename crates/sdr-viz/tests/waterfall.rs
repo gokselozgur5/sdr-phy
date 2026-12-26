@@ -114,3 +114,21 @@ fn geometry_is_readable_and_follows_resize() {
     store.resize(5).unwrap();
     assert_eq!((store.bins(), store.capacity()), (2, 5));
 }
+
+#[test]
+fn len_counts_only_rows_that_hold_data() {
+    let mut store = Waterfall::new(4, 1).unwrap();
+    assert_eq!(store.len(), 0);
+    assert!(store.is_empty());
+    store.push(&[0.0]).unwrap();
+    assert_eq!(store.len(), 1);
+    assert!(!store.is_empty());
+    for value in 1..4 {
+        store.push(&[value as f32]).unwrap();
+    }
+    store.resize(2).unwrap();
+    store.resize(4).unwrap();
+    assert_eq!(store.len(), 2);
+    let slots: Vec<usize> = store.take_uploads().map(|(slot, _)| slot).collect();
+    assert_eq!(slots, [0, 1]);
+}
