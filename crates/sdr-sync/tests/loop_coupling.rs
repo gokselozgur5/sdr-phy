@@ -197,3 +197,28 @@ fn check(offset: Impairment, late_level: f64) -> Result<(), sdr_dsp::PhyError> {
     assert_eq!(errors, 0, "{case}: symbol errors after acquisition");
     Ok(())
 }
+
+const OFFSETS: [Impairment; 2] = [
+    Impairment {
+        ppm: 200.0,
+        cycles_per_symbol: 0.005,
+    },
+    Impairment {
+        ppm: -200.0,
+        cycles_per_symbol: -0.005,
+    },
+];
+
+#[test]
+fn recovers_labels_with_a_steady_level() -> Result<(), sdr_dsp::PhyError> {
+    OFFSETS
+        .into_iter()
+        .try_for_each(|offset| check(offset, 1.0))
+}
+
+#[test]
+fn recovers_labels_through_a_gain_step() -> Result<(), sdr_dsp::PhyError> {
+    OFFSETS
+        .into_iter()
+        .try_for_each(|offset| check(offset, 0.25))
+}
