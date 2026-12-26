@@ -41,11 +41,16 @@ impl RmsGain {
 
     /// Freezes the power estimate until released, while continuing to apply gain.
     /// The first finite sample after release still receives the held gain.
-    /// While the power estimate is exactly zero there is nothing to hold, so a
-    /// hold request is ignored and tracking continues.
+    /// A hold request is ignored, and tracking continues, while
+    /// `target_rms / sqrt(power)` is strictly greater than the maximum gain,
+    /// which also covers a zero estimate. A genuinely weak signal that is
+    /// clipped at maximum gain therefore cannot be held.
+    /// A hold already active and a release are not affected by this rule.
     pub fn set_hold(&mut self, hold: bool) {
+        let required = f64::from(self.target_rms) / self.power.sqrt();
+        let clipped = required > f64::from(self.limits[1]);
         self.adaptation = match (hold, self.adaptation) {
-            (true, state) if self.power == 0.0 => state,
+            (true, state) if clipped => state,
             (true, _) => Adaptation::Held,
             (false, Adaptation::Held) => Adaptation::Resuming,
             (false, state) => state,
