@@ -169,6 +169,17 @@ impl CostasLoop {
         corrected
     }
 
+    /// Seeds the frequency, in radians per symbol, from a coarse estimate.
+    /// Phase is kept. A nonfinite value or one beyond the gains' frequency
+    /// limit is rejected and leaves the loop unchanged.
+    pub fn seed_frequency(&mut self, frequency: f64) -> Result<(), PhyError> {
+        if !(frequency.is_finite() && frequency.abs() <= self.gains.max_frequency) {
+            return Err(PhyError::InvalidParameter("frequency"));
+        }
+        self.frequency = frequency;
+        Ok(())
+    }
+
     /// Returns the signed frequency estimate in radians per symbol.
     pub fn frequency(&self) -> f64 {
         self.frequency
