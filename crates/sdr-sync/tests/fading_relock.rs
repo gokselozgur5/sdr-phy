@@ -142,6 +142,32 @@ fn timing_loop_relocks_on_the_transmitted_symbols_after_zero_fades() {
     }
 }
 
+#[test]
+fn zero_decisions_keep_the_symbol_count_through_a_long_fade() {
+    const GAP: usize = 1024;
+    let mut timing = MuellerMullerTiming::new(0.05, 0.0005).unwrap();
+    let (mut cursor, mut previous) = (0, None);
+    for index in 0..ACQUIRE + GAP + 512 {
+        let faded = (ACQUIRE..ACQUIRE + GAP).contains(&index);
+        let phase = timing.fractional_phase();
+        let symbol = (cursor as f64 + phase - DELAY).round() as i64;
+        if index >= ACQUIRE {
+            assert_eq!(previous, Some(symbol - 1), "slip at {index}");
+        }
+        previous = Some(symbol);
+        let value = if faded { 0.0 } else { pulse(cursor, phase) };
+        let decision = if faded {
+            0.0
+        } else if value < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        cursor += timing.push(point_real(value), point_real(decision));
+    }
+    assert!((timing.fractional_phase() - DELAY).abs() < 0.02);
+}
+
 fn point_real(value: f64) -> Iq32 {
     Iq32 {
         re: value as f32,
