@@ -1,5 +1,5 @@
 use sdr_channel::phase::PhaseNoise;
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 const SEED: u64 = 0x5344_525F_5048_5931;
 const ONE: Iq32 = Iq32 { re: 1.0, im: 0.0 };
@@ -26,4 +26,31 @@ fn phase_resumes_at_the_saved_angle() {
         (out.im - std::f32::consts::FRAC_1_SQRT_2).abs() <= 2e-6,
         "{out:?}"
     );
+}
+
+#[test]
+fn phase_noise_stream_resumes_exactly() {
+    let new = || PhaseNoise::new(SEED, 1000.0, 125.0, 0.2).unwrap();
+    let mut original = new();
+    run(&mut original, &[ONE; 3]);
+    let state = original.checkpoint();
+    let mut resumed = new();
+    resumed.restore(&state).unwrap();
+    assert_eq!(run(&mut resumed, &[ONE; 4]), run(&mut original, &[ONE; 4]));
+}
+
+#[test]
+fn phase_rejects_other_settings_without_changes() {
+    let mut source = PhaseNoise::new(SEED, 1000.0, 125.0, 0.2).unwrap();
+    run(&mut source, &[ONE; 3]);
+    let state = source.checkpoint();
+    for (seed, cfo, std) in [(1, 125.0, 0.2), (SEED, 250.0, 0.2), (SEED, 125.0, 0.3)] {
+        let new = || PhaseNoise::new(seed, 1000.0, cfo, std).unwrap();
+        let (mut target, mut control) = (new(), new());
+        run(&mut target, &[ONE]);
+        run(&mut control, &[ONE]);
+        let refused = Err(PhyError::InvalidParameter("checkpoint"));
+        assert_eq!(target.restore(&state), refused);
+        assert_eq!(run(&mut target, &[ONE; 2]), run(&mut control, &[ONE; 2]));
+    }
 }
