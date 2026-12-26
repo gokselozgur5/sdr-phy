@@ -49,6 +49,10 @@ fn read_int(bytes: &[u8], start: usize, width: usize) -> Result<i32, PhyError> {
 ///
 /// Field bits are read from bit 0 of each byte upward, the packing that
 /// `AisReassembler` produces. This is not the octet order of the VHF link.
+///
+/// Only whole octets are visible here, so a 162-bit report padded to 21 octets
+/// is accepted. For reassembled data, call [`AisObservation::from_bits`] with
+/// [`AisReassembler::payload_bits`](crate::AisReassembler::payload_bits).
 pub fn decode_payload(payload: &[u8]) -> Result<AisObservation, PhyError> {
     AisObservation::from_bits(payload, payload.len() * 8)
 }
@@ -74,9 +78,9 @@ fn decode_report(payload: &[u8]) -> Result<AisObservation, PhyError> {
 impl AisObservation {
     /// Parses a position report whose length before octet padding is `bit_len`.
     ///
-    /// Rejects a length under 168 bits or beyond the octets given.
+    /// Rejects any length other than 168 bits, or one beyond the octets given.
     pub fn from_bits(payload: &[u8], bit_len: usize) -> Result<Self, PhyError> {
-        if bit_len < 168 || bit_len.div_ceil(8) > payload.len() {
+        if bit_len != 168 || bit_len.div_ceil(8) > payload.len() {
             return Err(PhyError::InvalidParameter("payload"));
         }
         decode_report(payload)
