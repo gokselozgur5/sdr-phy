@@ -109,3 +109,55 @@ fn a_size_above_the_device_limit_is_refused_before_the_device_sees_it() {
     assert_eq!(texture.usage(), usage);
     assert!(error.is_none(), "{error:?}");
 }
+
+/// Copies the whole texture out. A width of 64 makes rows of 256 bytes, the copy alignment.
+fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<f32> {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(texture.width() * texture.height() * 4),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let target = wgpu::TexelCopyBufferInfo {
+        buffer: &buffer,
+        layout: wgpu::TexelCopyBufferLayout {
+            bytes_per_row: Some(texture.width() * 4),
+            ..Default::default()
+        },
+    };
+    encoder.copy_texture_to_buffer(texture.as_image_copy(), target, texture.size());
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = slice.get_mapped_range().unwrap();
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&texel| f32::from_ne_bytes(texel))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn rows_reach_their_ring_slots_in_gpu_memory() {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = wgpu::Backends::PRIMARY;
+    let (device, queue) = open(descriptor);
+    let rows = |starts: &[u16]| -> Vec<f32> {
+        let row = |&start: &u16| (start..start + 64).map(f32::from);
+        starts.iter().flat_map(row).collect()
+    };
+    let check = |store: &mut Waterfall, starts: &[u16], oldest| {
+        let mut binding = WaterfallTexture::new(&device, store).unwrap();
+        assert_eq!(binding.upload(&queue, store), Ok(starts.len()));
+        assert_eq!(store.oldest_texture_row(), oldest);
+        assert_eq!(read_back(&device, &queue, binding.texture()), rows(starts));
+    };
+    let mut store = filled(3, 64);
+    check(&mut store, &[300, 400, 200], 2);
+    store.resize(2).unwrap();
+    check(&mut store, &[300, 400], 0);
+}
