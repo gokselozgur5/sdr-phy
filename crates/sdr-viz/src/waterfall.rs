@@ -70,6 +70,16 @@ impl Waterfall {
         })
     }
 
+    /// Values per row, which is the texture width.
+    pub fn bins(&self) -> usize {
+        self.bins
+    }
+
+    /// Rows kept, which is the texture height.
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
     /// Texture row holding the oldest value, where drawing starts.
     pub fn oldest_texture_row(&self) -> usize {
         self.oldest

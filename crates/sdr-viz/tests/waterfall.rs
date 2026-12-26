@@ -106,3 +106,11 @@ fn shrinking_twice_never_drops_uploaded_rows() {
     store.resize(1).unwrap();
     assert_eq!(store.dropped(), 0);
 }
+
+#[test]
+fn geometry_is_readable_and_follows_resize() {
+    let mut store = Waterfall::new(3, 2).unwrap();
+    assert_eq!((store.bins(), store.capacity()), (2, 3));
+    store.resize(5).unwrap();
+    assert_eq!((store.bins(), store.capacity()), (2, 5));
+}
