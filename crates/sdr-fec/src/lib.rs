@@ -9,6 +9,7 @@ mod parse;
 mod quant;
 mod rsencode;
 mod rslocate;
+mod sparse;
 mod traceback;
 mod trellis;
 mod whiten;
@@ -22,6 +23,7 @@ pub use rsencode::{
     encode_rs, RsParityEncoder, RS_2T, RS_CODE_GENERATOR, RS_FCR, RS_K, RS_N, RS_PRIM, RS_T,
 };
 pub use rslocate::{rs_correct, rs_error_locator, rs_error_positions, rs_syndromes};
+pub use sparse::SparseParity;
 pub use traceback::decode_terminated;
 pub use trellis::{SurvivorRow, ViterbiTrellis, TRELLIS_STATES};
 pub use whiten::Whitener;
