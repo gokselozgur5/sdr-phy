@@ -114,3 +114,19 @@ fn mueller_muller_timing_is_unchanged_by_any_cut() {
         assert_eq!((parts, error), whole, "cut {cut}");
     }
 }
+
+#[test]
+fn mueller_muller_timing_replays_like_a_new_instance_after_reset() {
+    let input = observations();
+    let new = || MuellerMullerTiming::centered_acquisition(0.1, 0.01).unwrap();
+    let fresh = mueller_run(&mut new(), &input);
+
+    let mut reused = new();
+    mueller_run(&mut reused, &input);
+    assert_ne!(reused.timing_error(), 0.0);
+    reused.reset();
+
+    assert_eq!(reused.timing_error(), 0.0);
+    assert_eq!(reused.fractional_phase(), new().fractional_phase());
+    assert_eq!(mueller_run(&mut reused, &input), fresh);
+}
