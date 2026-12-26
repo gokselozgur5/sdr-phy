@@ -53,6 +53,16 @@ pub struct FractionalPath {
     pub power: f32,
 }
 
+/// Saved delay line of a [`RicianChannel`].
+#[derive(Clone)]
+pub struct RicianChannelState {
+    seed: u64,
+    k_factor: f32,
+    paths: Box<[FractionalPath]>,
+    history: Box<[Iq32]>,
+    newest: usize,
+}
+
 /// Quasi-static Rician and Rayleigh tapped-delay channel.
 ///
 /// The first path is Rician with the given K-factor. Later paths are Rayleigh.
@@ -139,6 +149,32 @@ impl RicianChannel {
     /// Returns the current complex gain of each configured path.
     pub fn gains(&self) -> &[Iq32] {
         &self.gains
+    }
+
+    /// Saves the delayed samples; gains follow from the settings.
+    pub fn checkpoint(&self) -> RicianChannelState {
+        RicianChannelState {
+            seed: self.seed,
+            k_factor: self.k_factor,
+            paths: self.paths.clone(),
+            history: self.history.clone(),
+            newest: self.newest,
+        }
+    }
+
+    /// Continues from a checkpoint of a channel with the same settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PhyError::InvalidParameter`] and changes nothing if the seed,
+    /// K-factor or paths differ.
+    pub fn restore(&mut self, state: &RicianChannelState) -> Result<(), PhyError> {
+        if (state.seed, state.k_factor, &state.paths) != (self.seed, self.k_factor, &self.paths) {
+            return Err(PhyError::InvalidParameter("checkpoint"));
+        }
+        self.history.copy_from_slice(&state.history);
+        self.newest = state.newest;
+        Ok(())
     }
 
     /// Restarts the seed, redraws the same gains and clears delayed samples.
