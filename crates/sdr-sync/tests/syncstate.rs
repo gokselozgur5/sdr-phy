@@ -74,6 +74,20 @@ fn gardner_timing_replays_like_a_new_instance_after_reset() {
     assert_eq!(gardner_run(&mut reused, &square_wave()), fresh);
 }
 
+#[test]
+fn gardner_timing_replays_after_a_reset_at_any_point() {
+    let input = square_wave();
+    let new = || GardnerTiming::new(0.0, 0.1).unwrap();
+    let fresh = gardner_run(&mut new(), &input);
+
+    for cut in 0..=input.len() {
+        let mut reused = new();
+        gardner_run(&mut reused, &input[..cut]);
+        reused.reset();
+        assert_eq!(gardner_run(&mut reused, &input), fresh, "reset after {cut}");
+    }
+}
+
 /// Each sample of the fixed trace paired with its quadrant decision.
 fn observations() -> [(Iq32, Iq32); 33] {
     trace().map(|sample| {
