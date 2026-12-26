@@ -92,3 +92,12 @@ fn composite_matches_literal_bits_across_chunk_schedules() {
         }
     }
 }
+
+#[test]
+fn mismatch_report_names_a_later_sample_or_a_length_change() {
+    let output = composite(&[16]);
+    let mut altered = GOLDEN;
+    altered[7][1] ^= 1;
+    assert_eq!(first_mismatch(&output, &altered), Some(7));
+    assert_eq!(first_mismatch(&output[..18], &GOLDEN), Some(18));
+}
