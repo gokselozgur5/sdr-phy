@@ -39,3 +39,16 @@ fn rejects_empty_and_incomplete_input() {
         assert!(matches!(got, Err(PhyError::InvalidParameter(_))));
     }
 }
+
+#[test]
+fn rejects_non_finite_estimate() {
+    let map = ResourceMap::new(4, &[1], &[]).unwrap();
+    // The second mean is finite in f64 but does not fit in f32.
+    for value in [f32::NAN, 1e30] {
+        let got = map.noise_variance(&iq([(value, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]));
+        assert!(matches!(got, Err(PhyError::InvalidParameter(_))));
+    }
+    // Data bins are never read.
+    let bins = iq([(0.0, 0.0), (f32::NAN, 0.0), (0.0, 0.0), (0.0, 0.0)]);
+    assert_eq!(map.noise_variance(&bins), Ok(0.0));
+}
