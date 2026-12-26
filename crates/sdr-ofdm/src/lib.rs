@@ -43,13 +43,31 @@ impl CyclicPrefix {
 
     /// Recover complete symbols. On error the output remains unchanged.
     pub fn remove<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PhyError> {
-        let len = output_len(input.len(), output.len(), self.framed, self.useful)?;
+        self.remove_early(0, input, output)
+    }
+
+    /// Recover symbols from a window that starts `advance` samples early, inside
+    /// the prefix. Each symbol is then circularly delayed by `advance`, so bin
+    /// `k` of an `n`-sample symbol is multiplied by `exp(-j*2*pi*k*advance/n)`.
+    ///
+    /// Returns [`PhyError::InvalidParameter`] if `advance` exceeds the prefix.
+    /// On error the output remains unchanged.
+    pub fn remove_early<T: Copy>(
+        &self,
+        advance: usize,
+        input: &[T],
+        output: &mut [T],
+    ) -> Result<usize, PhyError> {
         let prefix = self.framed - self.useful;
+        let start = prefix
+            .checked_sub(advance)
+            .ok_or(PhyError::InvalidParameter("cyclic prefix advance"))?;
+        let len = output_len(input.len(), output.len(), self.framed, self.useful)?;
         for (block, symbol) in input
             .chunks_exact(self.framed)
             .zip(output[..len].chunks_exact_mut(self.useful))
         {
-            symbol.copy_from_slice(&block[prefix..]);
+            symbol.copy_from_slice(&block[start..start + self.useful]);
         }
         Ok(len)
     }
