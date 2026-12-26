@@ -92,3 +92,41 @@ fn waveform(symbols: &[(f64, f64)], offset: Impairment, late_level: f64) -> Vec<
         })
         .collect()
 }
+
+struct Recovered {
+    time: f64,
+    symbol: Iq32,
+    // True carrier phase minus the loop correction, modulo the QPSK ambiguity.
+    phase_residual: f64,
+}
+
+// Gains: RmsGain from gain.rs, timing from timing.rs, carrier from lock.rs.
+fn receive(input: &[Iq32], offset: Impairment) -> Result<Vec<Recovered>, sdr_dsp::PhyError> {
+    use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
+    use sdr_sync::gain::RmsGain;
+    use sdr_sync::gardner::GardnerTiming;
+
+    let mut gain = RmsGain::new(1.0, [0.1, 10.0], 0.125)?;
+    let mut timing = GardnerTiming::with_tracking(0.0, 0.018, 144, 0.012, 0.000013)?;
+    let mut carrier = CostasLoop::new(Psk::Qpsk, CostasGains::new(0.05, 0.0005, 0.1)?);
+    let mut output = Vec::new();
+    for (index, &sample) in input.iter().enumerate() {
+        // An emitted center lies between the two samples preceding the newest.
+        let fraction = timing.fractional_phase();
+        let Some(center) = timing.push(gain.apply(sample)) else {
+            continue;
+        };
+        let time = clock_time(index as f64 - 2.0 + fraction, offset.ppm);
+        let symbol = carrier.track(center);
+        let (a, b) = (f64::from(center.re), f64::from(center.im));
+        let (c, d) = (f64::from(symbol.re), f64::from(symbol.im));
+        let correction = (b * c - a * d).atan2(a * c + b * d);
+        let error = TAU * offset.cycles_per_symbol * time - correction;
+        output.push(Recovered {
+            time,
+            symbol,
+            phase_residual: (4.0 * error).sin().atan2((4.0 * error).cos()) / 4.0,
+        });
+    }
+    Ok(output)
+}
