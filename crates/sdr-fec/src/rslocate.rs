@@ -74,6 +74,25 @@ pub fn rs_error_positions(word: &[u8], positions: &mut [usize]) -> Result<usize,
     Ok(count)
 }
 
+/// Corrects up to 16 wrong bytes of a codeword in place.
+///
+/// Returns the count of corrected bytes. Syndromes are rechecked before the
+/// write, so errors leave `word` untouched.
+pub fn rs_correct(word: &mut [u8]) -> Result<usize, PhyError> {
+    let (terms, count, found) = locate(word)?;
+    let syndromes = rs_syndromes(word)?;
+    let mut corrected = [0; RS_N];
+    corrected.copy_from_slice(word);
+    for &index in &found[..count] {
+        corrected[index] ^= magnitude(&syndromes, &terms[..=count], index)?;
+    }
+    if rs_syndromes(&corrected)? != [0; RS_2T] {
+        return Err(PhyError::InvalidParameter("error magnitude"));
+    }
+    word.copy_from_slice(&corrected);
+    Ok(count)
+}
+
 /// Forney magnitude of the error at byte `index`, one root of `locator`.
 ///
 /// `locator` holds the terms up to its degree, low degree first.
