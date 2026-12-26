@@ -38,3 +38,24 @@ fn first_unmuted_sample_uses_held_gain_and_reset_clears_hold() {
     gain.reset();
     assert_eq!(gain.apply(signal).re, 1.0);
 }
+
+#[test]
+fn release_without_an_estimate_tracks_the_first_signal_sample() {
+    let silence = Iq32 { re: 0.0, im: 0.0 };
+    let signal = Iq32 { re: 4.0, im: 0.0 };
+    let mut tracking = RmsGain::new(1.0, [0.25, 8.0], 0.5).unwrap();
+    tracking.apply(silence);
+    let expected = tracking.apply(signal).re;
+
+    let mut held = RmsGain::new(1.0, [0.25, 8.0], 0.5).unwrap();
+    held.set_hold(true);
+    held.apply(silence);
+    held.set_hold(false);
+    assert_eq!(held.apply(signal).re, expected);
+
+    held.reset();
+    held.set_hold(true);
+    held.set_hold(false);
+    held.apply(silence);
+    assert_eq!(held.apply(signal).re, expected);
+}
