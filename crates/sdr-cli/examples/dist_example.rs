@@ -9,6 +9,8 @@ use std::path::Path;
 /// Why a recording could not be inspected.
 #[derive(Debug)]
 pub enum InspectError {
+    /// Only `.cu8` recordings can be decoded.
+    UnsupportedSampleType,
     /// The reader failed to open or decode the file.
     Read(IqFileError),
 }
@@ -23,6 +25,10 @@ impl From<IqFileError> for InspectError {
 ///
 /// An empty recording has a mean power of zero.
 pub fn inspect(path: impl AsRef<Path>) -> Result<(u64, f64), InspectError> {
+    let path = path.as_ref();
+    if path.extension().is_none_or(|extension| extension != "cu8") {
+        return Err(InspectError::UnsupportedSampleType);
+    }
     let mut reader = IqFileReader::open(path, 4096)?;
     let mut block = [Iq32 { re: 0.0, im: 0.0 }; 256];
     let (mut samples, mut energy) = (0_u64, 0.0_f64);
