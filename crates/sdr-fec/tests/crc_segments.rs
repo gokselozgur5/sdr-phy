@@ -24,3 +24,33 @@ fn every_partition_matches_contiguous_crc() {
         assert_eq!(crc.checksum(), Ok(reference), "partition {cuts:#010b}");
     }
 }
+
+#[test]
+fn rejects_length_mismatch_and_preserves_completed_checksum() {
+    let mismatch = || Err(PhyError::InvalidParameter("payload length"));
+    let mut crc = PayloadCrc::new(9).unwrap();
+    crc.update(b"1234").unwrap();
+    assert_eq!(crc.checksum(), mismatch());
+    assert_eq!(
+        crc.update(b"567890"),
+        Err(PhyError::InvalidParameter("payload length"))
+    );
+    assert_eq!(crc.checksum(), mismatch());
+
+    crc.update(b"56789").unwrap();
+    assert_eq!(crc.checksum(), Ok(0xcbf4_3926));
+    assert_eq!(
+        crc.update(b"0"),
+        Err(PhyError::InvalidParameter("payload length"))
+    );
+    assert_eq!(crc.checksum(), Ok(0xcbf4_3926));
+    assert_eq!(crc.checksum(), Ok(0xcbf4_3926));
+
+    let mut empty = PayloadCrc::new(0).unwrap();
+    empty.update(&[]).unwrap();
+    assert_eq!(empty.checksum(), Ok(0));
+    assert!(matches!(
+        PayloadCrc::new(usize::from(u16::MAX) + 1),
+        Err(PhyError::InvalidParameter("payload length"))
+    ));
+}
