@@ -1,4 +1,4 @@
-use sdr_cli::pipe::PipeReader;
+use sdr_cli::pipe::{PipeError, PipeReader};
 use sdr_dsp::Iq32;
 use std::io::{self, Read};
 
@@ -32,4 +32,18 @@ fn skips_a_split_rtl_tcp_header() {
     assert_eq!(output[0], Iq32 { re: -1.0, im: 1.0 });
     assert_eq!(output[1], Iq32 { re: 1.0, im: -1.0 });
     assert_eq!(reader.offset(), 16);
+}
+
+#[test]
+fn reports_end_of_stream_inside_the_header() {
+    let source = OneByte(HEADER[..11].to_vec().into_iter());
+    let mut reader = PipeReader::rtl_tcp(source);
+    let mut output = [Iq32::default(); 1];
+
+    for _ in 0..2 {
+        match reader.read(&mut output) {
+            Err(PipeError::TruncatedHeader { pending: 11 }) => {}
+            other => panic!("expected truncated header, got {other:?}"),
+        }
+    }
 }
