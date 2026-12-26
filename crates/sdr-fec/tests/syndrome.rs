@@ -1,4 +1,4 @@
-use sdr_fec::{encode_rs, rs_syndromes, RS_K, RS_N};
+use sdr_fec::{encode_rs, rs_error_locator, rs_syndromes, RS_K, RS_N};
 
 fn codeword() -> [u8; RS_N] {
     let info: [u8; RS_K] = core::array::from_fn(|i| i as u8);
@@ -21,4 +21,14 @@ fn syndromes_use_the_ccsds_root_sequence() {
     let word = corrupted(&[(0, 0x01), (200, 0x80)]);
     let syndromes = rs_syndromes(&word).unwrap();
     assert_eq!(syndromes[..4], [0x81, 0xCB, 0x72, 0xB6]);
+}
+
+#[test]
+fn locator_is_the_product_over_error_roots() {
+    let mut locator = [0xA5; 4];
+    assert_eq!(rs_error_locator(&codeword(), &mut locator), Ok(0));
+    assert_eq!(locator, [0x01, 0xA5, 0xA5, 0xA5]);
+    let word = corrupted(&[(0, 0x01), (200, 0x80)]);
+    assert_eq!(rs_error_locator(&word, &mut locator), Ok(2));
+    assert_eq!(locator, [0x01, 0x6B, 0x9E, 0xA5]);
 }
