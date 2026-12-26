@@ -64,18 +64,12 @@ impl Fft {
         }
     }
 
-    fn radix_two_stage(&self, samples: &mut [Iq32], width: usize) {
-        let half = width / 2;
-        let sign = if self.inverse { 1.0 } else { -1.0 };
-        let step = sign * TAU / width as f64;
-        for start in (0..self.len).step_by(width) {
-            for offset in 0..half {
-                let twiddle = Self::twiddle(step * offset as f64);
-                let even = samples[start + offset];
-                let odd = samples[start + offset + half] * twiddle;
-                samples[start + offset] = even + odd;
-                samples[start + offset + half] = Self::difference(even, odd);
-            }
+    // The first stage has a unit twiddle, so it needs no trigonometry.
+    fn radix_two_stage(samples: &mut [Iq32]) {
+        for pair in samples.as_chunks_mut::<2>().0 {
+            let (even, odd) = (pair[0], pair[1]);
+            pair[0] = even + odd;
+            pair[1] = Self::difference(even, odd);
         }
     }
 
@@ -108,7 +102,7 @@ impl Fft {
         // An odd stage count needs one radix-two pass before the radix-four stages.
         let mut width = 4;
         if self.len.trailing_zeros() % 2 == 1 {
-            self.radix_two_stage(samples, 2);
+            Self::radix_two_stage(samples);
             width = 8;
         }
         while width <= self.len {
