@@ -53,4 +53,36 @@ impl<'a> ResourceMap<'a> {
         }
         Ok(len)
     }
+
+    /// Gather data and pilot values from complete symbols of FFT bins.
+    ///
+    /// Returns the number of symbols. On error both outputs remain unchanged.
+    pub fn demap<T: Copy>(
+        &self,
+        bins: &[T],
+        data: &mut [T],
+        pilots: &mut [T],
+    ) -> Result<usize, PhyError> {
+        output_len(bins.len(), data.len(), self.fft_len, self.data.len())?;
+        let symbols = bins.len() / self.fft_len;
+        // Cannot overflow: there are no more pilot bins than FFT bins.
+        let required = symbols * self.pilots.len();
+        if required > pilots.len() {
+            return Err(PhyError::BufferTooSmall {
+                required,
+                provided: pilots.len(),
+            });
+        }
+        for (index, symbol) in bins.chunks_exact(self.fft_len).enumerate() {
+            let values = data[index * self.data.len()..].iter_mut();
+            for (&bin, value) in self.data.iter().zip(values) {
+                *value = symbol[bin];
+            }
+            let values = pilots[index * self.pilots.len()..].iter_mut();
+            for (&bin, value) in self.pilots.iter().zip(values) {
+                *value = symbol[bin];
+            }
+        }
+        Ok(symbols)
+    }
 }
