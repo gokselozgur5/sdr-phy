@@ -645,6 +645,9 @@ dependencies = [
 [[package]]
 name = "sdr-ofdm"
 version = "0.1.0"
+dependencies = [
+ "sdr-dsp",
+]
 
 [[package]]
 name = "sdr-proto"
