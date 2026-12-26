@@ -48,6 +48,32 @@ impl<'a> SparseParity<'a> {
         })
     }
 
+    /// Builds a graph from per-check degrees and row-by-row variable indices.
+    ///
+    /// The degrees must sum to the number of indices. Storage and rejection
+    /// rules otherwise match [`SparseParity::new`].
+    pub fn from_degrees(
+        variables: usize,
+        degrees: &[usize],
+        indices: &[usize],
+        storage: &'a mut [(usize, usize)],
+    ) -> Result<Self, PhyError> {
+        let total = degrees
+            .iter()
+            .try_fold(0usize, |sum, &degree| sum.checked_add(degree));
+        if total != Some(indices.len()) {
+            return Err(PhyError::InvalidParameter("check degrees"));
+        }
+        let mut edges = Vec::new();
+        edges
+            .try_reserve_exact(indices.len())
+            .map_err(|_| PhyError::InvalidParameter("graph storage"))?;
+        let rows = degrees.iter().enumerate();
+        let checks = rows.flat_map(|(check, &degree)| std::iter::repeat_n(check, degree));
+        edges.extend(checks.zip(indices.iter().copied()));
+        Self::new(degrees.len(), variables, &edges, storage)
+    }
+
     /// Writes one parity bit per check and returns the number of checks.
     ///
     /// `bits` holds one hard bit, zero or one, per variable. Any unused
