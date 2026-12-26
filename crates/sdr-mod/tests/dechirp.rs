@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_mod::Chirp;
 
 #[test]
@@ -15,4 +15,34 @@ fn recovers_zero_midpoint_and_final_bins() {
         assert_eq!(written, Ok(3));
         assert_eq!(recovered, symbols);
     }
+}
+
+#[test]
+fn rejects_partial_windows_and_short_buffers_before_writing() {
+    let chirp = Chirp::new(7, 125_000.0).unwrap();
+    let mut samples = [Iq32::default(); 384];
+    chirp.modulate(&[0, 64, 127], &mut samples).unwrap();
+    let mut scratch = [Iq32::default(); 256];
+    let mut output = [u16::MAX; 3];
+    for length in [127, 129] {
+        assert_eq!(
+            chirp.demodulate(&samples[..length], &mut scratch, &mut output),
+            Err(PhyError::InvalidParameter("sample count"))
+        );
+    }
+    assert_eq!(
+        chirp.demodulate(&samples, &mut scratch, &mut output[..2]),
+        Err(PhyError::BufferTooSmall {
+            required: 3,
+            provided: 2,
+        })
+    );
+    assert_eq!(
+        chirp.demodulate(&samples, &mut scratch[..255], &mut output),
+        Err(PhyError::BufferTooSmall {
+            required: 256,
+            provided: 255,
+        })
+    );
+    assert_eq!(output, [u16::MAX; 3]);
 }
