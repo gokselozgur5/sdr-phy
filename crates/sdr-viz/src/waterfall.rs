@@ -14,16 +14,20 @@ pub struct Waterfall {
 
 impl Waterfall {
     /// Reserves room for `capacity` rows of `bins` values so pushes never allocate.
-    /// Rejects a zero dimension or a size that overflows.
+    /// Rejects a zero dimension or a size that overflows or cannot be reserved.
     pub fn new(capacity: usize, bins: usize) -> Result<Self, PhyError> {
         let cells = match capacity.checked_mul(bins) {
             Some(cells) if cells > 0 => cells,
             _ => return Err(PhyError::InvalidParameter("size")),
         };
+        let mut storage = Vec::new();
+        storage
+            .try_reserve_exact(cells)
+            .map_err(|_| PhyError::InvalidParameter("size"))?;
         Ok(Self {
             capacity,
             bins,
-            cells: Vec::with_capacity(cells),
+            cells: storage,
             oldest: 0,
             pending: 0,
             unseen: 0,
