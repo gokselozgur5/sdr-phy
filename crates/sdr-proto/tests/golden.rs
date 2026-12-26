@@ -2,7 +2,7 @@
 //! Expected values are literals from the cited references, never decoder output.
 
 use sdr_dsp::PhyError;
-use sdr_proto::decode_frame;
+use sdr_proto::{decode_ax25_with_path, decode_frame};
 
 /// Name, recorded input, FNV-1a 64 input hash, expectation.
 type Case = (&'static str, &'static [u8], u64, fn(&[u8]) -> bool);
@@ -42,12 +42,40 @@ fn adsb_rejected(input: &[u8]) -> bool {
     matches!(decode_frame(input), Err(PhyError::CrcMismatch { .. }))
 }
 
-const VALID: &[Case] = &[(
-    "adsb identification",
-    &ADSB,
-    0x898f_7ac3_6e85_eb18,
-    adsb_fields,
-)];
+// AX.25 v2.2, Figure 3.4: I frame from N7LEM-0 to NJ7P-0, control 0x3E, PID 0xF0.
+// The figure prints 0x98 beside each "N"; 3.12 puts ASCII in the upper seven bits,
+// so "N" is 0x9C here. https://www.ax25.net/AX25.2.2-Jul%2098-2.pdf
+// The figure leaves the FCS blank; the last two octets are CRC-16/X-25 computed
+// outside this crate.
+const AX25: [u8; 18] = [
+    0x9c, 0x94, 0x6e, 0xa0, 0x40, 0x40, 0xe0, 0x9c, 0x6e, 0x98, 0x8a, 0x9a, 0x40, 0x61, 0x3e, 0xf0,
+    0x69, 0xef,
+];
+
+fn ax25_fields(input: &[u8]) -> bool {
+    let Ok((got, path)) = decode_ax25_with_path(&input[..input.len() - 2]) else {
+        return false;
+    };
+    (&got.destination, got.dest_ssid) == (b"NJ7P  ", 0)
+        && (&got.source, got.source_ssid) == (b"N7LEM ", 0)
+        && (got.address_count, got.control) == (2, 0x3e)
+        && got.payload[..usize::from(got.payload_len)] == [0xf0]
+        && path
+            .as_slice()
+            .iter()
+            .map(|a| a.ssid_octet)
+            .eq([0xe0, 0x61])
+}
+
+const VALID: &[Case] = &[
+    (
+        "adsb identification",
+        &ADSB,
+        0x898f_7ac3_6e85_eb18,
+        adsb_fields,
+    ),
+    ("ax25 figure 3.4", &AX25, 0xf0d8_363b_31c8_f994, ax25_fields),
+];
 
 const DAMAGED: &[Case] = &[(
     "adsb one bit flipped",
