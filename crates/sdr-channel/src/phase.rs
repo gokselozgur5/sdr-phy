@@ -11,6 +11,16 @@ fn gaussian(rng: &mut RandomSource) -> f64 {
     radius * (TAU * open_unit(rng.next_u64())).cos()
 }
 
+/// Saved position of a [`PhaseNoise`] channel.
+#[derive(Clone)]
+pub struct PhaseNoiseState {
+    seed: u64,
+    step: f64,
+    phase_std: f32,
+    phase: f64,
+    rng: RandomSource,
+}
+
 /// Seeded carrier offset and Wiener oscillator phase noise.
 pub struct PhaseNoise {
     seed: u64,
@@ -44,6 +54,32 @@ impl PhaseNoise {
             phase: 0.0,
             rng: RandomSource::new(seed),
         })
+    }
+
+    /// Saves the phase and the random stream position.
+    pub fn checkpoint(&self) -> PhaseNoiseState {
+        PhaseNoiseState {
+            seed: self.seed,
+            step: self.step,
+            phase_std: self.phase_std,
+            phase: self.phase,
+            rng: self.rng.clone(),
+        }
+    }
+
+    /// Continues from a checkpoint of a channel with the same settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PhyError::InvalidParameter`] and changes nothing if the seed,
+    /// normalized CFO step or `phase_std` differ.
+    pub fn restore(&mut self, state: &PhaseNoiseState) -> Result<(), PhyError> {
+        if (state.seed, state.step, state.phase_std) != (self.seed, self.step, self.phase_std) {
+            return Err(PhyError::InvalidParameter("checkpoint"));
+        }
+        self.phase = state.phase;
+        self.rng = state.rng.clone();
+        Ok(())
     }
 
     /// Restarts phase at zero and the random stream at its original seed.
