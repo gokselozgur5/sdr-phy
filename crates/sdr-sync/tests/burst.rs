@@ -42,3 +42,12 @@ fn rejected_seed_keeps_phase_and_frequency() {
     assert_eq!(got.re.to_bits(), want.re.to_bits());
     assert_eq!(got.im.to_bits(), want.im.to_bits());
 }
+
+#[test]
+fn seed_accepts_the_frequency_limit() {
+    let mut carrier = costas();
+    for limit in [0.5, -0.5] {
+        assert_eq!(carrier.seed_frequency(limit), Ok(()));
+        assert_eq!(carrier.frequency(), limit);
+    }
+}
