@@ -109,6 +109,9 @@ fn ax25_rejected(input: &[u8]) -> bool {
 // SOG 12.3, longitude -123.395383333, latitude 48.381633333, COG 224, heading 215.
 // https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/test/sample.aivdm
 const AIS: &[u8] = b"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4A";
+const AIS_ILLEGAL: &[u8] = b"!AIVDM,1,1,,A,15RXgt0PAso;90TKcjM8h6g208CQ,0*46";
+// One and two armor characters short of the 168-bit report.
+const AIS_SHORT: &[u8] = b"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208,0*58";
 const AIS_EXPECTED: AisObservation = AisObservation {
     message_id: 1,
     repeat: 0,
@@ -145,6 +148,14 @@ fn ais_fields(input: &[u8]) -> bool {
     ais_sentence(input) == Ok(AIS_EXPECTED)
 }
 
+fn ais_illegal(input: &[u8]) -> bool {
+    ais_sentence(input) == Err(PhyError::InvalidParameter("armor"))
+}
+
+fn ais_short(input: &[u8]) -> bool {
+    ais_sentence(input) == Err(PhyError::InvalidParameter("payload"))
+}
+
 const VALID: &[Case] = &[
     (
         "adsb identification",
@@ -174,6 +185,13 @@ const DAMAGED: &[Case] = &[
         0x0619_fe23_7493_d778,
         ax25_rejected,
     ),
+    (
+        "ais illegal armor",
+        AIS_ILLEGAL,
+        0xf82d_c2ab_bbe9_4e5c,
+        ais_illegal,
+    ),
+    ("ais truncated", AIS_SHORT, 0xb3f0_6e99_d3c0_5863, ais_short),
 ];
 
 #[test]
