@@ -63,3 +63,23 @@ fn rejects_invalid_lengths_and_short_buffers_before_writing() {
     assert_eq!(symbols, [SENTINEL]);
     assert_eq!(rest, [9]);
 }
+
+#[test]
+fn keeps_bit_order_across_internal_blocks() {
+    let bytes: Vec<u8> = (0..25_u8)
+        .map(|i| i.wrapping_mul(37).wrapping_add(11))
+        .collect();
+    let bits: Vec<u8> = (0..198).map(|i| (bytes[i / 8] >> (i % 8)) & 1).collect();
+    for mapper in [&Psk::Bpsk as &dyn ConstellationMapper, &Psk::Qpsk, &Qam16] {
+        let complete = bits.len() - bits.len() % mapper.bits_per_symbol();
+        let mut expected = [SENTINEL; 199];
+        let mut actual = expected;
+        let count = mapper.map_bits(&bits[..complete], &mut expected).unwrap();
+
+        let mut rest = [9; 4];
+        let result = map_packed_bits(mapper, &bytes, bits.len(), &mut actual, &mut rest);
+        assert_eq!(result, Ok((count, bits.len() - complete)));
+        assert_eq!(rest[..bits.len() - complete], bits[complete..]);
+        assert_eq!(actual, expected);
+    }
+}
