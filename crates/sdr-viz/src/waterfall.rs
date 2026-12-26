@@ -1,3 +1,5 @@
+use sdr_dsp::PhyError;
+
 /// Keeps the newest spectral rows on the CPU, overwriting the oldest when full.
 pub struct Waterfall {
     capacity: usize,
@@ -8,18 +10,25 @@ pub struct Waterfall {
 
 impl Waterfall {
     /// Reserves room for `capacity` rows of `bins` values so pushes never allocate.
-    /// Both must be nonzero.
-    pub fn new(capacity: usize, bins: usize) -> Self {
-        Self {
+    /// Rejects a zero dimension or a size that overflows.
+    pub fn new(capacity: usize, bins: usize) -> Result<Self, PhyError> {
+        let cells = match capacity.checked_mul(bins) {
+            Some(cells) if cells > 0 => cells,
+            _ => return Err(PhyError::InvalidParameter("size")),
+        };
+        Ok(Self {
             capacity,
             bins,
-            cells: Vec::with_capacity(capacity * bins),
+            cells: Vec::with_capacity(cells),
             oldest: 0,
-        }
+        })
     }
 
     /// Stores one row of exactly `bins` values.
-    pub fn push(&mut self, row: &[f32]) {
+    pub fn push(&mut self, row: &[f32]) -> Result<(), PhyError> {
+        if row.len() != self.bins {
+            return Err(PhyError::InvalidParameter("length"));
+        }
         if self.cells.len() < self.capacity * self.bins {
             self.cells.extend_from_slice(row);
         } else {
@@ -27,6 +36,7 @@ impl Waterfall {
             self.cells[start..start + self.bins].copy_from_slice(row);
             self.oldest = (self.oldest + 1) % self.capacity;
         }
+        Ok(())
     }
 
     /// Yields the stored rows from oldest to newest.
