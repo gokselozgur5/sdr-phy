@@ -90,8 +90,10 @@ pub fn rs_correct(word: &mut [u8]) -> Result<usize, PhyError> {
 /// 32. Returns the errata count: every listed index, including bytes that were
 /// already right, plus the located errors. Errors leave `word` untouched.
 ///
-/// Exactly 32 erasures use all the parity, so other wrong bytes go undetected
-/// and the result is a valid codeword that differs from the one sent.
+/// A word beyond that budget is not always rejected: the result can be `Ok` with
+/// a valid codeword that differs from the one sent. This is likely from about 28
+/// erasures and certain at 32, where no parity is left. Check the payload with a
+/// CRC when the erasure list is long.
 pub fn rs_correct_erasures(word: &mut [u8], erasures: &[usize]) -> Result<usize, PhyError> {
     let syndromes = rs_syndromes(word)?;
     let erased = erasures.len();
