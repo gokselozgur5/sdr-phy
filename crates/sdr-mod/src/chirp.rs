@@ -59,9 +59,9 @@ impl Chirp {
 
     /// Recovers one symbol per window by conjugate mixing and peak search.
     ///
-    /// Windows must be complete and symbol aligned. `scratch` holds at least
-    /// two windows of working samples, so no buffer is allocated here. Errors
-    /// leave `output` unchanged.
+    /// Windows must be complete, symbol aligned, finite and not all zero.
+    /// `scratch` holds at least two windows of working samples, so no buffer is
+    /// allocated here. Errors leave `output` unchanged.
     pub fn demodulate(
         &self,
         samples: &[Iq32],
@@ -74,6 +74,14 @@ impl Chirp {
         let symbols = samples.len() / self.chips;
         crate::llr::check_capacity(symbols, output.len())?;
         crate::llr::check_capacity(2 * self.chips, scratch.len())?;
+        for window in samples.chunks_exact(self.chips) {
+            if !window.iter().all(|s| s.re.is_finite() && s.im.is_finite()) {
+                return Err(PhyError::InvalidParameter("samples"));
+            }
+            if peak_component(window) == 0.0 {
+                return Err(PhyError::InvalidParameter("silent window"));
+            }
+        }
         let (mixed, spectrum) = scratch[..2 * self.chips].split_at_mut(self.chips);
         let mut fft = Fft::new(self.chips)?;
         for (window, symbol) in samples.chunks_exact(self.chips).zip(output) {
@@ -103,6 +111,12 @@ impl Chirp {
             };
         }
     }
+}
+
+fn peak_component(window: &[Iq32]) -> f32 {
+    window
+        .iter()
+        .fold(0.0, |peak, s| peak.max(s.re.abs()).max(s.im.abs()))
 }
 
 fn peak_bin(spectrum: &[Iq32]) -> u16 {

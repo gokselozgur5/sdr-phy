@@ -46,3 +46,22 @@ fn rejects_partial_windows_and_short_buffers_before_writing() {
     );
     assert_eq!(output, [u16::MAX; 3]);
 }
+
+#[test]
+fn rejects_silent_or_non_finite_windows_before_writing() {
+    let chirp = Chirp::new(7, 125_000.0).unwrap();
+    let mut samples = [Iq32::default(); 256];
+    chirp.modulate(&[127], &mut samples).unwrap();
+    let mut scratch = [Iq32::default(); 256];
+    let mut output = [u16::MAX; 2];
+    assert_eq!(
+        chirp.demodulate(&samples, &mut scratch, &mut output),
+        Err(PhyError::InvalidParameter("silent window"))
+    );
+    samples[200].im = f32::NAN;
+    assert_eq!(
+        chirp.demodulate(&samples, &mut scratch, &mut output),
+        Err(PhyError::InvalidParameter("samples"))
+    );
+    assert_eq!(output, [u16::MAX; 2]);
+}
