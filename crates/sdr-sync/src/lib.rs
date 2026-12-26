@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod acquisition;
+pub mod ambiguity;
 pub mod carrier;
 pub mod coarse;
 pub mod correlate;
