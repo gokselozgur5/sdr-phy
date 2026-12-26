@@ -33,6 +33,8 @@ fn check_trace(start: f64, rows: &[(f32, f64, f64)], crossing: (usize, f64)) {
             assert!((fraction - crossing.1).abs() < 1e-12);
         }
     }
+    timing.reset();
+    assert_eq!(timing.timing_error(), 0.0);
 }
 
 #[test]
@@ -45,4 +47,16 @@ fn borrows_an_interval_when_the_correction_crosses_downward() {
         (1.0, 0.5, 0.125),
     ];
     check_trace(0.1, &rows, (0, 0.85));
+}
+
+#[test]
+fn skips_an_interval_when_the_correction_crosses_upward() {
+    let rows = [
+        (1.0, 0.0, 0.0),
+        (2.0, 1.0, 0.25),
+        (2.5, 0.5, 0.125),
+        (4.5, 2.0, 0.25),
+        (4.0, -0.5, -0.125),
+    ];
+    check_trace(0.9, &rows, (2, 0.15));
 }
