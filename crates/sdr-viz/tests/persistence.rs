@@ -68,3 +68,19 @@ fn unusable_parameters_are_rejected() {
         assert_eq!(error, Some(PhyError::InvalidParameter(name)));
     }
 }
+
+#[test]
+fn points_on_a_lower_bin_edge_belong_to_that_bin() {
+    for side in [22_u8, 50, 100] {
+        let extent = f32::from(side);
+        let side = usize::from(side);
+        let mut density = ConstellationDensity::new(side, extent, 1).unwrap();
+        for bin in 0..side {
+            let edge = 2.0 * bin as f32 - extent;
+            density.push(&[iq(edge, -extent)]);
+            assert_eq!(density.counts()[bin], 1, "column {bin} of {side}");
+            density.push(&[iq(-extent, edge)]);
+            assert_eq!(density.counts()[bin * side], 1, "row {bin} of {side}");
+        }
+    }
+}
