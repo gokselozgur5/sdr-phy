@@ -99,6 +99,7 @@ What exists today:
 - In `sdr-sync`, `DspBlock` is implemented by `CostasLoop`, `GardnerTiming`, `GardnerAcquisition`, `CubicFarrow`, `RmsGain` and `PreambleDetector`.
 - `MuellerMullerTiming` does not implement `DspBlock`; it streams through its own `push`, `process` and `reset`.
 - `CarrierLock` (`update`, `is_locked`, `reset`) is a separate detector fed by the caller.
-- `CostasLoop` exposes `frequency()` and no loop error.
+- `CostasLoop` exposes `frequency()` and no loop error. `seed_frequency()` sets that estimate in radians per symbol from a coarse result; it keeps the phase and rejects a nonfinite or out-of-limit value without changing the loop.
+- `estimate_coarse_frequency` returns cycles per sample, so the caller multiplies by `TAU` and by the samples per symbol before seeding.
 - `GardnerTiming` exposes `timing_error()` and `fractional_phase()`.
 - `sdr-fec` has no shared codec trait. Its exports are concrete and include `ConvolutionalEncoder`, `ViterbiTrellis`, `decode_terminated`, `encode_rs`, `RsParityEncoder`, `rs_syndromes`, `rs_error_locator`, `rs_error_positions`, `Whitener`, `FrameParser`, `encode_frame`, `PayloadCrc` and `SoftBitQuantizer`.
