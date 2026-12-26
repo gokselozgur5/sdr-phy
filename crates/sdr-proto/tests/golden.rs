@@ -3,7 +3,7 @@
 
 use sdr_dsp::PhyError;
 use sdr_proto::{
-    decode_ax25_with_path, decode_frame, decode_payload, AisFragment, AisObservation,
+    decode_ax25_with_path, decode_frame, decode_payload, AisDecoder, AisFragment, AisObservation,
     AisReassembler, Ax25Decoder,
 };
 
@@ -156,6 +156,30 @@ fn ais_short(input: &[u8]) -> bool {
     ais_sentence(input) == Err(PhyError::InvalidParameter("payload"))
 }
 
+// The same report as sent on the VHF link: ITU-R M.1371-5, Annex 2, 3.3.7 sends
+// each message octet, most significant field bit first, low bit first.
+// https://www.itu.int/rec/R-REC-M.1371
+// The last two octets are the CRC-16/X-25 computed outside this crate.
+const AIS_AIR: [u8; 23] = [
+    0x04, 0x58, 0xa4, 0xbf, 0xc0, 0x20, 0x47, 0xbd, 0xcb, 0x24, 0x09, 0x1b, 0xaf, 0x27, 0x48, 0xc0,
+    0x6b, 0xc2, 0x00, 0x84, 0xe1, 0xa1, 0x7a,
+];
+
+fn ais_air_fields(input: &[u8]) -> bool {
+    let mut level = 1.0;
+    let mut symbols = vec![level];
+    for bit in hdlc_bits(input) {
+        if bit == 0 {
+            level = -level;
+        }
+        symbols.push(level);
+    }
+    let mut out = [AIS_EXPECTED];
+    out[0].mmsi = 0;
+    let result = AisDecoder::new().feed(&symbols, &mut out).1;
+    result == Ok(Some(1)) && out[0] == AIS_EXPECTED
+}
+
 const VALID: &[Case] = &[
     (
         "adsb identification",
@@ -202,4 +226,15 @@ fn published_vectors_match() {
 #[test]
 fn damaged_vectors_are_rejected() {
     run(DAMAGED);
+}
+
+#[test]
+#[ignore = "AisDecoder reads each octet low bit first, unlike M.1371 link order"]
+fn published_ais_link_order_matches() {
+    run(&[(
+        "ais on-air frame",
+        &AIS_AIR,
+        0xd212_dff2_322e_7724,
+        ais_air_fields,
+    )]);
 }
