@@ -20,3 +20,26 @@ fn maps_packed_bytes_in_bit_order_at_every_supported_width() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn honors_valid_bit_count_and_returns_only_the_partial_group() {
+    let mut actual = [SENTINEL; 3];
+    let mut expected = actual;
+    Qam16
+        .map_bits(&[0, 1, 1, 0, 1, 0, 0, 1], &mut expected)
+        .unwrap();
+
+    // Two bits of the second byte are valid. Its high bits, the third byte
+    // and the spare output slots must stay out of the result.
+    let mut rest = [9; 3];
+    let result = map_packed_bits(&Qam16, &[0x96, 0xfe, 0xff], 10, &mut actual, &mut rest);
+    assert_eq!(result, Ok((2, 2)));
+    assert_eq!(rest, [0, 1, 9]);
+    assert_eq!(actual, expected);
+
+    let result = map_packed_bits(&Qam16, &[0x02], 2, &mut [], &mut rest);
+    assert_eq!(result, Ok((0, 2)));
+    assert_eq!(rest, [0, 1, 9]);
+    let result = map_packed_bits(&Qam16, &[], 0, &mut [], &mut []);
+    assert_eq!(result, Ok((0, 0)));
+}
