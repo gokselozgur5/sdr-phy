@@ -56,3 +56,27 @@ fn short_input_leaves_both_buffers_untouched() -> Result<(), PhyError> {
     }
     Ok(())
 }
+
+#[test]
+fn planned_transforms_use_no_heap() -> Result<(), PhyError> {
+    let mut forward = Fft::new(LEN)?;
+    let mut inverse = Fft::inverse(LEN)?;
+    let input = samples();
+    let mut output = [Iq32::default(); LEN];
+    let _ = measure(|| {});
+    let mut result = Ok(0);
+    let stats = measure(|| {
+        for round in 0..100 {
+            let plan = if round % 2 == 0 {
+                &mut forward
+            } else {
+                &mut inverse
+            };
+            result = result.and(plan.process(black_box(&input), &mut output));
+            black_box(&output);
+        }
+    });
+    result?;
+    assert_eq!(stats.count_total, 0, "{stats:?}");
+    Ok(())
+}
