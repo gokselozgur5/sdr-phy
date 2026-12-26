@@ -15,6 +15,32 @@ impl QuarterTurnResolver {
         Ok(Self { margin, turns: 0 })
     }
 
+    /// Correlates aligned symbols with the reference and returns the rotation
+    /// of `received` in counterclockwise quarter-turns, from 0 to 3.
+    pub fn resolve(
+        &mut self,
+        received: &[Iq32],
+        reference: &[Iq32],
+    ) -> Result<Option<u8>, PhyError> {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (x, r) in received.iter().zip(reference) {
+            let (xr, xi) = (f64::from(x.re), f64::from(x.im));
+            let (rr, ri) = (f64::from(r.re), f64::from(r.im));
+            re += xr * rr + xi * ri;
+            im += xi * rr - xr * ri;
+        }
+        // Real parts of the correlation after undoing 0, 1, 2 and 3 turns.
+        let scores = [re, im, -re, -im];
+        let mut best = 0;
+        for k in 1..4 {
+            if scores[k] > scores[best] {
+                best = k;
+            }
+        }
+        self.turns = best as u8;
+        Ok(Some(self.turns))
+    }
+
     /// Returns the held decision.
     pub fn turns(&self) -> u8 {
         self.turns
