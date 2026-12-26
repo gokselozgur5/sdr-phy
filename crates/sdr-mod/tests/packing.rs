@@ -83,3 +83,26 @@ fn keeps_bit_order_across_internal_blocks() {
         assert_eq!(actual, expected);
     }
 }
+
+struct Width(usize);
+
+impl ConstellationMapper for Width {
+    fn bits_per_symbol(&self) -> usize {
+        self.0
+    }
+    fn map_bits(&self, _: &[u8], _: &mut [Iq32]) -> Result<usize, PhyError> {
+        unreachable!("unsupported widths must not reach the mapper")
+    }
+    fn demap_llr(&self, _: &[Iq32], _: f32, _: &mut [f32]) -> Result<usize, PhyError> {
+        unreachable!("packing never demaps")
+    }
+}
+
+#[test]
+fn rejects_unsupported_mapper_widths() {
+    for width in [0, 65] {
+        let result = map_packed_bits(&Width(width), &[], 0, &mut [], &mut []);
+        let expected = Err(PhyError::InvalidParameter("bits per symbol"));
+        assert_eq!(result, expected);
+    }
+}
