@@ -1,5 +1,7 @@
 use sdr_dsp::PhyError;
-use sdr_fec::{deinterleave, interleave};
+use sdr_fec::{deinterleave, encode_rs, interleave, rs_correct, RS_K, RS_N};
+
+const LEN: usize = 2 * RS_N;
 
 #[test]
 fn writes_rows_and_reads_columns() {
@@ -61,4 +63,29 @@ fn deinterleave_rejects_bad_requests_without_writing() {
         assert!(matches!(result, Err(PhyError::InvalidParameter(_))));
     }
     assert_eq!(output, [9; 2]);
+}
+
+#[test]
+fn spreads_a_burst_so_both_outer_words_recover() {
+    let mut words = [0; LEN];
+    for (row, word) in words.chunks_mut(RS_N).enumerate() {
+        let info: [u8; RS_K] = core::array::from_fn(|index| (index * 7 + row * 31) as u8);
+        encode_rs(&info, word).unwrap();
+    }
+    let mut sent = [0; LEN];
+    interleave(2, RS_N, &words, &mut sent).unwrap();
+    for start in [0, 1, 239, LEN - 32] {
+        let mut received = sent;
+        received[start..start + 32]
+            .iter_mut()
+            .for_each(|byte| *byte ^= 0x5A);
+        let mut restored = [0; LEN];
+        deinterleave(2, RS_N, &received, &mut restored).unwrap();
+        for word in restored.chunks_mut(RS_N) {
+            assert_eq!(rs_correct(word), Ok(16));
+        }
+        assert_eq!(restored, words);
+    }
+    words[..32].iter_mut().for_each(|byte| *byte ^= 0x5A);
+    assert!(rs_correct(&mut words[..RS_N]).is_err());
 }
