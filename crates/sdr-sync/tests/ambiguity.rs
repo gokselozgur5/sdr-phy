@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_sync::ambiguity::QuarterTurnResolver;
 
 fn iq(re: f32, im: f32) -> Iq32 {
@@ -45,5 +45,30 @@ fn keeps_the_previous_decision_without_a_clear_winner() {
         assert_eq!(strict.resolve(&received, &reference), Ok(None));
         let mut loose = QuarterTurnResolver::new(0.1).unwrap();
         assert_eq!(loose.resolve(&received, &reference), Ok(Some(0)));
+    }
+}
+
+#[test]
+fn rejects_invalid_input_and_keeps_the_decision() {
+    for margin in [-0.1, f64::NAN, f64::INFINITY] {
+        let error = QuarterTurnResolver::new(margin).unwrap_err();
+        assert_eq!(error, PhyError::InvalidParameter("ambiguity margin"));
+    }
+    let mut resolver = QuarterTurnResolver::new(0.1).unwrap();
+    let one = [iq(1.0, 0.0)];
+    assert_eq!(resolver.resolve(&[iq(0.0, 1.0)], &one), Ok(Some(1)));
+    let two = [iq(1.0, 0.0); 2];
+    let nan = [iq(f32::NAN, 0.0)];
+    let infinite = [iq(0.0, f32::INFINITY)];
+    for (received, reference) in [
+        (&[][..], &[][..]),
+        (&one, &two),
+        (&two, &one),
+        (&nan, &one),
+        (&one, &infinite),
+    ] {
+        let result = resolver.resolve(received, reference);
+        assert!(matches!(result, Err(PhyError::InvalidParameter(_))));
+        assert_eq!(resolver.turns(), 1);
     }
 }
