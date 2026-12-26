@@ -42,7 +42,10 @@ flowchart TD
 
 ## Locked Streaming Rust Contracts
 
-All baseband processing blocks operate on caller-owned slices with pre-allocated internal state and return explicit counts or `PhyError` values:
+All baseband processing blocks operate on caller-owned slices with pre-allocated internal state and return explicit counts or `PhyError` values.
+
+A crate may define its own error type when a caller has to tell apart outcomes that `PhyError` cannot express.
+For example, `estimate_coarse_frequency` returns `CoarseFrequencyError` so that the detection outcomes `InsufficientPower` and `InsufficientCorrelation` stay distinct.
 
 ```rust
 #[repr(C)]
