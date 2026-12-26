@@ -14,3 +14,31 @@ fn a_switch_applies_the_new_taps_to_the_retained_history() {
     assert_eq!(fir.process(&[3.0, 4.0].map(real), &mut output), Ok(2));
     assert_eq!(output, [2.0, 3.0].map(real));
 }
+
+#[test]
+fn a_midstream_switch_matches_direct_convolution() {
+    let banks = [[0.5, -1.0, 2.0], [-0.25, 3.0, 1.5]];
+    let input = [
+        (1.0, -2.0),
+        (3.0, 0.5),
+        (-1.0, 4.0),
+        (2.0, 2.0),
+        (0.5, -3.0),
+    ]
+    .map(|(re, im)| Iq32 { re, im });
+    let boundary = 2;
+    let mut fir = Fir::new(&banks[0]).unwrap();
+    let mut output = [real(0.0); 5];
+    let (before, after) = output.split_at_mut(boundary);
+    assert_eq!(fir.process(&input[..boundary], before), Ok(2));
+    assert_eq!(fir.switch_taps(&banks[1]), Ok(()));
+    assert_eq!(fir.process(&input[boundary..], after), Ok(3));
+    for (n, &actual) in output.iter().enumerate() {
+        let taps = &banks[usize::from(n >= boundary)];
+        let mut expected = real(0.0);
+        for (k, &tap) in taps.iter().enumerate().take(n + 1) {
+            expected = expected + real(tap) * input[n - k];
+        }
+        assert_eq!(actual, expected, "sample {n}");
+    }
+}
