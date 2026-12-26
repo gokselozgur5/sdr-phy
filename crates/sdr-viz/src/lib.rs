@@ -4,9 +4,11 @@ use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 
 mod peak_hold;
 mod spectral_axis;
+mod waterfall;
 
 pub use peak_hold::PeakHold;
 pub use spectral_axis::SpectralAxis;
+pub use waterfall::Waterfall;
 
 /// Minimum displayed power in dB relative to a unit-amplitude complex tone.
 pub const DISPLAY_FLOOR_DB: f32 = -120.0;
