@@ -9,8 +9,10 @@ const BLOCK_BITS: usize = 64;
 /// The incomplete final group is stored unpacked in `remainder`. Returns the
 /// number of symbols and remainder bits written. No heap allocation is made.
 ///
-/// Invalid lengths, widths outside 1 to 64 and short buffers leave both outputs
-/// unchanged. A mapper error may leave earlier blocks of symbols written.
+/// Invalid lengths, widths outside 1 to 64, short buffers and mapper errors leave
+/// both outputs unchanged. To do so, every block is first mapped into a stack
+/// buffer, so the mapper runs twice per block. A mapper that succeeds on the
+/// first run and fails on the second can still leave earlier blocks written.
 pub fn map_packed_bits(
     mapper: &(impl ConstellationMapper + ?Sized),
     bytes: &[u8],
@@ -32,13 +34,22 @@ pub fn map_packed_bits(
     let bit_at = |index: usize| (bytes[index / 8] >> (index % 8)) & 1;
     let mut block = [0; BLOCK_BITS];
     let per_block = BLOCK_BITS / width;
-    for (index, output) in symbols[..count].chunks_mut(per_block).enumerate() {
+    let mut load = |index: usize, len: usize, output: &mut [Iq32]| {
         let start = index * per_block * width;
-        let bits = &mut block[..output.len() * width];
+        let bits = &mut block[..len * width];
         for (offset, bit) in bits.iter_mut().enumerate() {
             *bit = bit_at(start + offset);
         }
-        mapper.map_bits(bits, output)?;
+        mapper.map_bits(bits, output)
+    };
+    // Trial run: report a mapper error before the caller's buffer is touched.
+    let mut scratch = [Iq32 { re: 0.0, im: 0.0 }; BLOCK_BITS];
+    for index in 0..count.div_ceil(per_block) {
+        let len = per_block.min(count - index * per_block);
+        load(index, len, &mut scratch[..len])?;
+    }
+    for (index, output) in symbols[..count].chunks_mut(per_block).enumerate() {
+        load(index, output.len(), output)?;
     }
     for (offset, bit) in remainder[..partial].iter_mut().enumerate() {
         *bit = bit_at(count * width + offset);
