@@ -1,7 +1,7 @@
 use crate::{DspBlock, Iq32, PhyError};
 use core::f64::consts::TAU;
 
-/// A fixed-length radix-two FFT or inverse FFT of `Iq32` samples.
+/// A fixed-length mixed-radix FFT or inverse FFT of `Iq32` samples.
 pub struct Fft {
     len: usize,
     inverse: bool,
@@ -79,11 +79,43 @@ impl Fft {
         }
     }
 
+    fn radix_four_block(&self, block: &mut [Iq32]) {
+        let quarter = block.len() / 4;
+        let sign = if self.inverse { 1.0 } else { -1.0 };
+        let step = sign * TAU / block.len() as f64;
+        for i0 in 0..quarter {
+            let (i1, i2, i3) = (i0 + quarter, i0 + 2 * quarter, i0 + 3 * quarter);
+            let angle = step * i0 as f64;
+            // Bit reversal leaves the quarters in residue order 0, 2, 1, 3.
+            let a = block[i0];
+            let b = block[i2] * Self::twiddle(angle);
+            let c = block[i1] * Self::twiddle(2.0 * angle);
+            let d = block[i3] * Self::twiddle(3.0 * angle);
+            let (even_sum, even_diff) = (a + c, Self::difference(a, c));
+            let (odd_sum, odd_diff) = (b + d, Self::difference(b, d));
+            let rotated = Iq32 {
+                re: -(sign as f32) * odd_diff.im,
+                im: sign as f32 * odd_diff.re,
+            };
+            block[i0] = even_sum + odd_sum;
+            block[i1] = even_diff + rotated;
+            block[i2] = Self::difference(even_sum, odd_sum);
+            block[i3] = Self::difference(even_diff, rotated);
+        }
+    }
+
     fn butterflies(&self, samples: &mut [Iq32]) {
-        let mut width = 2;
+        // An odd stage count needs one radix-two pass before the radix-four stages.
+        let mut width = 4;
+        if self.len.trailing_zeros() % 2 == 1 {
+            self.radix_two_stage(samples, 2);
+            width = 8;
+        }
         while width <= self.len {
-            self.radix_two_stage(samples, width);
-            width *= 2;
+            for block in samples.chunks_exact_mut(width) {
+                self.radix_four_block(block);
+            }
+            width *= 4;
         }
     }
 
