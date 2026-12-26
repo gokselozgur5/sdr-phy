@@ -2,6 +2,7 @@
 
 use sdr_dsp::{DspBlock, Iq32};
 use sdr_sync::gardner::GardnerTiming;
+use sdr_sync::mueller::MuellerMullerTiming;
 
 /// Two samples per symbol, alternating +1, +1, -1, -1.
 fn square_wave() -> [Iq32; 8] {
@@ -70,4 +71,46 @@ fn gardner_timing_replays_like_a_new_instance_after_reset() {
 
     assert_eq!(reused.timing_error(), 0.0);
     assert_eq!(gardner_run(&mut reused, &square_wave()), fresh);
+}
+
+/// Each sample of the fixed trace paired with its quadrant decision.
+fn observations() -> [(Iq32, Iq32); 33] {
+    trace().map(|sample| {
+        let decision = Iq32 {
+            re: sample.re.signum(),
+            im: sample.im.signum(),
+        };
+        (sample, decision)
+    })
+}
+
+/// Advances and phase bits of one run, then the timing error bits.
+fn mueller_run(
+    timing: &mut MuellerMullerTiming,
+    input: &[(Iq32, Iq32)],
+) -> (Vec<(usize, u64)>, u64) {
+    let mut output = vec![(0, 0.0); input.len()];
+    let count = timing.process(input, &mut output).unwrap();
+    let positions = output[..count]
+        .iter()
+        .map(|&(advance, phase)| (advance, phase.to_bits()))
+        .collect();
+    (positions, timing.timing_error().to_bits())
+}
+
+#[test]
+fn mueller_muller_timing_is_unchanged_by_any_cut() {
+    let input = observations();
+    let new = || MuellerMullerTiming::centered_acquisition(0.1, 0.01).unwrap();
+    let whole = mueller_run(&mut new(), &input);
+    assert_eq!(whole.0.len(), input.len());
+
+    for cut in 0..=input.len() {
+        let mut timing = new();
+        let mut parts = mueller_run(&mut timing, &input[..cut]).0;
+        let (rest, error) = mueller_run(&mut timing, &input[cut..]);
+        parts.extend(rest);
+        // An empty second part leaves the error of the first part in place.
+        assert_eq!((parts, error), whole, "cut {cut}");
+    }
 }
