@@ -4,12 +4,31 @@
 
 use sdr_dsp::{DspBlock, Fft, Iq32};
 use std::f64::consts::TAU;
+use std::hint::black_box;
+use std::time::Instant;
+
+const SAMPLES_PER_RUN: usize = 1 << 18;
+const RUNS: usize = 7;
 
 fn sample(i: usize) -> Iq32 {
     Iq32 {
         re: (i % 9) as f32 / 8.0 - 0.5,
         im: (i % 7) as f32 / 6.0 - 0.5,
     }
+}
+
+/// Returns the fastest observed nanoseconds per transform.
+fn time(len: usize, mut transform: impl FnMut()) -> f64 {
+    let rounds = SAMPLES_PER_RUN / len;
+    let mut best = f64::INFINITY;
+    for _ in 0..RUNS {
+        let start = Instant::now();
+        for _ in 0..rounds {
+            transform();
+        }
+        best = best.min(start.elapsed().as_nanos() as f64 / rounds as f64);
+    }
+    best
 }
 
 /// The forward radix-two transform that `Fft` used before radix-four.
@@ -60,7 +79,12 @@ fn impulse_at_one_matches_the_forward_exponential() {
 }
 
 #[test]
-fn transforms_agree_on_every_benched_length() {
+fn report_radix_four_against_radix_two() {
+    println!(
+        "target={} debug_assertions:{}",
+        std::env::consts::ARCH,
+        cfg!(debug_assertions)
+    );
     for len in [16usize, 64, 1024, 8, 32, 512] {
         let input: Vec<_> = (0..len).map(sample).collect();
         let mut fast = vec![Iq32::default(); len];
@@ -72,5 +96,22 @@ fn transforms_agree_on_every_benched_length() {
             let error = (a.re - b.re).abs().max((a.im - b.im).abs());
             assert!(error < 1e-3, "len {len}: {a:?} != {b:?}");
         }
+        let radix_two_ns = time(len, || {
+            radix_two(black_box(&input), &mut reference);
+            black_box(&mut reference);
+        });
+        let fft_ns = time(len, || {
+            fft.process(black_box(&input), &mut fast).unwrap();
+            black_box(&mut fast);
+        });
+        let stages = if len.trailing_zeros() % 2 == 0 {
+            "radix4"
+        } else {
+            "mixed"
+        };
+        println!(
+            "len={len} stages={stages} radix2_ns={radix_two_ns:.0} fft_ns={fft_ns:.0} speedup={:.2}",
+            radix_two_ns / fft_ns
+        );
     }
 }
