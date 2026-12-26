@@ -131,3 +131,32 @@ fn returns_written_records_before_a_source_error_once() {
     assert_eq!(reader.accepted(), 2);
     assert_eq!(reader.read(&mut output).expect("error delivered once"), 0);
 }
+
+#[test]
+fn keeps_repeating_a_truncation_found_after_records() {
+    let bytes = [0x00, 0xff, 0xff, 0x00, 0x80].map(Some);
+    let mut reader = cu8_script(bytes);
+    let mut output = [Iq32::default(); 8];
+
+    assert_eq!(reader.read(&mut output).expect("two records"), 2);
+    for _ in 0..2 {
+        match reader.read(&mut output) {
+            Err(PipeError::TruncatedRecord {
+                offset: 4,
+                pending: 1,
+            }) => {}
+            other => panic!("expected truncated record, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn loses_no_byte_across_a_source_error() {
+    let mut reader = cu8_script([Some(0x00), Some(0xff), Some(0xff), None, Some(0x00)]);
+    let mut output = [Iq32::default(); 8];
+
+    assert_eq!(reader.read(&mut output).expect("first record"), 1);
+    assert!(matches!(reader.read(&mut output), Err(PipeError::Io(_))));
+    assert_eq!(reader.read(&mut output).expect("second record"), 1);
+    assert_eq!(output[0], Iq32 { re: 1.0, im: -1.0 });
+}
