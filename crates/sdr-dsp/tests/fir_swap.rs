@@ -42,3 +42,25 @@ fn a_midstream_switch_matches_direct_convolution() {
         assert_eq!(actual, expected, "sample {n}");
     }
 }
+
+#[test]
+fn an_incompatible_replacement_leaves_the_old_bank_active() {
+    let mut fir = Fir::new(&[1.0, 0.0]).unwrap();
+    let mut output = [real(0.0)];
+    assert_eq!(fir.process(&[real(1.0)], &mut output), Ok(1));
+    let refused: [&[f32]; 5] = [
+        &[],
+        &[0.0],
+        &[0.0, 1.0, 0.0],
+        &[0.0, f32::NAN],
+        &[f32::INFINITY, 1.0],
+    ];
+    for taps in refused {
+        assert_eq!(
+            fir.switch_taps(taps),
+            Err(PhyError::InvalidParameter("taps"))
+        );
+    }
+    assert_eq!(fir.process(&[real(2.0)], &mut output), Ok(1));
+    assert_eq!(output, [real(2.0)]);
+}
