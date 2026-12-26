@@ -86,3 +86,26 @@ fn a_store_of_another_size_is_refused_and_keeps_its_rows_pending() {
     });
     assert!(error.is_none(), "{error:?}");
 }
+
+#[test]
+fn a_size_above_the_device_limit_is_refused_before_the_device_sees_it() {
+    let (device, _queue) = noop_device();
+    let limit = device.limits().max_texture_dimension_2d as usize;
+    for (capacity, bins) in [(1, limit + 1), (limit + 1, 1)] {
+        let store = Waterfall::new(capacity, bins).unwrap();
+        let (result, error) = scoped(&device, || WaterfallTexture::new(&device, &store));
+        assert_eq!(result.err(), Some(PhyError::InvalidParameter("size")));
+        assert!(error.is_none(), "{error:?}");
+    }
+    let store = Waterfall::new(1, limit).unwrap();
+    let (result, error) = scoped(&device, || WaterfallTexture::new(&device, &store));
+    let binding = result.unwrap();
+    let texture = binding.texture();
+    assert_eq!((texture.width() as usize, texture.height()), (limit, 1));
+    assert_eq!(texture.format(), wgpu::TextureFormat::R32Float);
+    let usage = wgpu::TextureUsages::TEXTURE_BINDING
+        | wgpu::TextureUsages::COPY_DST
+        | wgpu::TextureUsages::COPY_SRC;
+    assert_eq!(texture.usage(), usage);
+    assert!(error.is_none(), "{error:?}");
+}
