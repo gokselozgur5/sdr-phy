@@ -23,6 +23,25 @@ pub fn interleave(
     Ok(input.len())
 }
 
+/// Reverses [`interleave`] for the same `depth`, `width` and input length.
+///
+/// Returns `input.len()`; errors leave `output` untouched.
+pub fn deinterleave(
+    depth: usize,
+    width: usize,
+    input: &[u8],
+    output: &mut [u8],
+) -> Result<usize, PhyError> {
+    check_request(depth, width, input.len(), output.len())?;
+    let block = depth.saturating_mul(width);
+    for (source, target) in input.chunks(block).zip(output.chunks_mut(block)) {
+        for (&byte, index) in source.iter().zip(column_order(width, source.len())) {
+            target[index] = byte;
+        }
+    }
+    Ok(input.len())
+}
+
 fn check_request(depth: usize, width: usize, len: usize, out: usize) -> Result<(), PhyError> {
     if depth == 0 || width == 0 {
         return Err(PhyError::InvalidParameter("interleaver shape"));
