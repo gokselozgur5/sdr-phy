@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_viz::ConstellationDensity;
 
 fn iq(re: f32, im: f32) -> Iq32 {
@@ -21,4 +21,31 @@ fn rows_follow_the_imaginary_axis() {
     let mut density = ConstellationDensity::new(2, 1.0, 1).unwrap();
     density.push(&[iq(0.5, -0.5)]);
     assert_eq!(density.counts(), [0, 1, 0, 0]);
+}
+
+#[test]
+fn totals_match_the_window_after_every_push_and_reset() {
+    let samples = [
+        iq(-1.0, -1.0),
+        iq(1.0, 0.0),
+        iq(f32::NAN, 0.0),
+        iq(0.0, 1.0),
+        iq(0.99999994, 0.99999994),
+        iq(0.0, f32::INFINITY),
+        iq(0.0, 0.0),
+        iq(-2.0, 0.0),
+    ];
+    let mut density = ConstellationDensity::new(2, 1.0, 3).unwrap();
+    let mut finite = 0;
+    for sample in samples {
+        density.push(&[sample]);
+        finite += usize::from(sample.re.is_finite() && sample.im.is_finite());
+        let binned: u32 = density.counts().iter().sum();
+        assert_eq!(binned as usize + density.outside(), finite.min(3));
+    }
+    assert_eq!(density.counts(), [0, 0, 0, 2]);
+    assert_eq!(density.outside(), 1);
+    density.reset();
+    assert_eq!(density.counts(), [0; 4]);
+    assert_eq!(density.outside(), 0);
 }
