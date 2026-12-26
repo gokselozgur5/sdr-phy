@@ -32,3 +32,27 @@ fn repeated_round_trips_recover_the_input() -> Result<(), PhyError> {
     }
     Ok(())
 }
+
+fn bits(samples: &[Iq32]) -> Vec<(u32, u32)> {
+    samples
+        .iter()
+        .map(|sample| (sample.re.to_bits(), sample.im.to_bits()))
+        .collect()
+}
+
+#[test]
+fn short_input_leaves_both_buffers_untouched() -> Result<(), PhyError> {
+    for mut plan in [Fft::new(LEN)?, Fft::inverse(LEN)?] {
+        let input = samples();
+        let mut output = samples();
+        output.reverse();
+        let (input_before, output_before) = (bits(&input), bits(&output));
+        assert_eq!(
+            plan.process(&input[..4], &mut output),
+            Err(PhyError::InvalidParameter("length"))
+        );
+        assert_eq!(bits(&input), input_before);
+        assert_eq!(bits(&output), output_before);
+    }
+    Ok(())
+}
