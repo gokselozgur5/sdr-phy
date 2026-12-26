@@ -6,6 +6,7 @@ pub struct RmsGain {
     limits: [f32; 2],
     smoothing: f32,
     power: f64,
+    held: bool,
 }
 
 impl RmsGain {
@@ -27,10 +28,16 @@ impl RmsGain {
             limits,
             smoothing,
             power: 0.0,
+            held: false,
         })
     }
 
-    /// Applies gain using the updated power estimate.
+    /// Freezes the power estimate until released, while continuing to apply gain.
+    pub fn set_hold(&mut self, hold: bool) {
+        self.held = hold;
+    }
+
+    /// Applies gain using the power estimate, which is updated first unless held.
     /// Finite samples saturate per component at `±f32::MAX`.
     /// Nonfinite samples pass through unchanged.
     pub fn apply(&mut self, sample: Iq32) -> Iq32 {
@@ -38,8 +45,10 @@ impl RmsGain {
             return sample;
         }
         let (re, im) = (f64::from(sample.re), f64::from(sample.im));
-        let weight = f64::from(self.smoothing);
-        self.power = (1.0 - weight) * self.power + weight * (re * re + im * im);
+        if !self.held {
+            let weight = f64::from(self.smoothing);
+            self.power = (1.0 - weight) * self.power + weight * (re * re + im * im);
+        }
         let gain = (self.target_rms as f64 / self.power.sqrt())
             .clamp(f64::from(self.limits[0]), f64::from(self.limits[1]));
         let max = f64::from(f32::MAX);
@@ -67,8 +76,9 @@ impl DspBlock for RmsGain {
         Ok(input.len())
     }
 
-    /// Clears the power estimate while retaining the configured gain control.
+    /// Clears the estimate and hold state while retaining the configuration.
     fn reset(&mut self) {
         self.power = 0.0;
+        self.held = false;
     }
 }
