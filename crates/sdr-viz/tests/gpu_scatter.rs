@@ -80,3 +80,46 @@ fn a_size_above_the_device_limit_is_refused_before_the_device_sees_it() {
     assert_eq!(binding.buffer().usage(), usage);
     assert!(error.is_none(), "{error:?}");
 }
+
+/// Copies the whole buffer out as `f32` values.
+fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, source: &wgpu::Buffer) -> Vec<f32> {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: source.size(),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(source, 0, &buffer, 0, source.size());
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = slice.get_mapped_range().unwrap();
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&value| f32::from_ne_bytes(value))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn points_reach_gpu_memory_oldest_first_and_unscaled() {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = wgpu::Backends::PRIMARY;
+    let (device, queue) = open(descriptor);
+    let mut history = ConstellationHistory::new(2).unwrap();
+    history.push(&[
+        Iq32 { re: 1.0, im: 1.0 },
+        Iq32 { re: -1.0, im: 1.0 },
+        Iq32 { re: 1.0, im: -1.0 },
+    ]);
+    let mut binding = ConstellationBuffer::new(&device, &history).unwrap();
+    assert_eq!(binding.upload(&queue, &history), Ok(2));
+    let values = read_back(&device, &queue, binding.buffer());
+    assert_eq!(values, [-1.0, 1.0, 1.0, -1.0]);
+    history.reset();
+    assert_eq!(binding.upload(&queue, &history), Ok(0));
+}
