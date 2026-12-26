@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod block;
+mod chain;
 mod decimate;
 mod delay;
 mod fft;
@@ -16,6 +17,7 @@ mod rrc;
 mod vector;
 
 pub use block::{DspBlock, PhyError};
+pub use chain::MixerDecimator;
 pub use decimate::Decimator;
 pub use delay::fir_group_delay;
 pub use fft::{Fft, RealSpectrum};
