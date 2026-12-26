@@ -222,3 +222,20 @@ fn recovers_labels_through_a_gain_step() -> Result<(), sdr_dsp::PhyError> {
         .into_iter()
         .try_for_each(|offset| check(offset, 0.25))
 }
+
+#[test]
+fn nonfinite_symbols_count_as_errors() {
+    let labels = labels();
+    let symbol = Iq32 {
+        re: f32::NAN,
+        im: f32::NAN,
+    };
+    let trace: Vec<_> = (0..64)
+        .map(|index| Recovered {
+            time: f64::from(index),
+            symbol,
+            phase_residual: 0.0,
+        })
+        .collect();
+    assert_eq!(errors_after(&trace, &labels, 0), 63);
+}
