@@ -160,3 +160,24 @@ fn loses_no_byte_across_a_source_error() {
     assert_eq!(reader.read(&mut output).expect("second record"), 1);
     assert_eq!(output[0], Iq32 { re: 1.0, im: -1.0 });
 }
+
+#[test]
+fn close_delivers_a_pending_error_once_and_a_limit_never_meets_it() {
+    let mut output = [Iq32::default(); 8];
+    let mut reader = cu8_script(TWO_THEN_ERROR);
+    assert_eq!(reader.read(&mut output).expect("two records"), 2);
+    assert!(matches!(reader.close(), Err(PipeError::Io(_))));
+    assert!(reader.close().is_ok());
+
+    let mut cancelled = cu8_script(TWO_THEN_ERROR);
+    assert_eq!(cancelled.read(&mut output).expect("two records"), 2);
+    cancelled.cancel();
+    assert_eq!(cancelled.read(&mut output).expect("cancelled"), 0);
+    assert!(matches!(cancelled.close(), Err(PipeError::Io(_))));
+
+    let mut limited = cu8_script(TWO_THEN_ERROR);
+    limited.stop_after(2);
+    assert_eq!(limited.read(&mut output).expect("up to the limit"), 2);
+    assert_eq!(limited.read(&mut output).expect("stopped"), 0);
+    assert_eq!(limited.offset(), 4);
+}
