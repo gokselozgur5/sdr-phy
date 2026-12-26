@@ -38,6 +38,12 @@ impl MixerDecimator {
         let mixed = self.mixer.process(input, scratch)?;
         self.decimator.process(&scratch[..mixed], output)
     }
+
+    /// Resets both blocks.
+    pub fn reset(&mut self) {
+        self.mixer.reset();
+        self.decimator.reset();
+    }
 }
 
 fn check(required: usize, provided: usize) -> Result<(), PhyError> {
