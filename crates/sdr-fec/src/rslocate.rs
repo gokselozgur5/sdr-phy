@@ -1,6 +1,6 @@
 use sdr_dsp::PhyError;
 
-use crate::{gf_inv, gf_mul, GF_PRIMITIVE, RS_2T, RS_FCR, RS_N, RS_PRIM};
+use crate::{gf_inv, gf_mul, GF_PRIMITIVE, RS_2T, RS_FCR, RS_N, RS_PRIM, RS_T};
 
 /// Returns alpha^(RS_PRIM * power).
 fn root_power(power: usize) -> u8 {
@@ -27,7 +27,7 @@ pub fn rs_syndromes(word: &[u8]) -> Result<[u8; RS_2T], PhyError> {
 /// The locator is the product of (1 + X_j x) with X_j = alpha^(11 * (254 - j))
 /// for each wrong byte `j`. Returns its degree. Errors leave `locator` untouched.
 pub fn rs_error_locator(word: &[u8], locator: &mut [u8]) -> Result<usize, PhyError> {
-    let (terms, length) = berlekamp_massey(&rs_syndromes(word)?)?;
+    let (terms, length, _) = locate(word)?;
     let required = length + 1;
     if locator.len() < required {
         return Err(PhyError::BufferTooSmall {
@@ -37,6 +37,45 @@ pub fn rs_error_locator(word: &[u8], locator: &mut [u8]) -> Result<usize, PhyErr
     }
     locator[..required].copy_from_slice(&terms[..required]);
     Ok(length)
+}
+
+/// Writes the wrong byte indices of a codeword in ascending order.
+///
+/// Returns their count. Errors leave `positions` untouched.
+pub fn rs_error_positions(word: &[u8], positions: &mut [usize]) -> Result<usize, PhyError> {
+    let (_, count, found) = locate(word)?;
+    if positions.len() < count {
+        return Err(PhyError::BufferTooSmall {
+            required: count,
+            provided: positions.len(),
+        });
+    }
+    positions[..count].copy_from_slice(&found[..count]);
+    Ok(count)
+}
+
+type Located = ([u8; RS_2T + 1], usize, [usize; RS_T]);
+
+/// Derives the locator and requires one root in the word per degree.
+fn locate(word: &[u8]) -> Result<Located, PhyError> {
+    let (terms, length) = berlekamp_massey(&rs_syndromes(word)?)?;
+    let inconsistent = PhyError::InvalidParameter("error locator");
+    if length > RS_T {
+        return Err(inconsistent);
+    }
+    let (mut found, mut count) = ([0; RS_T], 0);
+    for index in 0..RS_N {
+        let x = root_power(RS_N - 1 - index);
+        // Reversed evaluation: zero exactly when 1/X_j is a locator root.
+        if terms[..=length].iter().fold(0, |s, &c| gf_mul(s, x) ^ c) == 0 {
+            found[count] = index;
+            count += 1;
+        }
+    }
+    if count != length {
+        return Err(inconsistent);
+    }
+    Ok((terms, length, found))
 }
 
 /// Berlekamp-Massey. Returns the locator, low degree first, and its length.
