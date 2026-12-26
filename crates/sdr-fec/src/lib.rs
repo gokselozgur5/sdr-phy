@@ -13,7 +13,7 @@ mod trellis;
 mod whiten;
 
 pub use conv::ConvolutionalEncoder;
-pub use frame::encode_frame;
+pub use frame::{encode_frame, PayloadCrc};
 pub use gf::{gf_add, gf_div, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
 pub use parse::FrameParser;
 pub use quant::{quantize_likelihood, quantize_likelihoods, SoftBitQuantizer, SOFT_BIT_SCALE};

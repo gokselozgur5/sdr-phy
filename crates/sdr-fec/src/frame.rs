@@ -26,6 +26,44 @@ pub fn encode_frame(payload: &[u8], output: &mut [u8]) -> Result<usize, PhyError
     Ok(required)
 }
 
+/// Accumulates CRC-32/ISO-HDLC over borrowed frame payload fragments.
+pub struct PayloadCrc {
+    remaining: usize,
+    crc: u32,
+}
+
+impl PayloadCrc {
+    /// Starts a checksum for a payload of up to 65535 bytes.
+    pub fn new(payload_len: usize) -> Result<Self, PhyError> {
+        u16::try_from(payload_len).map_err(|_| PhyError::InvalidParameter("payload length"))?;
+        Ok(Self {
+            remaining: payload_len,
+            crc: u32::MAX,
+        })
+    }
+
+    /// Consumes the fragment without retaining it. An oversized fragment is
+    /// rejected in full with `InvalidParameter("payload length")`.
+    pub fn update(&mut self, fragment: &[u8]) -> Result<(), PhyError> {
+        let remaining = self
+            .remaining
+            .checked_sub(fragment.len())
+            .ok_or(PhyError::InvalidParameter("payload length"))?;
+        self.crc = update_crc32(self.crc, fragment);
+        self.remaining = remaining;
+        Ok(())
+    }
+
+    /// Returns the checksum once the declared length has been supplied.
+    /// Inspection does not change the accumulator.
+    pub fn checksum(&self) -> Result<u32, PhyError> {
+        if self.remaining != 0 {
+            return Err(PhyError::InvalidParameter("payload length"));
+        }
+        Ok(!self.crc)
+    }
+}
+
 fn crc32(payload: &[u8]) -> u32 {
     !update_crc32(u32::MAX, payload)
 }
