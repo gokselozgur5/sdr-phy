@@ -2,12 +2,9 @@
 
 #![forbid(unsafe_code)]
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PrefixError {
-    InvalidLengths,
-    IncompleteBlock,
-    ShortOutput,
-}
+use sdr_dsp::PhyError;
+
+const BAD_LENGTH: PhyError = PhyError::InvalidParameter("cyclic prefix length");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CyclicPrefix {
@@ -16,18 +13,16 @@ pub struct CyclicPrefix {
 }
 
 impl CyclicPrefix {
-    pub fn new(useful: usize, prefix: usize) -> Result<Self, PrefixError> {
+    pub fn new(useful: usize, prefix: usize) -> Result<Self, PhyError> {
         if useful == 0 || prefix > useful {
-            return Err(PrefixError::InvalidLengths);
+            return Err(BAD_LENGTH);
         }
-        let framed = useful
-            .checked_add(prefix)
-            .ok_or(PrefixError::InvalidLengths)?;
+        let framed = useful.checked_add(prefix).ok_or(BAD_LENGTH)?;
         Ok(Self { useful, framed })
     }
 
     /// Frame complete symbols. On error the output remains unchanged.
-    pub fn insert<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PrefixError> {
+    pub fn insert<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PhyError> {
         let len = output_len(input.len(), output.len(), self.useful, self.framed)?;
         let prefix = self.framed - self.useful;
         for (symbol, block) in input
@@ -41,7 +36,7 @@ impl CyclicPrefix {
     }
 
     /// Recover complete symbols. On error the output remains unchanged.
-    pub fn remove<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PrefixError> {
+    pub fn remove<T: Copy>(&self, input: &[T], output: &mut [T]) -> Result<usize, PhyError> {
         let len = output_len(input.len(), output.len(), self.framed, self.useful)?;
         let prefix = self.framed - self.useful;
         for (block, symbol) in input
@@ -54,13 +49,16 @@ impl CyclicPrefix {
     }
 }
 
-fn output_len(input: usize, capacity: usize, from: usize, to: usize) -> Result<usize, PrefixError> {
+fn output_len(input: usize, capacity: usize, from: usize, to: usize) -> Result<usize, PhyError> {
     if !input.is_multiple_of(from) {
-        return Err(PrefixError::IncompleteBlock);
+        return Err(PhyError::InvalidParameter("incomplete block"));
     }
     let blocks = input / from;
     if blocks > capacity / to {
-        return Err(PrefixError::ShortOutput);
+        return Err(PhyError::BufferTooSmall {
+            required: blocks.saturating_mul(to),
+            provided: capacity,
+        });
     }
     Ok(blocks * to)
 }
