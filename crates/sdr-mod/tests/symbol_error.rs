@@ -48,3 +48,18 @@ fn region_energies_sum_to_the_aggregate_and_empty_regions_stay_explicit() {
     assert_eq!(report, EvmReport::default());
     assert_eq!(report.total.evm, None);
 }
+
+#[test]
+fn non_finite_symbols_leave_the_report_unchanged() {
+    let mut report = EvmReport::default();
+    Qam16.measure_evm(&[offset(1.0, 1.0)], &mut report).unwrap();
+    let before = report;
+    let bad = Iq32 {
+        re: f32::NAN,
+        im: 0.0,
+    };
+    assert!(Qam16
+        .measure_evm(&[offset(3.0, 3.0), bad], &mut report)
+        .is_err());
+    assert_eq!(report, before);
+}
