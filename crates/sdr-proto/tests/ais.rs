@@ -254,3 +254,19 @@ fn position_report_must_be_exactly_168_bits() {
     assert_eq!(decode_payload(&payload), rejected);
     assert!(AisObservation::from_bits(&payload, 168).is_ok());
 }
+
+#[test]
+fn long_non_position_message_reports_the_message_id() {
+    let mut static_report = [0u8; 53];
+    static_report[0] = 0x28;
+    assert_eq!(
+        decode_payload(&static_report),
+        Err(PhyError::InvalidParameter("message id"))
+    );
+    let mut long_position_report = [0u8; 22];
+    long_position_report[0] = 0x20;
+    assert_eq!(
+        decode_payload(&long_position_report),
+        Err(PhyError::InvalidParameter("payload"))
+    );
+}
