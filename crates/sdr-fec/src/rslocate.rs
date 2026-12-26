@@ -1,11 +1,31 @@
 use sdr_dsp::PhyError;
 
-use crate::{gf_inv, gf_mul, GF_PRIMITIVE, RS_2T, RS_FCR, RS_N, RS_PRIM, RS_T};
+use crate::{gf_inv, gf_mul, GF_FIELD_POLY, RS_2T, RS_FCR, RS_N, RS_PRIM, RS_T};
+
+/// ROOTS[p] is alpha^(RS_PRIM * p), built at compile time.
+const ROOTS: [u8; RS_N] = root_table();
+
+const fn root_table() -> [u8; RS_N] {
+    let mut table = [0; RS_N];
+    let (mut value, mut exponent) = (1u8, 0);
+    while exponent < RS_N * RS_PRIM as usize {
+        if exponent % RS_PRIM as usize == 0 {
+            table[exponent / RS_PRIM as usize] = value;
+        }
+        // Multiply by GF_PRIMITIVE, which is x: shift and reduce.
+        let carry = value & 0x80 != 0;
+        value <<= 1;
+        if carry {
+            value ^= GF_FIELD_POLY as u8;
+        }
+        exponent += 1;
+    }
+    table
+}
 
 /// Returns alpha^(RS_PRIM * power).
 fn root_power(power: usize) -> u8 {
-    let exponent = usize::from(RS_PRIM) * power % RS_N;
-    (0..exponent).fold(1, |value, _| gf_mul(value, GF_PRIMITIVE))
+    ROOTS[power % RS_N]
 }
 
 /// Computes the 32 syndromes of a 255-byte RS(255,223) codeword.
@@ -107,6 +127,7 @@ fn berlekamp_massey(syndromes: &[u8; RS_2T]) -> Result<([u8; RS_2T + 1], usize),
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::GF_PRIMITIVE;
 
     #[test]
     fn root_power_matches_repeated_multiplication() {
