@@ -2,6 +2,7 @@
 
 use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 
+mod density;
 #[cfg(feature = "webgpu")]
 mod gpu;
 mod peak_hold;
@@ -9,6 +10,7 @@ mod scatter;
 mod spectral_axis;
 mod waterfall;
 
+pub use density::ConstellationDensity;
 #[cfg(feature = "webgpu")]
 pub use gpu::WaterfallTexture;
 pub use peak_hold::PeakHold;
