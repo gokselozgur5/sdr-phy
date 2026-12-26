@@ -26,3 +26,25 @@ fn equal_errors_on_inner_and_corner_points_share_one_normalization() {
     assert_eq!(report.edge.symbols, 0);
     assert_eq!(report.edge.evm, None);
 }
+
+#[test]
+fn region_energies_sum_to_the_aggregate_and_empty_regions_stay_explicit() {
+    let symbols = [
+        offset(1.0, 1.0),
+        offset(-3.0, 1.0),
+        offset(1.0, -3.0),
+        offset(3.0, 3.0),
+    ];
+    let mut report = EvmReport::default();
+    assert_eq!(Qam16.measure_evm(&symbols, &mut report), Ok(4));
+    let regions = [report.inner, report.edge, report.corner];
+    assert_eq!(regions.map(|region| region.symbols), [1, 2, 1]);
+    let sum: f64 = regions.iter().map(|region| region.error_energy).sum();
+    assert!((sum - report.total.error_energy).abs() < 1e-9);
+    assert!((report.total.error_energy - 4.0 * 0.0029).abs() < 1e-6);
+    assert_eq!(report.total.symbols, 4);
+
+    assert_eq!(Qam16.measure_evm(&[], &mut report), Ok(0));
+    assert_eq!(report, EvmReport::default());
+    assert_eq!(report.total.evm, None);
+}
