@@ -94,3 +94,40 @@ fn reads_split_signed_records_behind_a_one_slot_buffer() {
     assert_eq!(reader.read(&mut slot).expect("end of stream"), 0);
     assert_eq!(reader.offset(), 8);
 }
+
+/// Returns one byte per read; `None` is one I/O error, then the script goes on.
+struct Script(std::vec::IntoIter<Option<u8>>);
+
+impl Read for Script {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        match self.0.next() {
+            Some(Some(byte)) => output[0] = byte,
+            Some(None) => return Err(io::ErrorKind::Other.into()),
+            None => return Ok(0),
+        }
+        Ok(1)
+    }
+}
+
+fn cu8_script<const N: usize>(script: [Option<u8>; N]) -> PipeReader<Script> {
+    PipeReader::new(Script(Vec::from(script).into_iter()), PipeFormat::Cu8)
+}
+
+const TWO_THEN_ERROR: [Option<u8>; 5] = [Some(0x00), Some(0xff), Some(0xff), Some(0x00), None];
+
+#[test]
+fn returns_written_records_before_a_source_error_once() {
+    let mut reader = cu8_script(TWO_THEN_ERROR);
+    let mut output = [Iq32::default(); 8];
+
+    assert_eq!(reader.read(&mut output).expect("two records"), 2);
+    assert_eq!(output[0], Iq32 { re: -1.0, im: 1.0 });
+    assert_eq!(output[1], Iq32 { re: 1.0, im: -1.0 });
+    assert_eq!((reader.accepted(), reader.offset()), (2, 4));
+    match reader.read(&mut output) {
+        Err(PipeError::Io(error)) => assert_eq!(error.kind(), io::ErrorKind::Other),
+        other => panic!("expected the source error, got {other:?}"),
+    }
+    assert_eq!(reader.accepted(), 2);
+    assert_eq!(reader.read(&mut output).expect("error delivered once"), 0);
+}
