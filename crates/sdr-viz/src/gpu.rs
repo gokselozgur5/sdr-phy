@@ -113,6 +113,31 @@ impl ConstellationBuffer {
         Ok(Self { buffer, staging })
     }
 
+    /// Writes the held points from the start of the buffer and returns how many to draw.
+    /// Bytes past that count are stale. A history of another capacity is refused.
+    pub fn upload(
+        &mut self,
+        queue: &wgpu::Queue,
+        history: &ConstellationHistory,
+    ) -> Result<u32, PhyError> {
+        if history.capacity() as u64 * 8 != self.buffer.size() {
+            return Err(PhyError::InvalidParameter("size"));
+        }
+        let points = history.points();
+        let count = u32::try_from(points.len()).map_err(|_| PhyError::InvalidParameter("size"))?;
+        if count > 0 {
+            self.staging.clear();
+            self.staging.extend(points.flat_map(|point| {
+                [point.re, point.im]
+                    .map(f32::to_ne_bytes)
+                    .into_iter()
+                    .flatten()
+            }));
+            queue.write_buffer(&self.buffer, 0, &self.staging);
+        }
+        Ok(count)
+    }
+
     /// The buffer to bind or copy from.
     pub fn buffer(&self) -> &wgpu::Buffer {
         &self.buffer
