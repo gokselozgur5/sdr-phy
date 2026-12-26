@@ -60,3 +60,14 @@ fn accepts_a_prefix_as_long_as_the_symbol() {
     assert_eq!(framing.remove(&framed, &mut recovered), Ok(4));
     assert_eq!(recovered, [1, 2, 3, 4]);
 }
+
+#[test]
+fn accepts_an_empty_prefix() {
+    let framing = CyclicPrefix::new(2, 0).unwrap();
+    let mut framed = [0; 4];
+    let mut recovered = [0; 4];
+    assert_eq!(framing.insert(&[1, 2, 3, 4], &mut framed), Ok(4));
+    assert_eq!(framed, [1, 2, 3, 4]);
+    assert_eq!(framing.remove(&framed, &mut recovered), Ok(4));
+    assert_eq!(recovered, [1, 2, 3, 4]);
+}
