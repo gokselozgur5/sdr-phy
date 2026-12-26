@@ -11,6 +11,18 @@ fn square_wave() -> [Iq32; 8] {
     })
 }
 
+/// A fixed trace with a timing and carrier offset, so the loops keep moving.
+fn trace() -> [Iq32; 33] {
+    std::array::from_fn(|index| {
+        let (sin, cos) = (0.3 + 0.05 * index as f32).sin_cos();
+        let pulse = ((index as f32 - 1.3) * std::f32::consts::FRAC_PI_2).cos();
+        Iq32 {
+            re: pulse * cos,
+            im: pulse * sin,
+        }
+    })
+}
+
 fn bits(symbols: &[Iq32]) -> Vec<(u32, u32)> {
     symbols
         .iter()
@@ -27,6 +39,22 @@ fn gardner_run(timing: &mut GardnerTiming, input: &[Iq32]) -> (Vec<(u32, u32)>, 
         timing.timing_error().to_bits(),
         timing.fractional_phase().to_bits(),
     )
+}
+
+#[test]
+fn gardner_timing_is_unchanged_by_any_cut() {
+    let input = trace();
+    let new = || GardnerTiming::new(0.125, 0.1).unwrap();
+    let whole = gardner_run(&mut new(), &input);
+    assert!(!whole.0.is_empty());
+
+    for cut in 0..=input.len() {
+        let mut timing = new();
+        let mut parts = gardner_run(&mut timing, &input[..cut]).0;
+        let (rest, error, phase) = gardner_run(&mut timing, &input[cut..]);
+        parts.extend(rest);
+        assert_eq!((parts, error, phase), whole, "cut {cut}");
+    }
 }
 
 #[test]
