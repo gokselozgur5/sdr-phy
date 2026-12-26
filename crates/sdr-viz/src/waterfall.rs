@@ -39,6 +39,18 @@ impl Waterfall {
         Ok(())
     }
 
+    /// Changes the row capacity, keeping the newest rows that fit.
+    /// Allocates, unlike `push`. Leaves the store unchanged on error.
+    pub fn resize(&mut self, capacity: usize) -> Result<(), PhyError> {
+        let mut next = Self::new(capacity, self.bins)?;
+        let stale = (self.cells.len() / self.bins).saturating_sub(capacity);
+        for row in self.rows().skip(stale) {
+            next.cells.extend_from_slice(row);
+        }
+        *self = next;
+        Ok(())
+    }
+
     /// Yields the stored rows from oldest to newest.
     pub fn rows(&self) -> impl Iterator<Item = &[f32]> {
         let (newer, older) = self.cells.split_at(self.oldest * self.bins);
