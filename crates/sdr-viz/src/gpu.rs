@@ -5,6 +5,7 @@ use sdr_dsp::PhyError;
 /// Texture rows are ring slots, so drawing starts at [`Waterfall::oldest_texture_row`].
 pub struct WaterfallTexture {
     texture: wgpu::Texture,
+    staging: Vec<u8>,
 }
 
 impl WaterfallTexture {
@@ -18,6 +19,10 @@ impl WaterfallTexture {
                 .filter(|&len| len <= limit)
                 .ok_or(PhyError::InvalidParameter("size"))
         };
+        let mut staging = Vec::new();
+        staging
+            .try_reserve_exact(store.bins() * size_of::<f32>())
+            .map_err(|_| PhyError::InvalidParameter("size"))?;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("waterfall"),
             size: wgpu::Extent3d {
@@ -35,7 +40,39 @@ impl WaterfallTexture {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        Ok(Self { texture })
+        Ok(Self { texture, staging })
+    }
+
+    /// Writes the pending rows of `store` to their slots and returns the row count.
+    /// A store of another size is refused and keeps its rows pending.
+    /// A lost device or a foreign queue is reported by `wgpu`, not here, so recreate
+    /// the texture, call `store.resize(store.capacity())` and upload to refill it.
+    pub fn upload(
+        &mut self,
+        queue: &wgpu::Queue,
+        store: &mut Waterfall,
+    ) -> Result<usize, PhyError> {
+        let (width, height) = (self.texture.width(), self.texture.height());
+        if (store.bins(), store.capacity()) != (width as usize, height as usize) {
+            return Err(PhyError::InvalidParameter("size"));
+        }
+        let mut rows = 0;
+        for (slot, values) in store.take_uploads() {
+            self.staging.clear();
+            self.staging
+                .extend(values.iter().flat_map(|value| value.to_ne_bytes()));
+            let mut target = self.texture.as_image_copy();
+            target.origin.y = slot as u32;
+            let row = wgpu::Extent3d {
+                width,
+                height: 1,
+                depth_or_array_layers: 1,
+            };
+            let layout = wgpu::TexelCopyBufferLayout::default();
+            queue.write_texture(target, &self.staging, layout, row);
+            rows += 1;
+        }
+        Ok(rows)
     }
 
     /// The texture to bind or copy from.
