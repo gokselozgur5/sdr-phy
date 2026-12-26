@@ -1,5 +1,5 @@
 use core::f64::consts::TAU;
-use sdr_dsp::{Iq32, PhyError};
+use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 
 const MIN_SPREADING_FACTOR: u8 = 7;
 const MAX_SPREADING_FACTOR: u8 = 12;
@@ -57,6 +57,40 @@ impl Chirp {
         Ok(required)
     }
 
+    /// Recovers one symbol per window by conjugate mixing and peak search.
+    ///
+    /// Windows must be complete and symbol aligned. `scratch` holds at least
+    /// two windows of working samples, so no buffer is allocated here. Errors
+    /// leave `output` unchanged.
+    pub fn demodulate(
+        &self,
+        samples: &[Iq32],
+        scratch: &mut [Iq32],
+        output: &mut [u16],
+    ) -> Result<usize, PhyError> {
+        if !samples.len().is_multiple_of(self.chips) {
+            return Err(PhyError::InvalidParameter("sample count"));
+        }
+        let symbols = samples.len() / self.chips;
+        crate::llr::check_capacity(symbols, output.len())?;
+        crate::llr::check_capacity(2 * self.chips, scratch.len())?;
+        let (mixed, spectrum) = scratch[..2 * self.chips].split_at_mut(self.chips);
+        let mut fft = Fft::new(self.chips)?;
+        for (window, symbol) in samples.chunks_exact(self.chips).zip(output) {
+            self.dechirp(window, mixed);
+            fft.process(mixed, spectrum)?;
+            *symbol = peak_bin(spectrum);
+        }
+        Ok(symbols)
+    }
+
+    fn dechirp(&self, window: &[Iq32], mixed: &mut [Iq32]) {
+        self.write_symbol(0, mixed);
+        for (slot, &sample) in mixed.iter_mut().zip(window) {
+            *slot = sample * slot.conj();
+        }
+    }
+
     fn write_symbol(&self, symbol: u16, output: &mut [Iq32]) {
         let chips = self.chips as f64;
         for (index, sample) in output.iter_mut().enumerate() {
@@ -69,4 +103,15 @@ impl Chirp {
             };
         }
     }
+}
+
+fn peak_bin(spectrum: &[Iq32]) -> u16 {
+    let mut peak = (0, 0.0);
+    for (bin, value) in (0u16..).zip(spectrum) {
+        let power = value.norm_sqr();
+        if power > peak.1 {
+            peak = (bin, power);
+        }
+    }
+    peak.0
 }
