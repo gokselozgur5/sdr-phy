@@ -18,6 +18,11 @@ impl ConstellationHistory {
         Ok(Self { capacity, points })
     }
 
+    /// The number of points the history can hold.
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
     /// Appends samples in order, evicting the oldest points when full.
     /// Samples with a NaN or infinite component are ignored.
     pub fn push(&mut self, samples: &[Iq32]) {
