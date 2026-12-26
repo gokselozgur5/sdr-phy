@@ -16,3 +16,27 @@ fn rejects_overlapping_and_out_of_range_bins() {
     assert_eq!(ResourceMap::new(8, &[], &PILOTS), bad);
     assert!(ResourceMap::new(8, &DATA, &[]).is_ok());
 }
+
+#[test]
+fn round_trips_and_clears_unused_bins() {
+    let map = ResourceMap::new(8, &DATA, &PILOTS).unwrap();
+    let mut bins = [99; 9];
+    assert_eq!(map.map(&[10, 20, 30], &[5], &mut bins), Ok(8));
+    assert_eq!(bins, [0, 10, 5, 0, 0, 0, 20, 30, 99]);
+
+    let (mut data, mut pilots) = ([0; 3], [0; 1]);
+    assert_eq!(map.demap(&bins[..8], &mut data, &mut pilots), Ok(1));
+    assert_eq!((data, pilots), ([10, 20, 30], [5]));
+}
+
+#[test]
+fn keeps_symbol_and_list_order() {
+    let map = ResourceMap::new(4, &[3, 1], &[2]).unwrap();
+    let mut bins = [9; 8];
+    assert_eq!(map.map(&[1, 2, 3, 4], &[5, 6], &mut bins), Ok(8));
+    assert_eq!(bins, [0, 2, 5, 1, 0, 4, 6, 3]);
+
+    let (mut data, mut pilots) = ([0; 4], [0; 2]);
+    assert_eq!(map.demap(&bins, &mut data, &mut pilots), Ok(2));
+    assert_eq!((data, pilots), ([1, 2, 3, 4], [5, 6]));
+}
