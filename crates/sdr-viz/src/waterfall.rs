@@ -6,6 +6,8 @@ pub struct Waterfall {
     bins: usize,
     cells: Vec<f32>,
     oldest: usize,
+    pending: usize,
+    dropped: u64,
 }
 
 impl Waterfall {
@@ -21,6 +23,8 @@ impl Waterfall {
             bins,
             cells: Vec::with_capacity(cells),
             oldest: 0,
+            pending: 0,
+            dropped: 0,
         })
     }
 
@@ -36,10 +40,39 @@ impl Waterfall {
             self.cells[start..start + self.bins].copy_from_slice(row);
             self.oldest = (self.oldest + 1) % self.capacity;
         }
+        if self.pending < self.capacity {
+            self.pending += 1;
+        } else {
+            self.dropped += 1;
+        }
         Ok(())
     }
 
+    /// Hands over rows not yet uploaded, oldest first, as `(texture_row, values)`.
+    /// The texture is `bins` wide and `capacity` high. Every yielded row counts as
+    /// uploaded once this is called, so apply them all.
+    pub fn take_uploads(&mut self) -> impl Iterator<Item = (usize, &[f32])> {
+        let len = self.cells.len() / self.bins;
+        let first = len - std::mem::take(&mut self.pending);
+        let (cells, oldest, bins) = (&self.cells, self.oldest, self.bins);
+        (first..len).map(move |age| {
+            let slot = (oldest + age) % len;
+            (slot, &cells[slot * bins..][..bins])
+        })
+    }
+
+    /// Texture row holding the oldest value, where drawing starts.
+    pub fn oldest_texture_row(&self) -> usize {
+        self.oldest
+    }
+
+    /// Rows overwritten before they were ever handed to an upload.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
     /// Changes the row capacity, keeping the newest rows that fit.
+    /// The texture must be recreated, so every kept row is pending again.
     /// Allocates, unlike `push`. Leaves the store unchanged on error.
     pub fn resize(&mut self, capacity: usize) -> Result<(), PhyError> {
         let mut next = Self::new(capacity, self.bins)?;
@@ -47,6 +80,9 @@ impl Waterfall {
         for row in self.rows().skip(stale) {
             next.cells.extend_from_slice(row);
         }
+        next.pending = next.cells.len() / next.bins;
+        // Only rows that were never handed over count as lost.
+        next.dropped = self.dropped + self.pending.saturating_sub(capacity) as u64;
         *self = next;
         Ok(())
     }
