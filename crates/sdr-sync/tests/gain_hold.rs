@@ -107,3 +107,17 @@ fn nonfinite_sample_passes_through_without_changing_state() {
     assert_eq!(gain.apply(invalid).re, f32::INFINITY);
     assert_eq!(gain.apply(Iq32 { re: 1.0, im: 0.0 }).re, 2.0);
 }
+
+#[test]
+fn hold_is_ignored_only_while_the_required_gain_exceeds_the_maximum() {
+    let sample = |re| Iq32 { re, im: 0.0 };
+    let mut gain = RmsGain::new(1.0, [0.25, 8.0], 1.0).unwrap();
+    gain.apply(sample(1e-6));
+    gain.set_hold(true);
+    assert!(!gain.is_held());
+    assert_eq!(gain.apply(sample(0.5)).re, 1.0);
+
+    gain.apply(sample(0.125));
+    gain.set_hold(true);
+    assert!(gain.is_held());
+}
