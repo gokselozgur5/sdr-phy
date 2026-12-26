@@ -28,3 +28,9 @@ jobs:
         run: cargo +stable test --locked --workspace --release
       - name: Check WebAssembly target
         run: cargo +stable check --locked -p sdr-dsp -p sdr-mod -p sdr-sync -p sdr-fec -p sdr-viz --target wasm32-unknown-unknown
+      - name: Check WebGPU binding for WebAssembly
+        run: cargo +stable check --locked -p sdr-viz --features webgpu --target wasm32-unknown-unknown
+      - name: Lint WebGPU binding
+        run: cargo +stable clippy --locked -p sdr-viz --features gpu-tests --all-targets -- -D warnings
+      - name: Test WebGPU binding without a GPU
+        run: cargo +stable test --locked -p sdr-viz --features gpu-tests --test gpu_waterfall
