@@ -1,4 +1,4 @@
-use crate::Waterfall;
+use crate::{ConstellationHistory, Waterfall};
 use sdr_dsp::PhyError;
 
 /// An `R32Float` texture for a [`Waterfall`], `bins` wide and `capacity` high.
@@ -80,5 +80,41 @@ impl WaterfallTexture {
     /// The texture to bind or copy from.
     pub fn texture(&self) -> &wgpu::Texture {
         &self.texture
+    }
+}
+
+/// A vertex buffer for a [`ConstellationHistory`], two unscaled `f32` values (`re`, `im`)
+/// per point, oldest first.
+pub struct ConstellationBuffer {
+    buffer: wgpu::Buffer,
+    staging: Vec<u8>,
+}
+
+impl ConstellationBuffer {
+    /// Holds as many points as the capacity of `history`.
+    /// Rejects a size above the device limit before any GPU call.
+    pub fn new(device: &wgpu::Device, history: &ConstellationHistory) -> Result<Self, PhyError> {
+        let refused = PhyError::InvalidParameter("size");
+        let size = history
+            .capacity()
+            .checked_mul(2 * size_of::<f32>())
+            .filter(|&size| size as u64 <= device.limits().max_buffer_size)
+            .ok_or(refused)?;
+        let mut staging = Vec::new();
+        staging.try_reserve_exact(size).map_err(|_| refused)?;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("constellation"),
+            size: size as u64,
+            usage: wgpu::BufferUsages::VERTEX
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        Ok(Self { buffer, staging })
+    }
+
+    /// The buffer to bind or copy from.
+    pub fn buffer(&self) -> &wgpu::Buffer {
+        &self.buffer
     }
 }
