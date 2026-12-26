@@ -64,3 +64,22 @@ fn an_incompatible_replacement_leaves_the_old_bank_active() {
     assert_eq!(fir.process(&[real(2.0)], &mut output), Ok(1));
     assert_eq!(output, [real(2.0)]);
 }
+
+#[test]
+fn a_drain_after_a_switch_uses_the_new_bank_once() {
+    let mut fir = Fir::new(&[1.0, 0.0]).unwrap();
+    let mut output = [real(0.0); 2];
+    assert_eq!(fir.process(&[1.0, 2.0].map(real), &mut output), Ok(2));
+    assert_eq!(fir.switch_taps(&[0.0, 1.0]), Ok(()));
+    let mut tail = [real(99.0)];
+    assert_eq!(fir.drain(&mut tail), Ok(1));
+    assert_eq!(tail, [real(2.0)]);
+    assert_eq!(fir.drain(&mut tail), Ok(0));
+}
+
+#[test]
+fn a_switch_alone_does_not_create_a_tail() {
+    let mut fir = Fir::new(&[1.0, 0.0]).unwrap();
+    assert_eq!(fir.switch_taps(&[0.0, 1.0]), Ok(()));
+    assert_eq!(fir.drain(&mut []), Ok(0));
+}
