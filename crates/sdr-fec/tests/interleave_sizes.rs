@@ -44,3 +44,31 @@ fn matches_the_grid_model_at_every_length() {
         }
     }
 }
+
+/// Most labels of one row (outer word) inside a burst of one block.
+fn worst_row(burst: &[u8], width: usize) -> usize {
+    let row = |label: u8| usize::from(label) / width;
+    let hits = |&label: &u8| {
+        burst
+            .iter()
+            .filter(|&&other| row(other) == row(label))
+            .count()
+    };
+    burst.iter().map(hits).max().unwrap_or(0)
+}
+
+#[test]
+fn full_blocks_spread_bursts_across_rows() {
+    for (depth, width) in SHAPES {
+        let cells = depth * width;
+        let (output, identity) = (mixed(depth, width, cells), model(1, cells, cells));
+        for len in 1..=cells {
+            for (start, burst) in output.windows(len).enumerate() {
+                let hits = worst_row(burst, width);
+                assert!(hits <= len.div_ceil(depth), "{depth}x{width} {start}+{len}");
+            }
+            let unmixed = identity.windows(len).map(|burst| worst_row(burst, width));
+            assert_eq!(unmixed.max(), Some(len.min(width)));
+        }
+    }
+}
