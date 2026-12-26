@@ -2,7 +2,7 @@
 //! Expected values are literals from the cited references, never decoder output.
 
 use sdr_dsp::PhyError;
-use sdr_proto::{decode_ax25_with_path, decode_frame};
+use sdr_proto::{decode_ax25_with_path, decode_frame, Ax25Decoder};
 
 /// Name, recorded input, FNV-1a 64 input hash, expectation.
 type Case = (&'static str, &'static [u8], u64, fn(&[u8]) -> bool);
@@ -52,10 +52,32 @@ const AX25: [u8; 18] = [
     0x69, 0xef,
 ];
 
+/// Flags around the frame, octets sent low bit first with zero stuffing.
+fn hdlc_bits(frame: &[u8]) -> Vec<u8> {
+    let flag = [0, 1, 1, 1, 1, 1, 1, 0];
+    let mut bits = flag.to_vec();
+    let mut ones = 0;
+    for &byte in frame {
+        for shift in 0..8 {
+            let bit = (byte >> shift) & 1;
+            bits.push(bit);
+            ones = if bit == 1 { ones + 1 } else { 0 };
+            if ones == 5 {
+                bits.push(0);
+                ones = 0;
+            }
+        }
+    }
+    bits.extend(flag);
+    bits
+}
+
 fn ax25_fields(input: &[u8]) -> bool {
     let Ok((got, path)) = decode_ax25_with_path(&input[..input.len() - 2]) else {
         return false;
     };
+    let mut out = [got];
+    let streamed = Ax25Decoder::new().feed(&hdlc_bits(input), &mut out).1;
     (&got.destination, got.dest_ssid) == (b"NJ7P  ", 0)
         && (&got.source, got.source_ssid) == (b"N7LEM ", 0)
         && (got.address_count, got.control) == (2, 0x3e)
@@ -65,6 +87,8 @@ fn ax25_fields(input: &[u8]) -> bool {
             .iter()
             .map(|a| a.ssid_octet)
             .eq([0xe0, 0x61])
+        && streamed == Ok(Some(1))
+        && out[0] == got
 }
 
 const VALID: &[Case] = &[
