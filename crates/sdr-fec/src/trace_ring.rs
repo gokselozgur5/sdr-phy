@@ -30,4 +30,40 @@ impl StreamingViterbi {
             depth,
         })
     }
+
+    /// Accepts whole soft pairs and writes the bits whose rows leave the window.
+    ///
+    /// After `n` pairs in a frame, `max(0, n - depth)` bits have been written.
+    /// Returns the number written by this call. Errors leave the history and
+    /// output untouched.
+    pub fn push(&mut self, soft: &[i8], output: &mut [u8]) -> Result<usize, PhyError> {
+        let pairs = soft_pairs(soft)?;
+        let room = self.depth - self.rows.len();
+        let required = pairs.len().saturating_sub(room);
+        check_output_len(required, output.len())?;
+        self.rows
+            .try_reserve(pairs.len().min(room))
+            .map_err(|_| PhyError::InvalidParameter("traceback storage"))?;
+        let mut output = output.iter_mut();
+        for &pair in pairs {
+            if self.rows.len() == self.depth {
+                self.rows.pop_front();
+                if let Some(bit) = output.next() {
+                    *bit = self.oldest_bit();
+                }
+            }
+            self.rows.push_back(self.trellis.step(pair));
+        }
+        Ok(required)
+    }
+
+    // Traces from the lowest-cost current state, smaller state on ties.
+    fn oldest_bit(&self) -> u8 {
+        let metrics = self.trellis.metrics();
+        let mut state = metrics.iter().position(|&cost| cost == Some(0)).unwrap();
+        for row in self.rows.iter().rev() {
+            state = usize::from(row[state].unwrap());
+        }
+        (state >> 5) as u8
+    }
 }
