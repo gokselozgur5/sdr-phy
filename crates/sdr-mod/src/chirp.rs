@@ -59,9 +59,10 @@ impl Chirp {
 
     /// Recovers one symbol per window by conjugate mixing and peak search.
     ///
-    /// Windows must be complete, symbol aligned, finite and not all zero.
-    /// `scratch` holds at least two windows of working samples, so no buffer is
-    /// allocated here. Errors leave `output` unchanged.
+    /// Windows must be complete, symbol aligned, finite and not all zero; each
+    /// is rescaled so its amplitude cannot overflow the transform. `scratch`
+    /// holds at least two windows of working samples, so no buffer is allocated
+    /// here. Errors leave `output` unchanged.
     pub fn demodulate(
         &self,
         samples: &[Iq32],
@@ -94,8 +95,13 @@ impl Chirp {
 
     fn dechirp(&self, window: &[Iq32], mixed: &mut [Iq32]) {
         self.write_symbol(0, mixed);
+        let scale = peak_component(window);
         for (slot, &sample) in mixed.iter_mut().zip(window) {
-            *slot = sample * slot.conj();
+            let unit = Iq32 {
+                re: sample.re / scale,
+                im: sample.im / scale,
+            };
+            *slot = unit * slot.conj();
         }
     }
 
