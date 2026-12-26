@@ -3,3 +3,6 @@ name = "sdr-ofdm"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+
+[dependencies]
+sdr-dsp = { path = "../sdr-dsp" }
