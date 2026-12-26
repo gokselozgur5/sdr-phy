@@ -3,10 +3,12 @@
 mod chirp;
 mod llr;
 mod maxlog;
+mod packing;
 mod psk;
 mod qam;
 
 pub use chirp::Chirp;
+pub use packing::map_packed_bits;
 pub use psk::Psk;
 pub use qam::Qam16;
 
