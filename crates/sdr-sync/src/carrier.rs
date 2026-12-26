@@ -70,9 +70,20 @@ pub struct CarrierLock {
 }
 
 impl CarrierLock {
-    /// Phase error thresholds are in radians. `dwell` is the number of
-    /// consecutive symbols needed to change state.
+    /// Phase error thresholds are in radians with `0 < enter < exit`, both
+    /// finite. `dwell` is the nonzero number of consecutive symbols needed to
+    /// change state.
     pub fn new(enter: f64, exit: f64, dwell: usize) -> Result<Self, PhyError> {
+        let invalid = |name| Err(PhyError::InvalidParameter(name));
+        if !(enter.is_finite() && enter > 0.0) {
+            return invalid("enter");
+        }
+        if !(exit.is_finite() && exit > enter) {
+            return invalid("exit");
+        }
+        if dwell == 0 {
+            return invalid("dwell");
+        }
         Ok(Self {
             enter,
             exit,

@@ -32,3 +32,17 @@ fn entry_requires_consecutive_errors_within_the_entry_threshold() -> Result<(), 
     assert_eq!(states(&mut lock, &[0.2; 4]), [true; 4]);
     Ok(())
 }
+
+#[test]
+fn rejects_invalid_parameters() {
+    for (enter, exit, dwell, name) in [
+        (0.0, 0.2, 3, "enter"),
+        (f64::NAN, 0.2, 3, "enter"),
+        (0.2, 0.2, 3, "exit"),
+        (0.1, f64::INFINITY, 3, "exit"),
+        (0.1, 0.2, 0, "dwell"),
+    ] {
+        let result = CarrierLock::new(enter, exit, dwell);
+        assert_eq!(result.err(), Some(PhyError::InvalidParameter(name)));
+    }
+}
