@@ -47,4 +47,26 @@ impl<'a> SparseParity<'a> {
             variables,
         })
     }
+
+    /// Writes one parity bit per check and returns the number of checks.
+    ///
+    /// `bits` holds one hard bit, zero or one, per variable. Any unused
+    /// output bytes are untouched. Errors leave output untouched.
+    pub fn syndrome(&self, bits: &[u8], output: &mut [u8]) -> Result<usize, PhyError> {
+        if bits.len() != self.variables {
+            return Err(PhyError::InvalidParameter("block length"));
+        }
+        if bits.iter().any(|&bit| bit > 1) {
+            return Err(PhyError::InvalidParameter("hard bit value"));
+        }
+        let (required, provided) = (self.checks, output.len());
+        let syndrome = output
+            .get_mut(..required)
+            .ok_or(PhyError::BufferTooSmall { required, provided })?;
+        syndrome.fill(0);
+        for &(check, variable) in self.edges {
+            syndrome[check] ^= bits[variable];
+        }
+        Ok(required)
+    }
 }
