@@ -6,8 +6,34 @@ use sdr_dsp::{DspBlock, Fft, Iq32};
 use std::f64::consts::TAU;
 
 /// The forward radix-two transform that `Fft` used before radix-four.
-fn radix_two(_input: &[Iq32], _output: &mut [Iq32]) {
-    todo!("radix-two reference")
+fn radix_two(input: &[Iq32], output: &mut [Iq32]) {
+    output.copy_from_slice(input);
+    let len = output.len();
+    let bits = len.trailing_zeros();
+    for index in 0..len {
+        let swapped = index.reverse_bits() >> (usize::BITS - bits);
+        if index < swapped {
+            output.swap(index, swapped);
+        }
+    }
+    let mut width = 2;
+    while width <= len {
+        let (half, step) = (width / 2, -TAU / width as f64);
+        for start in (0..len).step_by(width) {
+            for offset in 0..half {
+                let (sin, cos) = (step * offset as f64).sin_cos();
+                let (re, im) = (cos as f32, sin as f32);
+                let even = output[start + offset];
+                let odd = output[start + offset + half] * Iq32 { re, im };
+                output[start + offset] = even + odd;
+                output[start + offset + half] = Iq32 {
+                    re: even.re - odd.re,
+                    im: even.im - odd.im,
+                };
+            }
+        }
+        width *= 2;
+    }
 }
 
 #[test]
