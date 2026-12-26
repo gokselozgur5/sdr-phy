@@ -18,6 +18,14 @@ fn interpolate(anchor: Iq32, samples: &[Iq32], (whole, fraction): (usize, f64)) 
     }
 }
 
+/// Saved position of a [`SampleSkew`] resampler.
+#[derive(Clone)]
+pub struct SampleSkewState {
+    ppm: i32,
+    clock: SampleClock,
+    previous: Option<Iq32>,
+}
+
 /// A deterministic sample-clock resampler for offline IQ streams.
 ///
 /// Output time starts at the first input sample. Each output advances by
@@ -33,6 +41,7 @@ fn interpolate(anchor: Iq32, samples: &[Iq32], (whole, fraction): (usize, f64)) 
 /// input or writing output. On success only the returned prefix is written.
 /// Reset restores the initial timing with the same drift.
 pub struct SampleSkew {
+    ppm: i32,
     clock: SampleClock,
     previous: Option<Iq32>,
 }
@@ -46,9 +55,34 @@ impl SampleSkew {
     /// Processing can also return this error if the output count exceeds `usize`.
     pub fn new(ppm: i32) -> Result<Self, PhyError> {
         Ok(Self {
+            ppm,
             clock: SampleClock::new(ppm)?,
             previous: None,
         })
+    }
+
+    /// Saves the output clock and the previous input sample.
+    pub fn checkpoint(&self) -> SampleSkewState {
+        SampleSkewState {
+            ppm: self.ppm,
+            clock: self.clock,
+            previous: self.previous,
+        }
+    }
+
+    /// Continues from a checkpoint of a resampler with the same drift.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PhyError::InvalidParameter`] and changes nothing if the drift
+    /// differs.
+    pub fn restore(&mut self, state: &SampleSkewState) -> Result<(), PhyError> {
+        if state.ppm != self.ppm {
+            return Err(PhyError::InvalidParameter("checkpoint"));
+        }
+        self.clock = state.clock;
+        self.previous = state.previous;
+        Ok(())
     }
 }
 
