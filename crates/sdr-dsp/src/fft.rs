@@ -64,21 +64,25 @@ impl Fft {
         }
     }
 
+    fn radix_two_stage(&self, samples: &mut [Iq32], width: usize) {
+        let half = width / 2;
+        let sign = if self.inverse { 1.0 } else { -1.0 };
+        let step = sign * TAU / width as f64;
+        for start in (0..self.len).step_by(width) {
+            for offset in 0..half {
+                let twiddle = Self::twiddle(step * offset as f64);
+                let even = samples[start + offset];
+                let odd = samples[start + offset + half] * twiddle;
+                samples[start + offset] = even + odd;
+                samples[start + offset + half] = Self::difference(even, odd);
+            }
+        }
+    }
+
     fn butterflies(&self, samples: &mut [Iq32]) {
         let mut width = 2;
         while width <= self.len {
-            let half = width / 2;
-            let sign = if self.inverse { 1.0 } else { -1.0 };
-            let step = sign * TAU / width as f64;
-            for start in (0..self.len).step_by(width) {
-                for offset in 0..half {
-                    let twiddle = Self::twiddle(step * offset as f64);
-                    let even = samples[start + offset];
-                    let odd = samples[start + offset + half] * twiddle;
-                    samples[start + offset] = even + odd;
-                    samples[start + offset + half] = Self::difference(even, odd);
-                }
-            }
+            self.radix_two_stage(samples, width);
             width *= 2;
         }
     }
