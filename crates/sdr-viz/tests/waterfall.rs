@@ -82,3 +82,26 @@ fn resize_uploads_kept_rows_and_counts_lost_ones() {
     assert_eq!(upload(&mut store, &mut [-1.0; 4]), 2);
     assert_eq!(store.dropped(), 1);
 }
+
+#[test]
+fn overwriting_an_uploaded_row_after_resize_is_not_a_drop() {
+    let mut store = Waterfall::new(2, 1).unwrap();
+    store.push(&[0.0]).unwrap();
+    store.push(&[1.0]).unwrap();
+    assert_eq!(upload(&mut store, &mut [-1.0; 2]), 2);
+    store.resize(2).unwrap();
+    store.push(&[2.0]).unwrap();
+    assert_eq!(store.dropped(), 0);
+}
+
+#[test]
+fn shrinking_twice_never_drops_uploaded_rows() {
+    let mut store = Waterfall::new(3, 1).unwrap();
+    for value in 0..3 {
+        store.push(&[value as f32]).unwrap();
+    }
+    assert_eq!(upload(&mut store, &mut [-1.0; 3]), 3);
+    store.resize(3).unwrap();
+    store.resize(1).unwrap();
+    assert_eq!(store.dropped(), 0);
+}
