@@ -130,3 +130,38 @@ fn receive(input: &[Iq32], offset: Impairment) -> Result<Vec<Recovered>, sdr_dsp
     }
     Ok(output)
 }
+
+const SUSTAINED: usize = 32;
+
+// Index of the last symbol in the first run of 32 that satisfies `within`.
+fn acquisition(trace: &[Recovered], within: impl Fn(&Recovered) -> bool) -> Option<usize> {
+    let mut run = 0;
+    trace.iter().position(|symbol| {
+        run = if within(symbol) { run + 1 } else { 0 };
+        run == SUSTAINED
+    })
+}
+
+// Errors after `start` under the single quarter-turn that fits the labels best.
+// A timing slip breaks the consecutive label indices and fails here.
+fn errors_after(trace: &[Recovered], labels: &[(f64, f64)], start: usize) -> usize {
+    let tail = &trace[start + 1..];
+    for pair in tail.windows(2) {
+        let step = pair[1].time.round() - pair[0].time.round();
+        assert_eq!(step, 1.0, "timing slip at symbol time {}", pair[1].time);
+    }
+    (0..4)
+        .map(|turn| {
+            let (sin, cos) = (f64::from(turn) * FRAC_PI_2).sin_cos();
+            tail.iter()
+                .filter(|recovered| {
+                    let (i, q) = labels[recovered.time.round() as usize];
+                    let re = f64::from(recovered.symbol.re);
+                    let im = f64::from(recovered.symbol.im);
+                    (re * cos - im * sin) * i <= 0.0 || (re * sin + im * cos) * q <= 0.0
+                })
+                .count()
+        })
+        .min()
+        .unwrap_or(tail.len())
+}
