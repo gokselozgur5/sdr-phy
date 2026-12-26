@@ -1,4 +1,4 @@
-//! Allocation-free OFDM cyclic prefix framing.
+//! Allocation-free OFDM cyclic prefix framing and subcarrier mapping.
 
 #![forbid(unsafe_code)]
 
@@ -9,6 +9,7 @@ pub use bins::ResourceMap;
 
 const BAD_LENGTH: PhyError = PhyError::InvalidParameter("cyclic prefix length");
 
+/// Cyclic prefix framing of symbols, with lengths in samples per symbol.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CyclicPrefix {
     useful: usize,
@@ -16,6 +17,8 @@ pub struct CyclicPrefix {
 }
 
 impl CyclicPrefix {
+    /// `useful` must be non-zero and `prefix` must not exceed `useful`.
+    /// Returns [`PhyError::InvalidParameter`] otherwise.
     pub fn new(useful: usize, prefix: usize) -> Result<Self, PhyError> {
         if useful == 0 || prefix > useful {
             return Err(BAD_LENGTH);
