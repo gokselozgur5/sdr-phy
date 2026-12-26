@@ -3,6 +3,7 @@
 use sdr_dsp::PhyError;
 
 /// A Xoshiro256StarStar stream for deterministic simulation.
+#[derive(Clone)]
 pub struct RandomSource {
     seed: u64,
     state: [u64; 4],
