@@ -1,4 +1,4 @@
-use sdr_cli::pipe::{PipeError, PipeReader};
+use sdr_cli::pipe::{PipeError, PipeFormat, PipeReader};
 use sdr_dsp::Iq32;
 use std::io::{self, Read};
 
@@ -63,4 +63,34 @@ fn rejects_a_wrong_magic_without_decoding_samples() {
         }
     }
     assert_eq!(reader.accepted(), 0);
+}
+
+#[test]
+fn keeps_the_mid_sample_error_behind_a_one_slot_buffer() {
+    let mut reader = PipeReader::rtl_tcp(framed(&[0x00, 0xff, 0xff]));
+    let mut slot = [Iq32::default(); 1];
+
+    assert_eq!(reader.read(&mut slot).expect("complete pair"), 1);
+    assert_eq!(slot[0], Iq32 { re: -1.0, im: 1.0 });
+    match reader.read(&mut slot) {
+        Err(PipeError::TruncatedRecord {
+            offset: 14,
+            pending: 1,
+        }) => {}
+        other => panic!("expected truncated record, got {other:?}"),
+    }
+}
+
+#[test]
+fn reads_split_signed_records_behind_a_one_slot_buffer() {
+    let bytes = vec![0x00, 0x80, 0x00, 0x40, 0x00, 0xc0, 0x00, 0x00];
+    let mut reader = PipeReader::new(OneByte(bytes.into_iter()), PipeFormat::Cs16Le);
+    let mut slot = [Iq32::default(); 1];
+
+    for expected in [(-1.0, 0.5), (-0.5, 0.0)] {
+        assert_eq!(reader.read(&mut slot).expect("one record"), 1);
+        assert_eq!((slot[0].re, slot[0].im), expected);
+    }
+    assert_eq!(reader.read(&mut slot).expect("end of stream"), 0);
+    assert_eq!(reader.offset(), 8);
 }
