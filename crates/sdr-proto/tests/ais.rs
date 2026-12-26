@@ -1,5 +1,5 @@
 use sdr_dsp::PhyError;
-use sdr_proto::{AisDecoder, AisObservation};
+use sdr_proto::{decode_payload, AisDecoder, AisObservation};
 
 const PAYLOAD: &str = "15M67FC000G?ufbE`FepT@3n00Sa";
 
@@ -241,4 +241,16 @@ fn truncated_and_damaged_frames_leave_the_result_unchanged() {
     );
     assert_eq!(decoder.feed(&[], &mut out), (0, Ok(Some(1))));
     assert_eq!(out[0].mmsi, 366_053_209);
+}
+
+#[test]
+fn position_report_must_be_exactly_168_bits() {
+    let mut payload = link_order(&armor_bits(PAYLOAD));
+    payload.iter_mut().for_each(|b| *b = b.reverse_bits());
+    assert!(decode_payload(&payload).is_ok());
+    payload.push(0);
+    let rejected = Err(PhyError::InvalidParameter("payload"));
+    assert_eq!(AisObservation::from_bits(&payload, 169), rejected);
+    assert_eq!(decode_payload(&payload), rejected);
+    assert!(AisObservation::from_bits(&payload, 168).is_ok());
 }
