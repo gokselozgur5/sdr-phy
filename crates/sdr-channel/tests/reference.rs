@@ -1,8 +1,10 @@
 use sdr_channel::fading::{FractionalPath, RicianChannel};
 use sdr_channel::noise::AwgnChannel;
 use sdr_channel::phase::PhaseNoise;
+use sdr_channel::random::RandomSource;
 use sdr_channel::skew::SampleSkew;
-use sdr_dsp::{DspBlock, Iq32};
+use sdr_dsp::{DspBlock, Iq32, PhyError};
+use std::f64::consts::TAU;
 
 /// Bit patterns `[re, im]` computed with a separate model of the documented channel.
 const GOLDEN: [[u32; 2]; 19] = [
@@ -52,6 +54,13 @@ fn apply(stage: &mut impl DspBlock<In = Iq32, Out = Iq32>, chunk: &[Iq32]) -> Ve
 
 /// Runs fading, phase noise, AWGN and sample skew, cycling through `schedule`.
 fn composite(schedule: &[usize]) -> Vec<Iq32> {
+    composite_with(schedule, AwgnChannel::new(33, 0.04).unwrap())
+}
+
+fn composite_with(
+    schedule: &[usize],
+    mut noise: impl DspBlock<In = Iq32, Out = Iq32>,
+) -> Vec<Iq32> {
     let path = |delay, fraction, power| FractionalPath {
         delay,
         fraction,
@@ -60,7 +69,6 @@ fn composite(schedule: &[usize]) -> Vec<Iq32> {
     let paths = [path(0, 0.0, 0.75), path(1, 0.25, 0.25)];
     let mut fading = RicianChannel::new_fractional(11, 3.0, &paths).unwrap();
     let mut phase = PhaseNoise::new(22, 1000.0, 37.0, 0.05).unwrap();
-    let mut noise = AwgnChannel::new(33, 0.04).unwrap();
     let mut skew = SampleSkew::new(200_000).unwrap();
     let samples = input();
     let mut rest = &samples[..];
@@ -91,6 +99,49 @@ fn composite_matches_literal_bits_across_chunk_schedules() {
             );
         }
     }
+}
+
+/// Test-side AWGN whose I and Q draws can be deliberately exchanged.
+struct ReferenceNoise {
+    rng: RandomSource,
+    swap: bool,
+}
+
+impl DspBlock for ReferenceNoise {
+    type In = Iq32;
+    type Out = Iq32;
+
+    fn process(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<usize, PhyError> {
+        let scale = (0.5 * f64::from(0.04_f32)).sqrt();
+        let mut unit = || ((self.rng.next_u64() >> 12) as f64 + 0.5) / (1_u64 << 52) as f64;
+        for (sample, noisy) in input.iter().zip(output.iter_mut()) {
+            let radius = (-2.0 * unit().ln()).sqrt();
+            let (sin, cos) = (TAU * unit()).sin_cos();
+            let (mut i, mut q) = (radius * cos, radius * sin);
+            if self.swap {
+                std::mem::swap(&mut i, &mut q);
+            }
+            *noisy = Iq32 {
+                re: (f64::from(sample.re) + scale * i) as f32,
+                im: (f64::from(sample.im) + scale * q) as f32,
+            };
+        }
+        Ok(input.len())
+    }
+
+    fn reset(&mut self) {
+        self.rng.reset();
+    }
+}
+
+#[test]
+fn swapped_noise_draw_order_is_reported_at_the_first_sample() {
+    let run = |swap| {
+        let rng = RandomSource::new(33);
+        composite_with(&[16], ReferenceNoise { rng, swap })
+    };
+    assert_eq!(first_mismatch(&run(false), &GOLDEN), None);
+    assert_eq!(first_mismatch(&run(true), &GOLDEN), Some(0));
 }
 
 #[test]
