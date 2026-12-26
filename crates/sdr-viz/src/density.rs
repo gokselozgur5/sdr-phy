@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use sdr_dsp::PhyError;
+use sdr_dsp::{Iq32, PhyError};
 
 /// Counts the most recent finite constellation points on a square grid.
 pub struct ConstellationDensity {
@@ -40,6 +40,28 @@ impl ConstellationDensity {
         })
     }
 
+    /// Appends samples in order, evicting the oldest points when full.
+    /// Samples with a NaN or infinite component are ignored.
+    pub fn push(&mut self, samples: &[Iq32]) {
+        let finite = samples
+            .iter()
+            .filter(|sample| sample.re.is_finite() && sample.im.is_finite());
+        for &sample in finite {
+            if self.ring.len() == self.window {
+                match self.ring.pop_front().flatten() {
+                    Some(bin) => self.counts[bin] -= 1,
+                    None => self.outside -= 1,
+                }
+            }
+            let entry = self.bin(sample);
+            match entry {
+                Some(bin) => self.counts[bin] += 1,
+                None => self.outside += 1,
+            }
+            self.ring.push_back(entry);
+        }
+    }
+
     /// Returns row-major counts: rows follow `im`, columns follow `re`.
     pub fn counts(&self) -> &[u32] {
         &self.counts
@@ -55,5 +77,16 @@ impl ConstellationDensity {
         self.counts.fill(0);
         self.ring.clear();
         self.outside = 0;
+    }
+
+    fn bin(&self, sample: Iq32) -> Option<usize> {
+        let extent = f64::from(self.extent);
+        let index = |value: f32| {
+            let value = f64::from(value);
+            let scaled = (value + extent) / (2.0 * extent) * self.side as f64;
+            // Rounding must not carry a point just below `extent` off the grid.
+            (-extent <= value && value < extent).then(|| (scaled as usize).min(self.side - 1))
+        };
+        Some(index(sample.im)? * self.side + index(sample.re)?)
     }
 }
