@@ -5,6 +5,13 @@
 use sdr_dsp::{DspBlock, Fft, Iq32};
 use std::f64::consts::TAU;
 
+fn sample(i: usize) -> Iq32 {
+    Iq32 {
+        re: (i % 9) as f32 / 8.0 - 0.5,
+        im: (i % 7) as f32 / 6.0 - 0.5,
+    }
+}
+
 /// The forward radix-two transform that `Fft` used before radix-four.
 fn radix_two(input: &[Iq32], output: &mut [Iq32]) {
     output.copy_from_slice(input);
@@ -48,6 +55,22 @@ fn impulse_at_one_matches_the_forward_exponential() {
         for got in [a, b] {
             assert!((got.re - cos as f32).abs() < 1e-5, "bin {k}: {got:?}");
             assert!((got.im + sin as f32).abs() < 1e-5, "bin {k}: {got:?}");
+        }
+    }
+}
+
+#[test]
+fn transforms_agree_on_every_benched_length() {
+    for len in [16usize, 64, 1024, 8, 32, 512] {
+        let input: Vec<_> = (0..len).map(sample).collect();
+        let mut fast = vec![Iq32::default(); len];
+        let mut reference = fast.clone();
+        let mut fft = Fft::new(len).unwrap();
+        fft.process(&input, &mut fast).unwrap();
+        radix_two(&input, &mut reference);
+        for (a, b) in fast.iter().zip(&reference) {
+            let error = (a.re - b.re).abs().max((a.im - b.im).abs());
+            assert!(error < 1e-3, "len {len}: {a:?} != {b:?}");
         }
     }
 }
