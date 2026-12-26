@@ -80,6 +80,17 @@ impl Waterfall {
         self.capacity
     }
 
+    /// Rows that hold data. Texture slots `0..len()` are the only valid ones;
+    /// the rest were never written or are left over from before a shrink.
+    pub fn len(&self) -> usize {
+        self.cells.len() / self.bins
+    }
+
+    /// Whether no row holds data yet.
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
     /// Texture row holding the oldest value, where drawing starts.
     pub fn oldest_texture_row(&self) -> usize {
         self.oldest
