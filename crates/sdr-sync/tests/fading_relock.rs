@@ -2,6 +2,7 @@ use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use sdr_dsp::Iq32;
 use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
+use sdr_sync::mueller::MuellerMullerTiming;
 
 const ACQUIRE: usize = 512;
 const RESUME: usize = 256;
@@ -60,5 +61,47 @@ fn carrier_loop_keeps_its_estimate_across_exact_zero_fades() {
         }
         eprintln!("gap {gap}: skipped {skipped}, relock {relock}, first valid {first_valid:?}");
         assert_eq!((skipped, relock, first_valid), (gap, 0, Some(0)));
+    }
+}
+
+const DELAY: f64 = 0.2;
+
+// Linear pulses at one observation per symbol, delayed by a fixed fraction.
+fn pulse(cursor: usize, phase: f64) -> f64 {
+    let offset = phase - DELAY;
+    let left = if offset < 0.0 {
+        cursor - usize::from(cursor > 0)
+    } else {
+        cursor
+    };
+    bit(left) + offset.rem_euclid(1.0) * (bit(left + 1) - bit(left))
+}
+
+fn bit(index: usize) -> f64 {
+    if quadrant(index) < 2 {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
+#[test]
+fn timing_loop_acquires_the_delayed_sequence() {
+    let mut timing = MuellerMullerTiming::new(0.05, 0.0005).unwrap();
+    for cursor in 0..ACQUIRE {
+        let value = pulse(cursor, timing.fractional_phase());
+        let decision = if value < 0.0 { -1.0 } else { 1.0 };
+        assert_eq!(timing.push(point_real(value), point_real(decision)), 1);
+        if cursor >= ACQUIRE - 64 {
+            assert_eq!(decision, bit(cursor));
+            assert!((timing.fractional_phase() - DELAY).abs() < 0.02);
+        }
+    }
+}
+
+fn point_real(value: f64) -> Iq32 {
+    Iq32 {
+        re: value as f32,
+        im: 0.0,
     }
 }
