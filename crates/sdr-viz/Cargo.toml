@@ -6,3 +6,8 @@ license = "MIT"
 
 [dependencies]
 sdr-dsp = { path = "../sdr-dsp" }
+wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "webgpu"] }
+
+[features]
+webgpu = ["dep:wgpu"]
+gpu-tests = ["webgpu", "wgpu/noop", "wgpu/metal", "wgpu/vulkan"]
