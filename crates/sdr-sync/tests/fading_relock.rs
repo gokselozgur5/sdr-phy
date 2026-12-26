@@ -113,7 +113,7 @@ fn timing_loop_relocks_on_the_transmitted_symbols_after_zero_fades() {
             } else {
                 pulse(cursor, timing.fractional_phase())
             };
-            // The slicer still has to name a constellation point for a zero.
+            // A +1 decision for a zero is tolerated only in short fades like these.
             let decision: f64 = if value < 0.0 { -1.0 } else { 1.0 };
             let advance = timing.push(point_real(value), point_real(decision));
             let phase = timing.fractional_phase();
