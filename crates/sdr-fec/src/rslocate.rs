@@ -84,6 +84,49 @@ pub fn rs_correct(word: &mut [u8]) -> Result<usize, PhyError> {
     Ok(count)
 }
 
+/// Corrects a codeword whose erased byte indices are known, in place.
+///
+/// Succeeds when twice the unlisted wrong bytes plus the erasures is at most
+/// 32. Returns the errata count: every listed index, including bytes that were
+/// already right, plus the located errors. Errors leave `word` untouched.
+pub fn rs_correct_erasures(word: &mut [u8], erasures: &[usize]) -> Result<usize, PhyError> {
+    let syndromes = rs_syndromes(word)?;
+    let erased = erasures.len();
+    if erased > RS_2T {
+        return Err(PhyError::InvalidParameter("erasure count"));
+    }
+    let (mut gamma, mut seen) = ([0; RS_2T + 1], [false; RS_N]);
+    gamma[0] = 1;
+    for (degree, &index) in erasures.iter().enumerate() {
+        if index >= RS_N || core::mem::replace(&mut seen[index], true) {
+            return Err(PhyError::InvalidParameter("erasure index"));
+        }
+        // Multiply by (1 + X_j x), highest term first.
+        let x = root_power(RS_N - 1 - index);
+        for i in (1..=degree + 1).rev() {
+            gamma[i] ^= gf_mul(x, gamma[i - 1]);
+        }
+    }
+    // Terms from `erased` up of syndromes times gamma depend on errors only.
+    let modified: [u8; RS_2T] =
+        core::array::from_fn(|k| (0..=k).fold(0, |s, i| s ^ gf_mul(gamma[i], syndromes[k - i])));
+    let (lambda, errors) = berlekamp_massey(&modified[erased..])?;
+    if 2 * errors + erased > RS_2T {
+        return Err(PhyError::InvalidParameter("error locator"));
+    }
+    let count = errors + erased;
+    let mut locator = [0; RS_2T + 1];
+    for (i, &a) in lambda[..=errors].iter().enumerate() {
+        for (j, &b) in gamma[..=erased].iter().enumerate() {
+            locator[i + j] ^= gf_mul(a, b);
+        }
+    }
+    let mut found = [0; RS_2T];
+    find_roots(&locator[..=count], &mut found[..count])?;
+    apply(word, &locator[..=count], &found[..count])?;
+    Ok(count)
+}
+
 /// Applies the Forney magnitude at every position, one per locator degree.
 ///
 /// Syndromes are rechecked before the write, so errors leave `word` untouched.
