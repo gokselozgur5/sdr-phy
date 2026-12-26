@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_mod::{map_packed_bits, ConstellationMapper, Psk, Qam16};
 
 const SENTINEL: Iq32 = Iq32 { re: 3.0, im: 4.0 };
@@ -42,4 +42,24 @@ fn honors_valid_bit_count_and_returns_only_the_partial_group() {
     assert_eq!(rest, [0, 1, 9]);
     let result = map_packed_bits(&Qam16, &[], 0, &mut [], &mut []);
     assert_eq!(result, Ok((0, 0)));
+}
+
+#[test]
+fn rejects_invalid_lengths_and_short_buffers_before_writing() {
+    let mut symbols = [SENTINEL];
+    let mut rest = [9];
+    let result = map_packed_bits(&Qam16, &[0xff], 9, &mut symbols, &mut rest);
+    assert_eq!(result, Err(PhyError::InvalidParameter("bit_len")));
+    let short = |required| {
+        Err(PhyError::BufferTooSmall {
+            required,
+            provided: 1,
+        })
+    };
+    let result = map_packed_bits(&Qam16, &[0xff], 8, &mut symbols, &mut rest);
+    assert_eq!(result, short(2));
+    let result = map_packed_bits(&Qam16, &[0xff], 6, &mut symbols, &mut rest);
+    assert_eq!(result, short(2));
+    assert_eq!(symbols, [SENTINEL]);
+    assert_eq!(rest, [9]);
 }
