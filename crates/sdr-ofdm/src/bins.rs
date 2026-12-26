@@ -92,7 +92,8 @@ impl<'a> ResourceMap<'a> {
     /// total complex noise power per bin, not the power of each component.
     ///
     /// Returns [`PhyError::InvalidParameter`] if `bins` is empty or ends in an
-    /// incomplete symbol, or if the map leaves no bin unused.
+    /// incomplete symbol, if the map leaves no bin unused, or if the estimate
+    /// is not finite as an `f32`.
     pub fn noise_variance(&self, bins: &[Iq32]) -> Result<f32, PhyError> {
         if bins.is_empty() || !bins.len().is_multiple_of(self.fft_len) {
             return Err(PhyError::InvalidParameter("incomplete block"));
@@ -108,6 +109,10 @@ impl<'a> ResourceMap<'a> {
             .flat_map(|bin| bins.iter().skip(bin).step_by(self.fft_len))
             .map(|v| f64::from(v.re).powi(2) + f64::from(v.im).powi(2))
             .sum();
-        Ok((power / unused as f64) as f32)
+        let variance = (power / unused as f64) as f32;
+        if !variance.is_finite() {
+            return Err(PhyError::InvalidParameter("noise variance"));
+        }
+        Ok(variance)
     }
 }
