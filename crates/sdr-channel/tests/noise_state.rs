@@ -19,3 +19,27 @@ fn noise_resumes_at_the_saved_stream_position() {
     channel.restore(&state).unwrap();
     assert_eq!(run::<2>(&mut channel), whole[1..]);
 }
+
+#[test]
+fn noise_rejects_other_settings_without_changes() {
+    let mut source = AwgnChannel::new(7, 1.0).unwrap();
+    run::<1>(&mut source);
+    let state = source.checkpoint();
+    for (seed, power) in [(8, 1.0), (7, 2.0)] {
+        let new = || AwgnChannel::new(seed, power).unwrap();
+        let (mut target, mut control) = (new(), new());
+        run::<1>(&mut target);
+        run::<1>(&mut control);
+        let refused = Err(PhyError::InvalidParameter("checkpoint"));
+        assert_eq!(target.restore(&state), refused);
+        assert_eq!(run::<2>(&mut target), run::<2>(&mut control));
+    }
+}
+
+#[test]
+fn zero_power_checkpoint_round_trips() {
+    let mut channel = AwgnChannel::new(7, 0.0).unwrap();
+    let state = channel.checkpoint();
+    assert_eq!(channel.restore(&state), Ok(()));
+    assert_eq!(run::<2>(&mut channel), [(0, 0); 2]);
+}
