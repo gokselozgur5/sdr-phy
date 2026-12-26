@@ -59,6 +59,54 @@ impl CostasGains {
     }
 }
 
+/// Carrier lock detector with hysteresis and consecutive-symbol dwell.
+#[derive(Clone, Copy, Debug)]
+pub struct CarrierLock {
+    enter: f64,
+    exit: f64,
+    dwell: usize,
+    run: usize,
+    locked: bool,
+}
+
+impl CarrierLock {
+    /// Phase error thresholds are in radians. `dwell` is the number of
+    /// consecutive symbols needed to change state.
+    pub fn new(enter: f64, exit: f64, dwell: usize) -> Result<Self, PhyError> {
+        Ok(Self {
+            enter,
+            exit,
+            dwell,
+            run: 0,
+            locked: false,
+        })
+    }
+
+    /// Observes one phase error by magnitude and returns the lock state.
+    ///
+    /// Lock needs errors at most `enter`; unlock needs errors above `exit`.
+    /// A nonfinite error never counts toward lock and counts as excess.
+    pub fn update(&mut self, error: f64) -> bool {
+        let magnitude = error.abs();
+        let leaving = if self.locked {
+            !magnitude.is_finite() || magnitude > self.exit
+        } else {
+            magnitude <= self.enter
+        };
+        self.run = if leaving { self.run + 1 } else { 0 };
+        if self.run == self.dwell {
+            self.locked = !self.locked;
+            self.run = 0;
+        }
+        self.locked
+    }
+
+    /// Returns whether the carrier is currently locked.
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+}
+
 /// Second-order decision-directed Costas loop for one sample per PSK symbol.
 ///
 /// Positive input frequency rotates counterclockwise. The loop subtracts its
