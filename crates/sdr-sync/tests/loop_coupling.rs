@@ -65,7 +65,7 @@ fn labels() -> Vec<(f64, f64)> {
 }
 
 // Matched QPSK at 15 dB Es/N0 with both clock and carrier offsets. The level
-// falls from 1.0 to `late_level` halfway through, noise included.
+// steps from 1.0 to `late_level` halfway through, noise included.
 fn waveform(symbols: &[(f64, f64)], offset: Impairment, late_level: f64) -> Vec<Iq32> {
     let mut noise = Random(!SEED);
     let sigma = (0.5 * 10_f64.powf(-1.5)).sqrt();
@@ -221,6 +221,13 @@ fn recovers_labels_through_a_gain_step() -> Result<(), sdr_dsp::PhyError> {
     OFFSETS
         .into_iter()
         .try_for_each(|offset| check(offset, 0.25))
+}
+
+#[test]
+fn recovers_labels_through_an_upward_gain_step() -> Result<(), sdr_dsp::PhyError> {
+    OFFSETS
+        .into_iter()
+        .try_for_each(|offset| check(offset, 4.0))
 }
 
 #[test]
