@@ -51,6 +51,10 @@ const AX25: [u8; 18] = [
     0x9c, 0x94, 0x6e, 0xa0, 0x40, 0x40, 0xe0, 0x9c, 0x6e, 0x98, 0x8a, 0x9a, 0x40, 0x61, 0x3e, 0xf0,
     0x69, 0xef,
 ];
+const AX25_DAMAGED: [u8; 18] = [
+    0x98, 0x94, 0x6e, 0xa0, 0x40, 0x40, 0xe0, 0x9c, 0x6e, 0x98, 0x8a, 0x9a, 0x40, 0x61, 0x3e, 0xf0,
+    0x69, 0xef,
+];
 
 /// Flags around the frame, octets sent low bit first with zero stuffing.
 fn hdlc_bits(frame: &[u8]) -> Vec<u8> {
@@ -91,6 +95,12 @@ fn ax25_fields(input: &[u8]) -> bool {
         && out[0] == got
 }
 
+fn ax25_rejected(input: &[u8]) -> bool {
+    let mut out = [];
+    let result = Ax25Decoder::new().feed(&hdlc_bits(input), &mut out).1;
+    matches!(result, Err(PhyError::CrcMismatch { .. }))
+}
+
 const VALID: &[Case] = &[
     (
         "adsb identification",
@@ -101,12 +111,20 @@ const VALID: &[Case] = &[
     ("ax25 figure 3.4", &AX25, 0xf0d8_363b_31c8_f994, ax25_fields),
 ];
 
-const DAMAGED: &[Case] = &[(
-    "adsb one bit flipped",
-    &ADSB_DAMAGED,
-    0x898f_7bc3_6e85_eccb,
-    adsb_rejected,
-)];
+const DAMAGED: &[Case] = &[
+    (
+        "adsb one bit flipped",
+        &ADSB_DAMAGED,
+        0x898f_7bc3_6e85_eccb,
+        adsb_rejected,
+    ),
+    (
+        "ax25 one bit flipped",
+        &AX25_DAMAGED,
+        0x0619_fe23_7493_d778,
+        ax25_rejected,
+    ),
+];
 
 #[test]
 fn published_vectors_match() {
