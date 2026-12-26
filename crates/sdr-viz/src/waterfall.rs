@@ -7,6 +7,8 @@ pub struct Waterfall {
     cells: Vec<f32>,
     oldest: usize,
     pending: usize,
+    /// Newest rows never yet handed to an upload, a subset of the pending ones.
+    unseen: usize,
     dropped: u64,
 }
 
@@ -24,6 +26,7 @@ impl Waterfall {
             cells: Vec::with_capacity(cells),
             oldest: 0,
             pending: 0,
+            unseen: 0,
             dropped: 0,
         })
     }
@@ -40,8 +43,9 @@ impl Waterfall {
             self.cells[start..start + self.bins].copy_from_slice(row);
             self.oldest = (self.oldest + 1) % self.capacity;
         }
-        if self.pending < self.capacity {
-            self.pending += 1;
+        self.pending = (self.pending + 1).min(self.capacity);
+        if self.unseen < self.capacity {
+            self.unseen += 1;
         } else {
             self.dropped += 1;
         }
@@ -54,6 +58,7 @@ impl Waterfall {
     pub fn take_uploads(&mut self) -> impl Iterator<Item = (usize, &[f32])> {
         let len = self.cells.len() / self.bins;
         let first = len - std::mem::take(&mut self.pending);
+        self.unseen = 0;
         let (cells, oldest, bins) = (&self.cells, self.oldest, self.bins);
         (first..len).map(move |age| {
             let slot = (oldest + age) % len;
@@ -82,7 +87,8 @@ impl Waterfall {
         }
         next.pending = next.cells.len() / next.bins;
         // Only rows that were never handed over count as lost.
-        next.dropped = self.dropped + self.pending.saturating_sub(capacity) as u64;
+        next.unseen = self.unseen.min(capacity);
+        next.dropped = self.dropped + self.unseen.saturating_sub(capacity) as u64;
         *self = next;
         Ok(())
     }
