@@ -18,6 +18,7 @@ fn bad_geometry_is_refused_without_disturbing_rows() {
     assert!(Waterfall::new(0, 2).is_err());
     assert!(Waterfall::new(2, 0).is_err());
     assert!(Waterfall::new(usize::MAX, 2).is_err());
+    assert!(Waterfall::new(usize::MAX, 1).is_err());
     let mut store = Waterfall::new(2, 2).unwrap();
     store.push(&[1.0; 2]).unwrap();
     assert!(store.push(&[9.0]).is_err());
