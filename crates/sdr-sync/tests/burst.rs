@@ -2,8 +2,10 @@
 
 use sdr_dsp::{Iq32, PhyError};
 use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
-use std::f64::consts::FRAC_PI_4;
+use sdr_sync::coarse::{estimate_coarse_frequency, CoarseFrequencyError};
+use std::f64::consts::{FRAC_PI_4, TAU};
 
+const PERIOD: usize = 16;
 /// Carrier offset in radians per symbol, inside the estimator's pi / PERIOD.
 const OFFSET: f64 = 0.15;
 
@@ -19,6 +21,34 @@ fn symbol(index: usize, n: usize, shift: f64) -> Iq32 {
         re: cos as f32,
         im: sin as f32,
     }
+}
+
+fn preamble() -> [Vec<Iq32>; 2] {
+    [0, PERIOD].map(|start| (0..PERIOD).map(|k| symbol(3 * k, start + k, 0.0)).collect())
+}
+
+/// Seeds the loop, at one sample per symbol, only if the estimate succeeds.
+fn hand_off(
+    carrier: &mut CostasLoop,
+    [first, second]: &[Vec<Iq32>; 2],
+) -> Result<(), CoarseFrequencyError> {
+    let cycles_per_sample = estimate_coarse_frequency(first, second, 0.5, 0.9)?;
+    carrier.seed_frequency(cycles_per_sample * TAU).unwrap();
+    Ok(())
+}
+
+#[test]
+fn failed_estimate_keeps_seeded_frequency() {
+    let mut carrier = costas();
+    let f0: f64 = -0.1;
+    carrier.seed_frequency(f0).unwrap();
+    let [first, _] = preamble();
+    let silent = vec![Iq32 { re: 0.0, im: 0.0 }; PERIOD];
+    assert_eq!(
+        hand_off(&mut carrier, &[first, silent]),
+        Err(CoarseFrequencyError::InsufficientPower)
+    );
+    assert_eq!(carrier.frequency().to_bits(), f0.to_bits());
 }
 
 #[test]
