@@ -66,4 +66,29 @@ impl StreamingViterbi {
         }
         (state >> 5) as u8
     }
+
+    /// Ends the frame by tracing the undecided bits from state zero.
+    ///
+    /// Returns the number of bits written, omitting the six termination bits,
+    /// and clears the history for the next frame. A frame shorter than six
+    /// pairs or a short buffer is an error that leaves the history and output
+    /// untouched.
+    pub fn flush(&mut self, output: &mut [u8]) -> Result<usize, PhyError> {
+        let pending = self
+            .rows
+            .len()
+            .checked_sub(TERMINATION_BITS)
+            .ok_or(PhyError::InvalidParameter("terminated frame length"))?;
+        check_output_len(pending, output.len())?;
+        let mut state = 0;
+        for (index, row) in self.rows.iter().enumerate().rev() {
+            if let Some(bit) = output[..pending].get_mut(index) {
+                *bit = (state >> 5) as u8;
+            }
+            state = usize::from(row[state].unwrap());
+        }
+        self.rows.clear();
+        self.trellis = ViterbiTrellis::new();
+        Ok(pending)
+    }
 }
