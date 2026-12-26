@@ -5,6 +5,8 @@ use std::io::{self, Read};
 
 /// Offset-binary center used by unsigned RTL-SDR captures.
 const CU8_CENTER: f32 = 127.5;
+/// Size of the greeting that `rtl_tcp` sends before the first sample.
+const RTL_TCP_HEADER_LEN: usize = 12;
 
 /// Interleaved sample layout of a local IQ byte stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +35,8 @@ pub enum PipeError {
     InvalidParameter(&'static str),
     /// The source ended inside a sample at `offset` with `pending` bytes.
     TruncatedRecord { offset: u64, pending: usize },
+    /// The source ended after only `pending` bytes of the stream header.
+    TruncatedHeader { pending: usize },
 }
 
 impl From<io::Error> for PipeError {
@@ -75,6 +79,9 @@ fn decode_record(format: PipeFormat, bytes: &[u8]) -> Iq32 {
 pub struct PipeReader<R> {
     source: R,
     format: PipeFormat,
+    framed: bool,
+    header: [u8; RTL_TCP_HEADER_LEN],
+    header_len: usize,
     pending: [u8; 4],
     pending_len: usize,
     accepted: usize,
@@ -91,6 +98,9 @@ impl<R: Read> PipeReader<R> {
         Self {
             source,
             format,
+            framed: false,
+            header: [0; RTL_TCP_HEADER_LEN],
+            header_len: 0,
             pending: [0; 4],
             pending_len: 0,
             accepted: 0,
@@ -100,6 +110,13 @@ impl<R: Read> PipeReader<R> {
             cancelled: false,
             closed: None,
         }
+    }
+
+    /// Wraps an `rtl_tcp` byte stream: the header, then unsigned eight-bit records.
+    pub fn rtl_tcp(source: R) -> Self {
+        let mut reader = Self::new(source, PipeFormat::Cu8);
+        reader.framed = true;
+        reader
     }
 
     /// Returns the number of full records written to a caller buffer.
@@ -146,7 +163,26 @@ impl<R: Read> PipeReader<R> {
         Ok(written)
     }
 
+    fn skip_header(&mut self) -> Result<(), PipeError> {
+        while self.framed && self.header_len < RTL_TCP_HEADER_LEN {
+            if !self.eof {
+                let n = self.source.read(&mut self.header[self.header_len..])?;
+                self.eof = n == 0;
+                self.header_len += n;
+                self.offset += n as u64;
+            }
+            if self.eof {
+                return Err(PipeError::TruncatedHeader {
+                    pending: self.header_len,
+                });
+            }
+        }
+        self.framed = false;
+        Ok(())
+    }
+
     fn next_record(&mut self) -> Result<Option<Iq32>, PipeError> {
+        self.skip_header()?;
         let need = self.format.record_len();
         while self.pending_len < need {
             if self.eof {
