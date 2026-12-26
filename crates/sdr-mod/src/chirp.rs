@@ -4,6 +4,20 @@ use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 const MIN_SPREADING_FACTOR: u8 = 7;
 const MAX_SPREADING_FACTOR: u8 = 12;
 
+/// Relative power margin within which two bins count as tied (transform rounding).
+const TIE_MARGIN: f32 = 1e-4;
+
+/// Strongest dechirped bin of one window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChirpPeak {
+    /// Strongest bin.
+    pub bin: u16,
+    /// Share of the window energy held by `bin`, from 0 to 1.
+    pub confidence: f32,
+    /// Another bin is as strong as `bin`, within rounding.
+    pub ambiguous: bool,
+}
+
 /// Offline cyclic chirp generator sampled at the chip rate.
 ///
 /// Spreading factors 7 through 12 emit `2^SF` chips per symbol. The sample
@@ -89,6 +103,26 @@ impl Chirp {
         Ok(symbols)
     }
 
+    /// Reports the strongest bin of exactly one window.
+    ///
+    /// `scratch` holds at least two windows of working samples. The window
+    /// requirements are those of [`Self::demodulate`].
+    pub fn demodulate_peak(
+        &self,
+        window: &[Iq32],
+        scratch: &mut [Iq32],
+    ) -> Result<ChirpPeak, PhyError> {
+        if window.len() != self.chips {
+            return Err(PhyError::InvalidParameter("sample count"));
+        }
+        crate::llr::check_capacity(2 * self.chips, scratch.len())?;
+        check_window(window)?;
+        let (mixed, spectrum) = scratch[..2 * self.chips].split_at_mut(self.chips);
+        self.dechirp(window, mixed);
+        Fft::new(self.chips)?.process(mixed, spectrum)?;
+        Ok(report_peak(spectrum))
+    }
+
     fn dechirp(&self, window: &[Iq32], mixed: &mut [Iq32]) {
         self.write_symbol(0, mixed);
         let scale = peak_component(window);
@@ -140,4 +174,17 @@ fn peak_bin(spectrum: &[Iq32]) -> u16 {
         }
     }
     peak.0
+}
+
+fn report_peak(spectrum: &[Iq32]) -> ChirpPeak {
+    let bin = peak_bin(spectrum);
+    let peak = spectrum[usize::from(bin)].norm_sqr();
+    let total: f32 = spectrum.iter().map(|value| value.norm_sqr()).sum();
+    let floor = peak * (1.0 - TIE_MARGIN);
+    let tied = spectrum.iter().filter(|v| v.norm_sqr() >= floor).count();
+    ChirpPeak {
+        bin,
+        confidence: peak / total,
+        ambiguous: tied > 1,
+    }
 }
