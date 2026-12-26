@@ -106,3 +106,31 @@ fn rejects_unsupported_mapper_widths() {
         assert_eq!(result, expected);
     }
 }
+
+struct FailsShortBlock;
+
+impl ConstellationMapper for FailsShortBlock {
+    fn bits_per_symbol(&self) -> usize {
+        1
+    }
+    fn map_bits(&self, bits: &[u8], symbols: &mut [Iq32]) -> Result<usize, PhyError> {
+        if bits.len() != 64 {
+            return Err(PhyError::InvalidParameter("short block"));
+        }
+        symbols.fill(Iq32 { re: 1.0, im: 0.0 });
+        Ok(symbols.len())
+    }
+    fn demap_llr(&self, _: &[Iq32], _: f32, _: &mut [f32]) -> Result<usize, PhyError> {
+        unreachable!("packing never demaps")
+    }
+}
+
+#[test]
+fn leaves_outputs_unchanged_when_a_later_block_fails() {
+    let mut symbols = [SENTINEL; 65];
+    let mut rest = [9; 1];
+    let result = map_packed_bits(&FailsShortBlock, &[0; 9], 65, &mut symbols, &mut rest);
+    assert_eq!(result, Err(PhyError::InvalidParameter("short block")));
+    assert_eq!(symbols, [SENTINEL; 65]);
+    assert_eq!(rest, [9]);
+}
