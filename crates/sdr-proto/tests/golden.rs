@@ -112,6 +112,7 @@ const AIS: &[u8] = b"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4A";
 const AIS_ILLEGAL: &[u8] = b"!AIVDM,1,1,,A,15RXgt0PAso;90TKcjM8h6g208CQ,0*46";
 // One and two armor characters short of the 168-bit report.
 const AIS_SHORT: &[u8] = b"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208,0*58";
+const AIS_ONE_SHORT: &[u8] = b"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208C,0*1B";
 const AIS_EXPECTED: AisObservation = AisObservation {
     message_id: 1,
     repeat: 0,
@@ -236,5 +237,16 @@ fn published_ais_link_order_matches() {
         &AIS_AIR,
         0xd212_dff2_322e_7724,
         ais_air_fields,
+    )]);
+}
+
+#[test]
+#[ignore = "a 162-bit position report is padded to 21 octets and accepted"]
+fn one_character_short_ais_report_is_rejected() {
+    run(&[(
+        "ais one character short",
+        AIS_ONE_SHORT,
+        0x72ca_7bdb_a83a_0a96,
+        ais_short,
     )]);
 }
