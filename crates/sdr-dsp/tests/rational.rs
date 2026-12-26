@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Iq32, RationalResampler};
+use sdr_dsp::{DspBlock, Iq32, PhyError, RationalResampler};
 
 fn samples(values: &[i16]) -> Vec<Iq32> {
     values
@@ -68,4 +68,41 @@ fn three_to_two_conversions_match_the_explicit_oracle() {
             assert_eq!(actual, expected, "{up}/{down} {chunks:?}");
         }
     }
+}
+
+#[test]
+fn short_output_advances_neither_stage_and_reset_clears_both() {
+    let input = samples(&[1, 2, 3]);
+    let build = || RationalResampler::new(&[1.0; 4], 3, &[1.0, 1.0], 2).unwrap();
+    let mut resampler = build();
+    let expected = run(&mut resampler, &input, &[3]);
+    resampler.reset();
+
+    let mut short = samples(&[7; 4]);
+    assert_eq!(
+        resampler.process(&input, &mut short),
+        Err(PhyError::BufferTooSmall {
+            required: 5,
+            provided: 4,
+        })
+    );
+    assert_eq!(short, samples(&[7; 4]));
+    assert_eq!(run(&mut resampler, &input, &[3]), expected);
+
+    resampler.reset();
+    assert_eq!(run(&mut resampler, &input, &[3]), expected);
+}
+
+#[test]
+fn rejects_invalid_stage_configuration() {
+    let invalid = |up_taps: &[f32], up, down_taps: &[f32], down| {
+        RationalResampler::new(up_taps, up, down_taps, down).err()
+    };
+    let factor = Some(PhyError::InvalidParameter("factor"));
+    let taps = Some(PhyError::InvalidParameter("taps"));
+    assert_eq!(invalid(&[1.0], 0, &[1.0], 1), factor);
+    assert_eq!(invalid(&[1.0], 1, &[1.0], 0), factor);
+    assert_eq!(invalid(&[1.0], usize::MAX, &[1.0], 1), factor);
+    assert_eq!(invalid(&[], 1, &[1.0], 1), taps);
+    assert_eq!(invalid(&[1.0], 1, &[f32::NAN], 1), taps);
 }
