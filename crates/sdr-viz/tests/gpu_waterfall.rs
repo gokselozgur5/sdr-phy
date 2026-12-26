@@ -1,5 +1,6 @@
 #![cfg(feature = "gpu-tests")]
 
+use sdr_dsp::PhyError;
 use sdr_viz::{wgpu, Waterfall, WaterfallTexture};
 use std::future::Future;
 use std::task::{Context, Poll, Waker};
@@ -55,4 +56,33 @@ fn a_write_past_the_last_row_is_a_validation_error() {
         queue.write_texture(target, &[0; 16], layout, row)
     });
     assert!(matches!(error, Some(wgpu::Error::Validation { .. })));
+}
+
+/// Rows `0..5`, where bin `b` of row `k` holds `k * 100 + b`.
+fn filled(capacity: usize, bins: usize) -> Waterfall {
+    let mut store = Waterfall::new(capacity, bins).unwrap();
+    for k in 0..5 {
+        let row: Vec<f32> = (0..bins).map(|bin| (k * 100 + bin) as f32).collect();
+        store.push(&row).unwrap();
+    }
+    store
+}
+
+#[test]
+fn a_store_of_another_size_is_refused_and_keeps_its_rows_pending() {
+    let (device, queue) = noop_device();
+    let size = Err(PhyError::InvalidParameter("size"));
+    let ((), error) = scoped(&device, || {
+        let mut store = filled(3, 4);
+        let mut old = WaterfallTexture::new(&device, &store).unwrap();
+        assert_eq!(old.upload(&queue, &mut store), Ok(3));
+        store.resize(2).unwrap();
+        assert_eq!(old.upload(&queue, &mut store), size);
+        let mut new = WaterfallTexture::new(&device, &store).unwrap();
+        assert_eq!(new.upload(&queue, &mut store), Ok(2));
+        let mut wider = filled(2, 5);
+        assert_eq!(new.upload(&queue, &mut wider), size);
+        assert_eq!(wider.take_uploads().count(), 2);
+    });
+    assert!(error.is_none(), "{error:?}");
 }
