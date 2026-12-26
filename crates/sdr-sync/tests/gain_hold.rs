@@ -59,3 +59,12 @@ fn release_without_an_estimate_tracks_the_first_signal_sample() {
     held.apply(silence);
     assert_eq!(held.apply(signal).re, expected);
 }
+
+#[test]
+fn hold_before_any_power_is_ignored() {
+    let sample = |re| Iq32 { re, im: 0.0 };
+    let mut gain = RmsGain::new(1.0, [0.25, 8.0], 1.0).unwrap();
+    gain.set_hold(true);
+    assert_eq!(gain.apply(sample(0.5)).re, 1.0);
+    assert_eq!(gain.apply(sample(1.0)).re, 1.0);
+}
