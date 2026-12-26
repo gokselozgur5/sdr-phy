@@ -41,10 +41,12 @@ impl RmsGain {
 
     /// Freezes the power estimate until released, while continuing to apply gain.
     /// The first finite sample after release still receives the held gain.
+    /// With no estimate to hold, release returns straight to tracking.
     pub fn set_hold(&mut self, hold: bool) {
         self.adaptation = match (hold, self.adaptation) {
             (true, _) => Adaptation::Held,
-            (false, Adaptation::Held) => Adaptation::Resuming,
+            (false, Adaptation::Held) if self.power > 0.0 => Adaptation::Resuming,
+            (false, Adaptation::Held) => Adaptation::Tracking,
             (false, state) => state,
         };
     }
