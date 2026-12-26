@@ -50,10 +50,14 @@ fn keeps_the_previous_decision_without_a_clear_winner() {
 
 #[test]
 fn rejects_invalid_input_and_keeps_the_decision() {
-    for margin in [-0.1, f64::NAN, f64::INFINITY] {
+    for margin in [-0.1, 1.0, 1.5, f64::NAN, f64::INFINITY] {
         let error = QuarterTurnResolver::new(margin).unwrap_err();
         assert_eq!(error, PhyError::InvalidParameter("ambiguity margin"));
     }
+    // A quarter turn leads by exactly 1, so 0.999 can still be exceeded.
+    let mut widest = QuarterTurnResolver::new(0.999).unwrap();
+    let turned = widest.resolve(&[iq(0.0, 1.0)], &[iq(1.0, 0.0)]);
+    assert_eq!(turned, Ok(Some(1)));
     let mut resolver = QuarterTurnResolver::new(0.1).unwrap();
     let one = [iq(1.0, 0.0)];
     assert_eq!(resolver.resolve(&[iq(0.0, 1.0)], &one), Ok(Some(1)));
