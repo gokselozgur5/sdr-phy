@@ -74,6 +74,27 @@ pub fn rs_error_positions(word: &[u8], positions: &mut [usize]) -> Result<usize,
     Ok(count)
 }
 
+/// Forney magnitude of the error at byte `index`, one root of `locator`.
+///
+/// `locator` holds the terms up to its degree, low degree first.
+fn magnitude(syndromes: &[u8; RS_2T], locator: &[u8], index: usize) -> Result<u8, PhyError> {
+    // The inverse of X_j, as a power of the root stepper.
+    let inverse = index + 1;
+    let y = root_power(inverse);
+    let (mut omega, mut derivative, mut power) = (0, 0, 1);
+    for k in 0..locator.len() - 1 {
+        let term = (0..=k).fold(0, |sum, i| sum ^ gf_mul(locator[i], syndromes[k - i]));
+        omega ^= gf_mul(term, power);
+        if k % 2 == 0 {
+            derivative ^= gf_mul(locator[k + 1], power);
+        }
+        power = gf_mul(power, y);
+    }
+    // X_j^(1 - FCR) equals the inverse raised to FCR - 1.
+    let scale = root_power(inverse * (usize::from(RS_FCR) - 1));
+    Ok(gf_mul(scale, gf_mul(omega, gf_inv(derivative)?)))
+}
+
 type Located = ([u8; RS_2T + 1], usize, [usize; RS_T]);
 
 /// Derives the locator and requires one root in the word per degree.
