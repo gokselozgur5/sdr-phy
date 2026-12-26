@@ -1,4 +1,4 @@
-use sdr_fec::{encode_rs, rs_correct, rs_correct_erasures, RS_K, RS_N};
+use sdr_fec::{encode_rs, rs_correct, rs_correct_erasures, rs_syndromes, RS_K, RS_N};
 
 fn codeword() -> [u8; RS_N] {
     let info: [u8; RS_K] = core::array::from_fn(|i| (i * 7 + 3) as u8);
@@ -47,15 +47,23 @@ fn rejects_bad_erasure_lists_without_writing() {
 }
 
 #[test]
-fn rejects_words_beyond_the_budget_without_writing() {
-    for erased in [31, 32] {
-        let mut word = codeword();
-        for byte in &mut word[..erased] {
-            *byte ^= 0xA5;
-        }
-        word[200] ^= 0x01;
-        assert_rejected(word, &(0..erased).collect::<Vec<_>>());
+fn rejects_a_word_beyond_the_budget_without_writing() {
+    let mut word = codeword();
+    for byte in &mut word[..31] {
+        *byte ^= 0xA5;
     }
+    word[200] ^= 0x01;
+    assert_rejected(word, &(0..31).collect::<Vec<_>>());
+}
+
+#[test]
+fn thirty_two_erasures_leave_no_parity_to_detect_an_error() {
+    let mut word = codeword();
+    word[200] ^= 0x01;
+    let erasures: Vec<usize> = (0..32).collect();
+    assert_eq!(rs_correct_erasures(&mut word, &erasures), Ok(32));
+    assert_ne!(word, codeword());
+    assert_eq!(rs_syndromes(&word), Ok([0; 32]));
 }
 
 #[test]
