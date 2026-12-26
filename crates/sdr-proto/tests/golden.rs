@@ -240,7 +240,6 @@ fn published_ais_link_order_matches() {
 }
 
 #[test]
-#[ignore = "a 162-bit position report is padded to 21 octets and accepted"]
 fn one_character_short_ais_report_is_rejected() {
     run(&[(
         "ais one character short",
