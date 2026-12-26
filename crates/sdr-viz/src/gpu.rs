@@ -10,6 +10,8 @@ pub struct WaterfallTexture {
 
 impl WaterfallTexture {
     /// Matches the current size of `store`, so create a new one after a resize.
+    /// Only pending rows reach a new texture. If `store` has uploaded before, call
+    /// `store.resize(store.capacity())` to queue every kept row again.
     /// Rejects a size above the device limit before any GPU call.
     pub fn new(device: &wgpu::Device, store: &Waterfall) -> Result<Self, PhyError> {
         let limit = device.limits().max_texture_dimension_2d;
