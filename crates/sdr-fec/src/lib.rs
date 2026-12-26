@@ -11,6 +11,7 @@ mod quant;
 mod rsencode;
 mod rslocate;
 mod sparse;
+mod trace_ring;
 mod traceback;
 mod trellis;
 mod whiten;
@@ -26,6 +27,7 @@ pub use rsencode::{
 };
 pub use rslocate::{rs_correct, rs_error_locator, rs_error_positions, rs_syndromes};
 pub use sparse::SparseParity;
+pub use trace_ring::StreamingViterbi;
 pub use traceback::decode_terminated;
 pub use trellis::{SurvivorRow, ViterbiTrellis, TRELLIS_STATES};
 pub use whiten::Whitener;
