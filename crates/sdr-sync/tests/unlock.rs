@@ -34,6 +34,31 @@ fn entry_requires_consecutive_errors_within_the_entry_threshold() -> Result<(), 
 }
 
 #[test]
+fn reset_clears_lock_and_dwell_counters() -> Result<(), PhyError> {
+    let mut lock = CarrierLock::new(0.1, 0.2, 3)?;
+    states(&mut lock, &[0.05, 0.05]);
+    lock.reset();
+    assert_eq!(states(&mut lock, &[0.05; 3]), [false, false, true]);
+    states(&mut lock, &[0.3, 0.3]);
+    lock.reset();
+    assert!(!lock.is_locked());
+    assert_eq!(states(&mut lock, &[0.05; 3]), [false, false, true]);
+    assert_eq!(states(&mut lock, &[0.3, 0.3]), [true, true]);
+    Ok(())
+}
+
+#[test]
+fn nonfinite_errors_count_as_excess() -> Result<(), PhyError> {
+    for error in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut lock = CarrierLock::new(0.1, 0.2, 2)?;
+        assert_eq!(states(&mut lock, &[error; 3]), [false; 3]);
+        states(&mut lock, &[0.0, 0.0]);
+        assert_eq!(states(&mut lock, &[error; 2]), [true, false]);
+    }
+    Ok(())
+}
+
+#[test]
 fn rejects_invalid_parameters() {
     for (enter, exit, dwell, name) in [
         (0.0, 0.2, 3, "enter"),
