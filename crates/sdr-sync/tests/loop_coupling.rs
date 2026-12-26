@@ -165,3 +165,35 @@ fn errors_after(trace: &[Recovered], labels: &[(f64, f64)], start: usize) -> usi
         .min()
         .unwrap_or(tail.len())
 }
+
+// Both loops must be acquired well before the step, so the step is a disturbance
+// to a locked receiver rather than part of the initial pull-in.
+const DEADLINE: usize = 1000;
+
+fn check(offset: Impairment, late_level: f64) -> Result<(), sdr_dsp::PhyError> {
+    let labels = labels();
+    let trace = receive(&waveform(&labels, offset, late_level), offset)?;
+    let case = format!(
+        "seed {SEED:#018x}, {:+} ppm, {:+} cycles/symbol, late level {late_level}",
+        offset.ppm, offset.cycles_per_symbol
+    );
+    let timing = acquisition(&trace, |symbol| {
+        (symbol.time - symbol.time.round()).abs() < 0.125
+    });
+    let carrier = acquisition(&trace, |symbol| {
+        symbol.phase_residual.abs() < 10_f64.to_radians()
+    });
+    let (Some(timing), Some(carrier)) = (timing, carrier) else {
+        panic!("{case}: timing {timing:?}, carrier {carrier:?}");
+    };
+    eprintln!("{case}: timing acquisition {timing}, carrier acquisition {carrier}");
+    assert!(timing < DEADLINE, "{case}: late timing acquisition");
+    assert!(carrier < DEADLINE, "{case}: late carrier acquisition");
+    assert!(
+        trace.len() > SYMBOLS - 2 * PULSE_SPAN,
+        "{case}: short trace"
+    );
+    let errors = errors_after(&trace, &labels, timing.max(carrier));
+    assert_eq!(errors, 0, "{case}: symbol errors after acquisition");
+    Ok(())
+}
