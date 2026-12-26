@@ -33,3 +33,39 @@ fn fragmented_input_keeps_the_decimation_phase() {
         assert_eq!(run(&mut resampler, &input, chunks), expected, "{chunks:?}");
     }
 }
+
+/// Direct-form FIR over the whole recording, with zero initial history.
+fn filtered(taps: &[f32], input: &[Iq32]) -> Vec<Iq32> {
+    (0..input.len())
+        .map(|n| {
+            let mut sum = Iq32::default();
+            for (&tap, sample) in taps.iter().zip(input[..=n].iter().rev()) {
+                sum.re += tap * sample.re;
+                sum.im += tap * sample.im;
+            }
+            sum
+        })
+        .collect()
+}
+
+#[test]
+fn three_to_two_conversions_match_the_explicit_oracle() {
+    let up_taps = [2.0, -3.0, 5.0, 7.0, -11.0];
+    let down_taps = [1.0, 4.0, -2.0, 3.0];
+    let input = samples(&[3, -1, 4, 1, -5, 9, 2, -6, 5, 3, 5, -8]);
+    for (up, down) in [(3, 2), (2, 3), (1, 5)] {
+        let mut stuffed = vec![Iq32::default(); input.len() * up];
+        for (slot, &sample) in stuffed.iter_mut().step_by(up).zip(&input) {
+            *slot = sample;
+        }
+        let expected: Vec<_> = filtered(&down_taps, &filtered(&up_taps, &stuffed))
+            .into_iter()
+            .step_by(down)
+            .collect();
+        for chunks in [&[12][..], &[1; 12], &[5, 0, 1, 2, 0, 4]] {
+            let mut resampler = RationalResampler::new(&up_taps, up, &down_taps, down).unwrap();
+            let actual = run(&mut resampler, &input, chunks);
+            assert_eq!(actual, expected, "{up}/{down} {chunks:?}");
+        }
+    }
+}
