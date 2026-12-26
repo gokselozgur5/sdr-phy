@@ -3,8 +3,8 @@
 
 use sdr_dsp::PhyError;
 use sdr_proto::{
-    decode_ax25_with_path, decode_frame, decode_payload, AisDecoder, AisFragment, AisObservation,
-    AisReassembler, Ax25Decoder,
+    decode_ax25_with_path, decode_frame, AisDecoder, AisFragment, AisObservation, AisReassembler,
+    Ax25Decoder,
 };
 
 /// Name, recorded input, FNV-1a 64 input hash, expectation.
@@ -141,8 +141,10 @@ fn ais_sentence(sentence: &[u8]) -> Result<AisObservation, PhyError> {
         tick: 0,
     };
     let mut payload = [0; 126];
-    let len = AisReassembler::new().push(&fragment, &mut payload)?;
-    decode_payload(&payload[..len.unwrap_or(0)])
+    let mut reassembler = AisReassembler::new();
+    let len = reassembler.push(&fragment, &mut payload)?;
+    let bits = reassembler.payload_bits().unwrap_or(0);
+    AisObservation::from_bits(&payload[..len.unwrap_or(0)], bits)
 }
 
 fn ais_fields(input: &[u8]) -> bool {
