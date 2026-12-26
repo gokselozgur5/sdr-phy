@@ -5,12 +5,14 @@ use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 #[cfg(feature = "webgpu")]
 mod gpu;
 mod peak_hold;
+mod scatter;
 mod spectral_axis;
 mod waterfall;
 
 #[cfg(feature = "webgpu")]
 pub use gpu::WaterfallTexture;
 pub use peak_hold::PeakHold;
+pub use scatter::ConstellationHistory;
 pub use spectral_axis::SpectralAxis;
 pub use waterfall::Waterfall;
 /// The GPU library behind `WaterfallTexture`, so callers build a matching device.
