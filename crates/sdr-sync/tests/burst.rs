@@ -6,8 +6,10 @@ use sdr_sync::coarse::{estimate_coarse_frequency, CoarseFrequencyError};
 use std::f64::consts::{FRAC_PI_4, TAU};
 
 const PERIOD: usize = 16;
+const PAYLOAD: usize = 64;
 /// Carrier offset in radians per symbol, inside the estimator's pi / PERIOD.
 const OFFSET: f64 = 0.15;
+const TOLERANCE: f64 = 0.02;
 
 fn costas() -> CostasLoop {
     CostasLoop::new(Psk::Qpsk, CostasGains::new(0.05, 0.001, 0.5).unwrap())
@@ -35,6 +37,21 @@ fn hand_off(
     let cycles_per_sample = estimate_coarse_frequency(first, second, 0.5, 0.9)?;
     carrier.seed_frequency(cycles_per_sample * TAU).unwrap();
     Ok(())
+}
+
+#[test]
+fn handoff_bounds_residual_offset_from_first_payload_symbol() {
+    let (mut seeded, mut cold) = (costas(), costas());
+    hand_off(&mut seeded, &preamble()).unwrap();
+    for n in 0..PAYLOAD {
+        let sample = symbol(n * 7 + n / 5, 2 * PERIOD + n, 0.4);
+        seeded.track(sample);
+        cold.track(sample);
+        let residual = (seeded.frequency() - OFFSET).abs();
+        assert!(residual <= TOLERANCE, "symbol {n}: {residual}");
+        let unaided = (cold.frequency() - OFFSET).abs();
+        assert!(unaided > TOLERANCE, "symbol {n}: {unaided}");
+    }
 }
 
 #[test]
