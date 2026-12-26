@@ -103,3 +103,20 @@ fn berlekamp_massey(syndromes: &[u8; RS_2T]) -> Result<([u8; RS_2T + 1], usize),
     }
     Ok((locator, length))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_power_matches_repeated_multiplication() {
+        assert_ne!(root_power(1), GF_PRIMITIVE);
+        for power in 0..RS_N {
+            let mut expected = 1;
+            for _ in 0..usize::from(RS_PRIM) * power % RS_N {
+                expected = gf_mul(expected, GF_PRIMITIVE);
+            }
+            assert_eq!(root_power(power), expected, "power {power}");
+        }
+    }
+}
