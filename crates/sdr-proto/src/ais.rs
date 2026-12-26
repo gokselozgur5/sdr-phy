@@ -46,6 +46,9 @@ fn read_int(bytes: &[u8], start: usize, width: usize) -> Result<i32, PhyError> {
 }
 
 /// Parses a Class A position report from destuffed AIS payload bytes.
+///
+/// Field bits are read from bit 0 of each byte upward, the packing that
+/// `AisReassembler` produces. This is not the octet order of the VHF link.
 pub fn decode_payload(payload: &[u8]) -> Result<AisObservation, PhyError> {
     if payload.len() * 8 < 168 {
         return Err(PhyError::InvalidParameter("payload"));
@@ -75,6 +78,10 @@ fn slice_level(sample: f32) -> Result<bool, PhyError> {
 }
 
 /// Streaming AIS decoder for stored 9600 GMSK symbol recordings.
+///
+/// Frames are expected in link order (ITU-R M.1371-5, Annex 2, 3.3.7): the
+/// first field bit of each octet is its bit 7, and octets are sent low bit
+/// first. The CRC covers the octets as sent.
 pub struct AisDecoder {
     hdlc: HdlcDecoder,
     previous: Option<bool>,
@@ -114,7 +121,10 @@ impl AisDecoder {
         let bit = nrzi_bit(previous, level);
         match self.hdlc.feed(&[bit], &mut self.frame) {
             (_, Ok(Some(len))) if len >= 2 => {
-                let decoded = decode_payload(&self.frame[..len - 2]);
+                // The CRC has passed; turn link order into payload packing.
+                let payload = &mut self.frame[..len - 2];
+                payload.iter_mut().for_each(|b| *b = b.reverse_bits());
+                let decoded = decode_payload(payload);
                 self.hdlc.reset();
                 decoded.map(Some)
             }

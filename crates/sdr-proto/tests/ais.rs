@@ -25,6 +25,11 @@ fn pack_lsb(bits: &[u8]) -> Vec<u8> {
     bytes
 }
 
+// On the link the first field bit of each octet is its most significant bit.
+fn link_order(bits: &[u8]) -> Vec<u8> {
+    pack_lsb(bits).iter().map(|b| b.reverse_bits()).collect()
+}
+
 fn crc16_x25(bytes: &[u8]) -> u16 {
     let mut crc = 0xffffu16;
     for &byte in bytes {
@@ -56,7 +61,7 @@ fn stuff(bits: &[u8]) -> Vec<u8> {
 }
 
 fn frame_bits() -> Vec<u8> {
-    let payload = pack_lsb(&armor_bits(PAYLOAD));
+    let payload = link_order(&armor_bits(PAYLOAD));
     let mut frame = payload.clone();
     frame.extend_from_slice(&crc16_x25(&payload).to_le_bytes());
     let mut data = Vec::new();
@@ -116,14 +121,14 @@ fn recover(symbols: &[f32]) -> AisObservation {
 }
 
 #[test]
-fn published_payload_packs_168_lsb_first_bits() {
+fn published_payload_packs_168_link_order_bits() {
     let bits = armor_bits(PAYLOAD);
     assert_eq!(bits.len(), 168);
     assert_eq!(&bits[..6], &[0, 0, 0, 0, 0, 1]);
-    let bytes = pack_lsb(&bits);
+    let bytes = link_order(&bits);
     assert_eq!(bytes.len(), 21);
-    assert_eq!(bytes[0], 0x20);
-    assert_eq!(crc16_x25(&bytes), 0x2fe6);
+    assert_eq!(bytes[0], 0x04);
+    assert_eq!(crc16_x25(&bytes), 0x9ac9);
     assert_eq!(crc16_x25(b"123456789"), 0x906e);
     assert_eq!(stuff(&[1, 1, 1, 1, 1, 1]), vec![1, 1, 1, 1, 1, 0, 1]);
     let symbols = gmsk_symbols(&frame_bits());
