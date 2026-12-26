@@ -75,3 +75,19 @@ fn delayed_taps_resume_exactly() {
     resumed.restore(&original.checkpoint()).unwrap();
     assert_eq!(run(&mut resumed, &input[3..]), whole[3..]);
 }
+
+#[test]
+fn fading_rejects_other_settings_without_changes() {
+    let input = samples();
+    let mut source = faded(SEED, 2);
+    run(&mut source, &input[..3]);
+    let state = source.checkpoint();
+    for (seed, delay) in [(1, 2), (SEED, 1), (SEED, 3)] {
+        let (mut target, mut control) = (faded(seed, delay), faded(seed, delay));
+        run(&mut target, &input[..2]);
+        run(&mut control, &input[..2]);
+        let refused = Err(PhyError::InvalidParameter("checkpoint"));
+        assert_eq!(target.restore(&state), refused);
+        assert_eq!(run(&mut target, &input), run(&mut control, &input));
+    }
+}
