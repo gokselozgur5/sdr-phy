@@ -2,7 +2,10 @@
 //! Expected values are literals from the cited references, never decoder output.
 
 use sdr_dsp::PhyError;
-use sdr_proto::{decode_ax25_with_path, decode_frame, Ax25Decoder};
+use sdr_proto::{
+    decode_ax25_with_path, decode_frame, decode_payload, AisFragment, AisObservation,
+    AisReassembler, Ax25Decoder,
+};
 
 /// Name, recorded input, FNV-1a 64 input hash, expectation.
 type Case = (&'static str, &'static [u8], u64, fn(&[u8]) -> bool);
@@ -101,6 +104,47 @@ fn ax25_rejected(input: &[u8]) -> bool {
     matches!(result, Err(PhyError::CrcMismatch { .. }))
 }
 
+// gpsd release-3.25, test/sample.aivdm, first type 1 sentence, decode checked
+// there with the noaadata and Maritec decoders: MMSI 371798000, status 0,
+// SOG 12.3, longitude -123.395383333, latitude 48.381633333, COG 224, heading 215.
+// https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/test/sample.aivdm
+const AIS: &[u8] = b"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4A";
+const AIS_EXPECTED: AisObservation = AisObservation {
+    message_id: 1,
+    repeat: 0,
+    mmsi: 371_798_000,
+    nav_status: 0,
+    sog_tenths: 123,
+    longitude: -74_037_230,
+    latitude: 29_028_980,
+    cog_tenths: 2240,
+    heading: 215,
+};
+
+fn ais_sentence(sentence: &[u8]) -> Result<AisObservation, PhyError> {
+    let field = sentence.split(|&byte| byte == b',').nth(5);
+    let text = field.ok_or(PhyError::InvalidParameter("sentence"))?;
+    let mut armor = [0; 62];
+    armor[..text.len()].copy_from_slice(text);
+    let fragment = AisFragment {
+        total: 1,
+        number: 1,
+        sequential_id: None,
+        channel: None,
+        fill_bits: 0,
+        armor,
+        armor_len: text.len() as u8,
+        tick: 0,
+    };
+    let mut payload = [0; 126];
+    let len = AisReassembler::new().push(&fragment, &mut payload)?;
+    decode_payload(&payload[..len.unwrap_or(0)])
+}
+
+fn ais_fields(input: &[u8]) -> bool {
+    ais_sentence(input) == Ok(AIS_EXPECTED)
+}
+
 const VALID: &[Case] = &[
     (
         "adsb identification",
@@ -109,6 +153,12 @@ const VALID: &[Case] = &[
         adsb_fields,
     ),
     ("ax25 figure 3.4", &AX25, 0xf0d8_363b_31c8_f994, ax25_fields),
+    (
+        "ais position report",
+        AIS,
+        0x1630_a9bd_3623_649d,
+        ais_fields,
+    ),
 ];
 
 const DAMAGED: &[Case] = &[
