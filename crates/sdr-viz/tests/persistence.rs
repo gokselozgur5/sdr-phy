@@ -49,3 +49,22 @@ fn totals_match_the_window_after_every_push_and_reset() {
     assert_eq!(density.counts(), [0; 4]);
     assert_eq!(density.outside(), 0);
 }
+
+#[test]
+fn unusable_parameters_are_rejected() {
+    let cases = [
+        (0, 1.0, 1, "side"),
+        (usize::MAX, 1.0, 1, "side"),
+        (1 << (usize::BITS / 2 - 1), 1.0, 1, "side"),
+        (2, 0.0, 1, "extent"),
+        (2, -1.0, 1, "extent"),
+        (2, f32::NAN, 1, "extent"),
+        (2, f32::INFINITY, 1, "extent"),
+        (2, 1.0, 0, "window"),
+        (2, 1.0, usize::MAX, "window"),
+    ];
+    for (side, extent, window, name) in cases {
+        let error = ConstellationDensity::new(side, extent, window).err();
+        assert_eq!(error, Some(PhyError::InvalidParameter(name)));
+    }
+}
