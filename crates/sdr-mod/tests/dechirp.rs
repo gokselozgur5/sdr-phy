@@ -65,3 +65,20 @@ fn rejects_silent_or_non_finite_windows_before_writing() {
     );
     assert_eq!(output, [u16::MAX; 2]);
 }
+
+#[test]
+fn recovers_bins_at_extreme_amplitudes() {
+    let chirp = Chirp::new(7, 125_000.0).unwrap();
+    for amplitude in [f32::MIN_POSITIVE, f32::MAX] {
+        let mut samples = [Iq32::default(); 128];
+        chirp.modulate(&[127], &mut samples).unwrap();
+        for sample in &mut samples {
+            sample.re *= amplitude;
+            sample.im *= amplitude;
+        }
+        let mut scratch = [Iq32::default(); 256];
+        let mut output = [u16::MAX; 1];
+        assert_eq!(chirp.demodulate(&samples, &mut scratch, &mut output), Ok(1));
+        assert_eq!(output, [127]);
+    }
+}
