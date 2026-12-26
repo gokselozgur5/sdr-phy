@@ -48,3 +48,14 @@ fn finds_burst_inside_rejected_candidate_span() {
     assert_eq!(peaks[0].start, 2);
     assert!((peaks[0].score - oracle(2)).abs() <= 1e-12);
 }
+
+#[test]
+fn keeps_overlapped_burst_at_every_chunk_split() {
+    for cut in 1..STREAM.len() {
+        let (head, tail) = STREAM.split_at(cut);
+        let peaks = detect(&[head, tail]);
+        assert_eq!(peaks.len(), 1, "cut {cut}: {peaks:?}");
+        assert_eq!(peaks[0].start, 2, "cut {cut}");
+        assert!((peaks[0].score - oracle(2)).abs() <= 1e-12, "cut {cut}");
+    }
+}
