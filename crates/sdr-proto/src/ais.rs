@@ -57,11 +57,7 @@ pub fn decode_payload(payload: &[u8]) -> Result<AisObservation, PhyError> {
     AisObservation::from_bits(payload, payload.len() * 8)
 }
 
-fn decode_report(payload: &[u8]) -> Result<AisObservation, PhyError> {
-    let message_id = read_uint(payload, 0, 6)? as u8;
-    if !matches!(message_id, 1..=3) {
-        return Err(PhyError::InvalidParameter("message id"));
-    }
+fn decode_report(payload: &[u8], message_id: u8) -> Result<AisObservation, PhyError> {
     Ok(AisObservation {
         message_id,
         repeat: read_uint(payload, 6, 2)? as u8,
@@ -78,12 +74,21 @@ fn decode_report(payload: &[u8]) -> Result<AisObservation, PhyError> {
 impl AisObservation {
     /// Parses a position report whose length before octet padding is `bit_len`.
     ///
-    /// Rejects any length other than 168 bits, or one beyond the octets given.
+    /// A length under 6 bits, or beyond the octets given, is a `payload` error.
+    /// Then a message type other than 1, 2 or 3 is a `message id` error, and a
+    /// position report that is not 168 bits is a `payload` error.
     pub fn from_bits(payload: &[u8], bit_len: usize) -> Result<Self, PhyError> {
-        if bit_len != 168 || bit_len.div_ceil(8) > payload.len() {
+        if bit_len < 6 || bit_len.div_ceil(8) > payload.len() {
             return Err(PhyError::InvalidParameter("payload"));
         }
-        decode_report(payload)
+        let message_id = read_uint(payload, 0, 6)? as u8;
+        if !matches!(message_id, 1..=3) {
+            return Err(PhyError::InvalidParameter("message id"));
+        }
+        if bit_len != 168 {
+            return Err(PhyError::InvalidParameter("payload"));
+        }
+        decode_report(payload, message_id)
     }
 }
 
