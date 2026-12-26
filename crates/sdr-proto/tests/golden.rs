@@ -230,7 +230,6 @@ fn damaged_vectors_are_rejected() {
 }
 
 #[test]
-#[ignore = "AisDecoder reads each octet low bit first, unlike M.1371 link order"]
 fn published_ais_link_order_matches() {
     run(&[(
         "ais on-air frame",
