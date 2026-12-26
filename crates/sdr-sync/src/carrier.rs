@@ -116,6 +116,12 @@ impl CarrierLock {
     pub fn is_locked(&self) -> bool {
         self.locked
     }
+
+    /// Clears the lock state and the dwell counter.
+    pub fn reset(&mut self) {
+        self.locked = false;
+        self.run = 0;
+    }
 }
 
 /// Second-order decision-directed Costas loop for one sample per PSK symbol.
