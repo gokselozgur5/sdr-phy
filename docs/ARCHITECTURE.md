@@ -69,7 +69,15 @@ pub trait ConstellationMapper {
     fn map_bits(&self, bits: &[u8], symbols: &mut [Iq32]) -> Result<usize, PhyError>;
     fn demap_llr(&self, symbols: &[Iq32], noise_var: f32, llrs: &mut [f32]) -> Result<usize, PhyError>;
 }
+```
 
+## Planned Contracts (Not Implemented)
+
+The two traits below are planned and not locked.
+
+No crate defines them, so their signatures may change.
+
+```rust
 pub trait SyncLoop {
     fn step(&mut self, input: &[Iq32], output: &mut [Iq32]) -> Result<(usize, f32), PhyError>;
     fn is_locked(&self) -> bool;
@@ -82,3 +90,12 @@ pub trait FecCodec {
     fn decode_soft(&mut self, llrs: &[f32], decoded: &mut [u8]) -> Result<usize, PhyError>;
 }
 ```
+
+What exists today:
+
+- In `sdr-sync`, `DspBlock` is implemented by `CostasLoop`, `GardnerTiming`, `GardnerAcquisition`, `CubicFarrow`, `RmsGain` and `PreambleDetector`.
+- `MuellerMullerTiming` does not implement `DspBlock`; it streams through its own `push`, `process` and `reset`.
+- `CarrierLock` (`update`, `is_locked`, `reset`) is a separate detector fed by the caller.
+- `CostasLoop` exposes `frequency()` and no loop error.
+- `GardnerTiming` exposes `timing_error()` and `fractional_phase()`.
+- `sdr-fec` has no shared codec trait. Its exports are concrete and include `ConvolutionalEncoder`, `ViterbiTrellis`, `decode_terminated`, `encode_rs`, `RsParityEncoder`, `rs_syndromes`, `rs_error_locator`, `rs_error_positions`, `Whitener`, `FrameParser`, `encode_frame`, `PayloadCrc` and `SoftBitQuantizer`.
