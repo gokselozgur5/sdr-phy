@@ -9,6 +9,8 @@ use sdr_dsp::PhyError;
 pub struct FrameParser<'a> {
     workspace: &'a mut [u8],
     filled: usize,
+    header_rejections: u64,
+    checksum_rejections: u64,
 }
 
 impl<'a> FrameParser<'a> {
@@ -17,10 +19,27 @@ impl<'a> FrameParser<'a> {
     pub fn new(workspace: &'a mut [u8]) -> Result<Self, PhyError> {
         require_capacity(HEADER_LEN + TRAILER_LEN, workspace.len())?;
         let filled = 0;
-        Ok(Self { workspace, filled })
+        Ok(Self {
+            workspace,
+            filled,
+            header_rejections: 0,
+            checksum_rejections: 0,
+        })
+    }
+
+    /// Headers rejected for a wrong complement or a length beyond the workspace.
+    pub fn header_rejections(&self) -> u64 {
+        self.header_rejections
+    }
+
+    /// Complete frames rejected for a checksum mismatch.
+    pub fn checksum_rejections(&self) -> u64 {
+        self.checksum_rejections
     }
 
     /// Discards a partial frame or a verified frame awaiting output.
+    ///
+    /// Rejection counts cover the parser's lifetime and are kept.
     pub fn reset(&mut self) {
         self.filled = 0;
     }
@@ -69,14 +88,19 @@ impl<'a> FrameParser<'a> {
         {
             return Ok(None);
         }
-        let end =
-            frame_len(self.workspace, self.workspace.len()).inspect_err(|_| self.filled = 0)?;
+        let end = frame_len(self.workspace, self.workspace.len()).inspect_err(|_| {
+            self.filled = 0;
+            self.header_rejections = self.header_rejections.saturating_add(1);
+        })?;
         // A full frame retained from a previous call already passed its CRC.
         if self.filled < end {
             if !fill_to(&mut self.workspace[..end], &mut self.filled, input) {
                 return Ok(None);
             }
-            validate_crc(&self.workspace[..end]).inspect_err(|_| self.filled = 0)?;
+            validate_crc(&self.workspace[..end]).inspect_err(|_| {
+                self.filled = 0;
+                self.checksum_rejections = self.checksum_rejections.saturating_add(1);
+            })?;
         }
         let payload = &self.workspace[HEADER_LEN..end - TRAILER_LEN];
         require_capacity(payload.len(), output.len())?;
