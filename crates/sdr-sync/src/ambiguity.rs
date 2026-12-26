@@ -14,9 +14,9 @@ impl QuarterTurnResolver {
     ///
     /// Scores are correlations normalized by both signal energies, in [-1, 1].
     /// The best one must exceed the runner-up by more than `margin`, which
-    /// must be finite and non-negative. A tie never wins, even at zero.
+    /// must be in [0, 1): no lead exceeds 1. A tie never wins, even at zero.
     pub fn new(margin: f64) -> Result<Self, PhyError> {
-        if !(margin.is_finite() && margin >= 0.0) {
+        if !(0.0..1.0).contains(&margin) {
             return Err(PhyError::InvalidParameter("ambiguity margin"));
         }
         Ok(Self { margin, turns: 0 })
