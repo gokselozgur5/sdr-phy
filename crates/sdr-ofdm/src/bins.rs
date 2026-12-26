@@ -1,5 +1,5 @@
 use crate::output_len;
-use sdr_dsp::PhyError;
+use sdr_dsp::{Iq32, PhyError};
 
 const BAD_MAP: PhyError = PhyError::InvalidParameter("subcarrier map");
 
@@ -84,5 +84,30 @@ impl<'a> ResourceMap<'a> {
             }
         }
         Ok(symbols)
+    }
+
+    /// Estimate noise from the bins listed in neither `data` nor `pilots`.
+    ///
+    /// Returns the mean of `re^2 + im^2` over those bins across all symbols:
+    /// total complex noise power per bin, not the power of each component.
+    ///
+    /// Returns [`PhyError::InvalidParameter`] if `bins` is empty or ends in an
+    /// incomplete symbol, or if the map leaves no bin unused.
+    pub fn noise_variance(&self, bins: &[Iq32]) -> Result<f32, PhyError> {
+        if bins.is_empty() || !bins.len().is_multiple_of(self.fft_len) {
+            return Err(PhyError::InvalidParameter("incomplete block"));
+        }
+        let mut unused = self.fft_len - self.data.len() - self.pilots.len();
+        if unused == 0 {
+            return Err(PhyError::InvalidParameter("no unused bins"));
+        }
+        unused *= bins.len() / self.fft_len;
+        let used = |bin| self.data.contains(&bin) || self.pilots.contains(&bin);
+        let power: f64 = (0..self.fft_len)
+            .filter(|&bin| !used(bin))
+            .flat_map(|bin| bins.iter().skip(bin).step_by(self.fft_len))
+            .map(|v| f64::from(v.re).powi(2) + f64::from(v.im).powi(2))
+            .sum();
+        Ok((power / unused as f64) as f32)
     }
 }
