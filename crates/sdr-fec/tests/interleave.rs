@@ -1,5 +1,5 @@
 use sdr_dsp::PhyError;
-use sdr_fec::interleave;
+use sdr_fec::{deinterleave, interleave};
 
 #[test]
 fn writes_rows_and_reads_columns() {
@@ -32,6 +32,32 @@ fn rejects_bad_requests_without_writing() {
     assert_eq!(interleave(2, 3, &[0, 1, 2], &mut output), Err(short));
     for (depth, width) in [(0, 3), (2, 0)] {
         let result = interleave(depth, width, &[0], &mut output);
+        assert!(matches!(result, Err(PhyError::InvalidParameter(_))));
+    }
+    assert_eq!(output, [9; 2]);
+}
+
+#[test]
+fn recovers_the_source_after_full_and_partial_blocks() {
+    let source: [u8; 17] = core::array::from_fn(|index| index as u8);
+    for len in 0..=source.len() {
+        let (mut mixed, mut restored) = ([0; 17], [0; 17]);
+        interleave(2, 3, &source[..len], &mut mixed).unwrap();
+        let mut seen = mixed[..len].to_vec();
+        seen.sort_unstable();
+        assert_eq!(seen, source[..len]);
+        assert_eq!(deinterleave(2, 3, &mixed[..len], &mut restored), Ok(len));
+        assert_eq!(restored[..len], source[..len]);
+    }
+}
+
+#[test]
+fn deinterleave_rejects_bad_requests_without_writing() {
+    let mut output = [9; 2];
+    let result = deinterleave(2, 3, &[0, 1, 2], &mut output);
+    assert!(matches!(result, Err(PhyError::BufferTooSmall { .. })));
+    for (depth, width) in [(0, 3), (2, 0)] {
+        let result = deinterleave(depth, width, &[0], &mut output);
         assert!(matches!(result, Err(PhyError::InvalidParameter(_))));
     }
     assert_eq!(output, [9; 2]);
