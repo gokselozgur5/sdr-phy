@@ -18,3 +18,24 @@ fn rejects_layout_without_unused_bins() {
     let got = map.noise_variance(&iq([(1.0, 0.0), (0.0, 1.0)]));
     assert!(matches!(got, Err(PhyError::InvalidParameter(_))));
 }
+
+#[test]
+fn recovers_a_synthetic_floor_across_symbols() {
+    let map = ResourceMap::new(4, &[1], &[2]).unwrap();
+    // Unused bins 0 and 3 carry power 4 in one symbol and 16 in the next.
+    #[rustfmt::skip]
+    let bins = iq([
+        (2.0, 0.0), (50.0, 0.0), (0.0, 50.0), (0.0, -2.0),
+        (0.0, 4.0), (50.0, 0.0), (0.0, 50.0), (-4.0, 0.0),
+    ]);
+    assert_eq!(map.noise_variance(&bins), Ok(10.0));
+}
+
+#[test]
+fn rejects_empty_and_incomplete_input() {
+    let map = ResourceMap::new(4, &[1], &[2]).unwrap();
+    for len in [0, 3, 5] {
+        let got = map.noise_variance(&vec![Iq32 { re: 1.0, im: 0.0 }; len]);
+        assert!(matches!(got, Err(PhyError::InvalidParameter(_))));
+    }
+}
