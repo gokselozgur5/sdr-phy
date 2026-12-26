@@ -45,6 +45,10 @@ fn dot(a: Iq32, b: Iq32) -> f64 {
 /// Interpolate at the current fraction and slice the result to a constellation
 /// point before passing both values to [Self::push]. Gains scale the raw
 /// detector error, so their tuning depends on the sample and constellation scale.
+///
+/// An erased (exactly zero) sample needs a zero decision. It has no nearest
+/// constellation point, and passing one anyway makes the loop drift for the
+/// rest of the fade, which in a long fade repeats or loses symbols.
 pub struct MuellerMullerTiming {
     detector: MuellerMullerDetector,
     initial_fraction: f64,
@@ -111,6 +115,8 @@ impl MuellerMullerTiming {
     /// The advance is relative to the left endpoint of the current interpolation
     /// interval. Zero reuses that interval, and two skips the following interval.
     /// Use the updated fraction within the resulting interval.
+    /// For an erased (exactly zero) sample, pass a zero decision: a
+    /// constellation point there makes the loop drift for the rest of the fade.
     /// Both accumulated drift and total period correction are bounded to ±0.25 samples.
     pub fn push(&mut self, sample: Iq32, decision: Iq32) -> usize {
         let error = self.detector.push(sample, decision);
