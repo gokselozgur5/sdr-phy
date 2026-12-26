@@ -1,6 +1,7 @@
 //! Shared contract of the synchronization loops: chunking and reset.
 
 use sdr_dsp::{DspBlock, Iq32};
+use sdr_sync::carrier::CarrierLock;
 use sdr_sync::gardner::GardnerTiming;
 use sdr_sync::mueller::MuellerMullerTiming;
 
@@ -129,4 +130,44 @@ fn mueller_muller_timing_replays_like_a_new_instance_after_reset() {
     assert_eq!(reused.timing_error(), 0.0);
     assert_eq!(reused.fractional_phase(), new().fractional_phase());
     assert_eq!(mueller_run(&mut reused, &input), fresh);
+}
+
+fn lock_detector() -> CarrierLock {
+    CarrierLock::new(0.1, 0.5, 3).unwrap()
+}
+
+fn lock_run(lock: &mut CarrierLock, errors: &[f64]) -> Vec<bool> {
+    errors.iter().map(|&error| lock.update(error)).collect()
+}
+
+#[test]
+fn carrier_lock_is_unchanged_by_any_cut() {
+    // Acquires, loses and reacquires lock, with interrupted dwells.
+    let errors = [
+        0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.3, 0.9, 0.9, 0.0, 0.9, 0.9, 0.9, 0.0, 0.0, 0.0,
+    ];
+    let whole = lock_run(&mut lock_detector(), &errors);
+    assert!(whole.windows(2).any(|pair| pair == [true, false]));
+
+    for cut in 0..=errors.len() {
+        let mut lock = lock_detector();
+        let mut parts = lock_run(&mut lock, &errors[..cut]);
+        parts.extend(lock_run(&mut lock, &errors[cut..]));
+        assert_eq!(parts, whole, "cut {cut}");
+    }
+}
+
+#[test]
+fn carrier_lock_needs_the_full_dwell_again_after_reset() {
+    let mut lock = lock_detector();
+    assert_eq!(lock_run(&mut lock, &[0.0; 3]), [false, false, true]);
+    lock.reset();
+    assert!(!lock.is_locked());
+    assert_eq!(lock_run(&mut lock, &[0.0; 3]), [false, false, true]);
+
+    // A partial dwell is cleared too.
+    lock.reset();
+    lock_run(&mut lock, &[0.0; 2]);
+    lock.reset();
+    assert_eq!(lock_run(&mut lock, &[0.0; 3]), [false, false, true]);
 }
