@@ -4,6 +4,9 @@
 
 use sdr_dsp::PhyError;
 
+mod bins;
+pub use bins::ResourceMap;
+
 const BAD_LENGTH: PhyError = PhyError::InvalidParameter("cyclic prefix length");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
