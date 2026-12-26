@@ -65,6 +65,45 @@ fn hold_before_any_power_is_ignored() {
     let sample = |re| Iq32 { re, im: 0.0 };
     let mut gain = RmsGain::new(1.0, [0.25, 8.0], 1.0).unwrap();
     gain.set_hold(true);
+    assert!(!gain.is_held());
     assert_eq!(gain.apply(sample(0.5)).re, 1.0);
     assert_eq!(gain.apply(sample(1.0)).re, 1.0);
+    gain.set_hold(true);
+    assert!(gain.is_held());
+    assert_eq!(gain.apply(sample(0.25)).re, 0.25);
+}
+
+#[test]
+fn hold_after_reset_or_only_silence_is_ignored() {
+    let silence = Iq32 { re: 0.0, im: 0.0 };
+    let signal = Iq32 { re: 0.5, im: 0.0 };
+    let mut gain = RmsGain::new(1.0, [0.25, 8.0], 1.0).unwrap();
+    gain.apply(signal);
+    gain.reset();
+    gain.set_hold(true);
+    assert!(!gain.is_held());
+
+    gain.apply(silence);
+    gain.set_hold(true);
+    assert!(!gain.is_held());
+    assert_eq!(gain.apply(signal).re, 1.0);
+}
+
+#[test]
+fn nonfinite_sample_passes_through_without_changing_state() {
+    let signal = Iq32 { re: 0.5, im: 0.0 };
+    let invalid = Iq32 {
+        re: f32::INFINITY,
+        im: 0.0,
+    };
+    let mut gain = RmsGain::new(1.0, [0.25, 8.0], 1.0).unwrap();
+    assert_eq!(gain.apply(invalid).re, f32::INFINITY);
+    gain.set_hold(true);
+    assert!(!gain.is_held());
+
+    gain.apply(signal);
+    gain.set_hold(true);
+    gain.set_hold(false);
+    assert_eq!(gain.apply(invalid).re, f32::INFINITY);
+    assert_eq!(gain.apply(Iq32 { re: 1.0, im: 0.0 }).re, 2.0);
 }
