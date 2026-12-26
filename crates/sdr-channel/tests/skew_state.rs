@@ -30,3 +30,20 @@ fn skew_resumes_with_the_saved_clock_and_previous_sample() {
     let expected = run(&mut original, &input[3..]);
     assert_eq!(run(&mut resumed, &input[3..]), expected);
 }
+
+#[test]
+fn skew_rejects_other_drift_without_changes() {
+    let input = ramp();
+    let mut source = SampleSkew::new(PPM).unwrap();
+    run(&mut source, &input[..3]);
+    let new = || SampleSkew::new(-PPM).unwrap();
+    let (mut target, mut control) = (new(), new());
+    run(&mut target, &input[..2]);
+    run(&mut control, &input[..2]);
+    let refused = Err(PhyError::InvalidParameter("checkpoint"));
+    assert_eq!(target.restore(&source.checkpoint()), refused);
+    assert_eq!(
+        run(&mut target, &input[2..]),
+        run(&mut control, &input[2..])
+    );
+}
