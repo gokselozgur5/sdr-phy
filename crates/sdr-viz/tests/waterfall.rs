@@ -43,3 +43,42 @@ fn resizing_a_wrapped_cursor_keeps_chronological_order() {
     assert!(store.resize(0).is_err());
     assert_eq!(read(&store).len(), 4);
 }
+
+fn upload(store: &mut Waterfall, texture: &mut [f32]) -> usize {
+    store
+        .take_uploads()
+        .map(|(row, values)| texture[row] = values[0])
+        .count()
+}
+
+#[test]
+fn backpressure_drops_only_obsolete_rows() {
+    let mut store = Waterfall::new(3, 1).unwrap();
+    let mut texture = [-1.0; 3];
+    store.push(&[0.0]).unwrap();
+    assert_eq!(upload(&mut store, &mut texture), 1);
+    for value in 1..8 {
+        store.push(&[value as f32]).unwrap();
+    }
+    assert_eq!(upload(&mut store, &mut texture), 3);
+    assert_eq!(store.dropped(), 4);
+    texture.rotate_left(store.oldest_texture_row());
+    assert_eq!(texture, [5.0, 6.0, 7.0]);
+    assert_eq!(upload(&mut store, &mut texture), 0);
+}
+
+#[test]
+fn resize_uploads_kept_rows_and_counts_lost_ones() {
+    let mut store = Waterfall::new(3, 1).unwrap();
+    for value in 0..3 {
+        store.push(&[value as f32]).unwrap();
+    }
+    store.resize(2).unwrap();
+    assert_eq!(store.dropped(), 1);
+    let mut texture = [-1.0; 2];
+    assert_eq!(upload(&mut store, &mut texture), 2);
+    assert_eq!(texture, [1.0, 2.0]);
+    store.resize(4).unwrap();
+    assert_eq!(upload(&mut store, &mut [-1.0; 4]), 2);
+    assert_eq!(store.dropped(), 1);
+}
