@@ -1,4 +1,5 @@
-use sdr_ofdm::{CyclicPrefix, PrefixError};
+use sdr_dsp::PhyError;
+use sdr_ofdm::CyclicPrefix;
 
 #[test]
 fn frames_each_symbol_with_its_own_suffix() {
@@ -13,26 +14,38 @@ fn frames_each_symbol_with_its_own_suffix() {
 
 #[test]
 fn errors_leave_output_unchanged() {
-    assert_eq!(CyclicPrefix::new(2, 3), Err(PrefixError::InvalidLengths));
-    assert_eq!(CyclicPrefix::new(0, 0), Err(PrefixError::InvalidLengths));
+    assert_eq!(
+        CyclicPrefix::new(2, 3),
+        Err(PhyError::InvalidParameter("cyclic prefix length"))
+    );
+    assert_eq!(
+        CyclicPrefix::new(0, 0),
+        Err(PhyError::InvalidParameter("cyclic prefix length"))
+    );
     assert_eq!(
         CyclicPrefix::new(usize::MAX, 1),
-        Err(PrefixError::InvalidLengths)
+        Err(PhyError::InvalidParameter("cyclic prefix length"))
     );
 
     let framing = CyclicPrefix::new(2, 1).unwrap();
     let mut short = [99; 3];
     assert_eq!(
         framing.remove(&[2, 1, 2, 4, 3], &mut short),
-        Err(PrefixError::IncompleteBlock)
+        Err(PhyError::InvalidParameter("incomplete block"))
     );
     assert_eq!(
         framing.remove(&[2, 1, 2, 4, 3, 4], &mut short),
-        Err(PrefixError::ShortOutput)
+        Err(PhyError::BufferTooSmall {
+            required: 4,
+            provided: 3
+        })
     );
     assert_eq!(
         framing.insert(&[1, 2, 3, 4], &mut short),
-        Err(PrefixError::ShortOutput)
+        Err(PhyError::BufferTooSmall {
+            required: 6,
+            provided: 3
+        })
     );
     assert_eq!(short, [99; 3]);
 }
