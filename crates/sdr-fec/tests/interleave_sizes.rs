@@ -1,6 +1,6 @@
 //! Interleaver orders and burst spreading checked against an independent grid model.
 
-use sdr_fec::interleave;
+use sdr_fec::{deinterleave, interleave};
 
 const SHAPES: [(usize, usize); 4] = [(2, 5), (3, 2), (5, 3), (4, 7)];
 
@@ -88,6 +88,20 @@ fn ragged_blocks_match_the_model_burst_concentration() {
                 let context = format!("{depth}x{width} len {cells} burst {len}");
                 assert_eq!(worst(&output), worst(&expected), "{context}");
             }
+        }
+    }
+}
+
+#[test]
+fn deinterleave_restores_every_length() {
+    for (depth, width) in SHAPES.into_iter().chain([(3, 5)]) {
+        for len in 0..=2 * depth * width + 1 {
+            let mut restored = vec![0; len];
+            let input = mixed(depth, width, len);
+            let result = deinterleave(depth, width, &input, &mut restored);
+            assert_eq!(result, Ok(len));
+            let labels: Vec<u8> = (0..len).map(|label| label as u8).collect();
+            assert_eq!(restored, labels, "{depth}x{width} len {len}");
         }
     }
 }
