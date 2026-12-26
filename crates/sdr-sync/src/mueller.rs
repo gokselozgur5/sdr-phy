@@ -54,6 +54,7 @@ pub struct MuellerMullerTiming {
     initial_fraction: f64,
     phase: f64,
     drift: f64,
+    error: f64,
     proportional_gain: f64,
     integral_gain: f64,
 }
@@ -74,6 +75,7 @@ impl MuellerMullerTiming {
             initial_fraction: 0.0,
             phase: 0.0,
             drift: 0.0,
+            error: 0.0,
             proportional_gain,
             integral_gain,
         })
@@ -111,6 +113,15 @@ impl MuellerMullerTiming {
         self.phase
     }
 
+    /// Returns the detector error that drove the last [Self::push].
+    ///
+    /// It is zero before the first observation and after a reset. To trace a
+    /// stream, add each returned advance to a cursor and log it with this
+    /// error and [Self::fractional_phase].
+    pub fn timing_error(&self) -> f64 {
+        self.error
+    }
+
     /// Updates the loop and returns the number of input intervals to advance.
     /// The advance is relative to the left endpoint of the current interpolation
     /// interval. Zero reuses that interval, and two skips the following interval.
@@ -120,6 +131,7 @@ impl MuellerMullerTiming {
     /// Both accumulated drift and total period correction are bounded to ±0.25 samples.
     pub fn push(&mut self, sample: Iq32, decision: Iq32) -> usize {
         let error = self.detector.push(sample, decision);
+        self.error = error;
         self.drift = (self.drift + self.integral_gain * error).clamp(-0.25, 0.25);
         let position =
             self.phase + (self.drift + self.proportional_gain * error).clamp(-0.25, 0.25);
@@ -157,6 +169,7 @@ impl MuellerMullerTiming {
     pub fn reset(&mut self) {
         self.phase = self.initial_fraction;
         self.drift = 0.0;
+        self.error = 0.0;
         self.detector.reset();
     }
 }
