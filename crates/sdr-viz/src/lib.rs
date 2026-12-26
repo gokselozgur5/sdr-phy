@@ -12,12 +12,13 @@ mod waterfall;
 
 pub use density::ConstellationDensity;
 #[cfg(feature = "webgpu")]
-pub use gpu::WaterfallTexture;
+pub use gpu::{ConstellationBuffer, WaterfallTexture};
 pub use peak_hold::PeakHold;
 pub use scatter::ConstellationHistory;
 pub use spectral_axis::SpectralAxis;
 pub use waterfall::Waterfall;
-/// The GPU library behind `WaterfallTexture`, so callers build a matching device.
+/// The GPU library behind `WaterfallTexture` and `ConstellationBuffer`,
+/// so callers build a matching device.
 #[cfg(feature = "webgpu")]
 pub use wgpu;
 
