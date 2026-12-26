@@ -77,12 +77,7 @@ impl Chirp {
         crate::llr::check_capacity(symbols, output.len())?;
         crate::llr::check_capacity(2 * self.chips, scratch.len())?;
         for window in samples.chunks_exact(self.chips) {
-            if !window.iter().all(|s| s.re.is_finite() && s.im.is_finite()) {
-                return Err(PhyError::InvalidParameter("samples"));
-            }
-            if peak_component(window) == 0.0 {
-                return Err(PhyError::InvalidParameter("silent window"));
-            }
+            check_window(window)?;
         }
         let (mixed, spectrum) = scratch[..2 * self.chips].split_at_mut(self.chips);
         let mut fft = Fft::new(self.chips)?;
@@ -118,6 +113,16 @@ impl Chirp {
             };
         }
     }
+}
+
+fn check_window(window: &[Iq32]) -> Result<(), PhyError> {
+    if !window.iter().all(|s| s.re.is_finite() && s.im.is_finite()) {
+        return Err(PhyError::InvalidParameter("samples"));
+    }
+    if peak_component(window) == 0.0 {
+        return Err(PhyError::InvalidParameter("silent window"));
+    }
+    Ok(())
 }
 
 fn peak_component(window: &[Iq32]) -> f32 {
