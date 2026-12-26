@@ -99,6 +99,49 @@ fn timing_loop_acquires_the_delayed_sequence() {
     }
 }
 
+#[test]
+fn timing_loop_relocks_on_the_transmitted_symbols_after_zero_fades() {
+    for gap in [1, 32, 256] {
+        let mut timing = MuellerMullerTiming::new(0.05, 0.0005).unwrap();
+        let resume = ACQUIRE + gap;
+        let (mut cursor, mut skipped, mut relock) = (0, 0, 0);
+        let (mut first_valid, mut peak) = (None, 0.0_f64);
+        while cursor < resume + 512 {
+            let faded = (ACQUIRE..resume).contains(&cursor);
+            let value = if faded {
+                0.0
+            } else {
+                pulse(cursor, timing.fractional_phase())
+            };
+            // The slicer still has to name a constellation point for a zero.
+            let decision: f64 = if value < 0.0 { -1.0 } else { 1.0 };
+            let advance = timing.push(point_real(value), point_real(decision));
+            let phase = timing.fractional_phase();
+            assert!(phase.is_finite() && (0.0..1.0).contains(&phase));
+            if faded {
+                skipped += 1;
+            } else if cursor >= ACQUIRE - 64 {
+                let valid = decision == bit(cursor);
+                if cursor < ACQUIRE {
+                    assert!(valid && (phase - DELAY).abs() < 0.02, "no lock: {phase}");
+                } else {
+                    peak = peak.max((phase - DELAY).abs());
+                    if valid {
+                        first_valid.get_or_insert(cursor - resume);
+                    } else {
+                        relock = cursor - resume + 1;
+                    }
+                }
+            }
+            assert_eq!(advance, 1, "symbol slip at {cursor}");
+            cursor += advance;
+        }
+        eprintln!("gap {gap}: skipped {skipped}, relock {relock}, first valid {first_valid:?}, peak timing error {peak:.3}");
+        assert_eq!((skipped, relock, first_valid), (gap, 0, Some(0)));
+        assert!((timing.fractional_phase() - DELAY).abs() < 0.02);
+    }
+}
+
 fn point_real(value: f64) -> Iq32 {
     Iq32 {
         re: value as f32,
