@@ -72,3 +72,25 @@ fn counts_erased_bytes_that_are_already_right() {
     assert_eq!(rs_correct_erasures(&mut word, &[0, 254]), Ok(2));
     assert_eq!(word, codeword());
 }
+
+#[test]
+fn thirty_erasures_can_still_give_a_wrong_codeword() {
+    let erasures: Vec<usize> = (0..30).collect();
+    let mut wrong = 0;
+    for second in 101..255 {
+        let mut word = codeword();
+        word[100] ^= 0x01;
+        word[second] ^= 0x02;
+        let before = word;
+        match rs_correct_erasures(&mut word, &erasures) {
+            Ok(count) => {
+                if count == 31 && word != codeword() {
+                    assert_eq!(rs_syndromes(&word), Ok([0; 32]));
+                    wrong += 1;
+                }
+            }
+            Err(_) => assert_eq!(word, before),
+        }
+    }
+    assert!(wrong > 0);
+}
