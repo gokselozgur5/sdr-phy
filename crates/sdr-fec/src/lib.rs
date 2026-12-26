@@ -18,7 +18,7 @@ mod whiten;
 pub use conv::ConvolutionalEncoder;
 pub use frame::{encode_frame, PayloadCrc};
 pub use gf::{gf_add, gf_div, gf_inv, gf_mul, GF_FIELD_POLY, GF_PRIMITIVE};
-pub use interleave::interleave;
+pub use interleave::{deinterleave, interleave};
 pub use parse::FrameParser;
 pub use quant::{quantize_likelihood, quantize_likelihoods, SoftBitQuantizer, SOFT_BIT_SCALE};
 pub use rsencode::{
