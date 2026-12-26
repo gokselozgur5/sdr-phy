@@ -83,7 +83,8 @@ impl ConstellationDensity {
         let extent = f64::from(self.extent);
         let index = |value: f32| {
             let value = f64::from(value);
-            let scaled = (value + extent) / (2.0 * extent) * self.side as f64;
+            // Multiply first: dividing first can round an exact bin edge down.
+            let scaled = (value + extent) * self.side as f64 / (2.0 * extent);
             // Rounding must not carry a point just below `extent` off the grid.
             (-extent <= value && value < extent).then(|| (scaled as usize).min(self.side - 1))
         };
