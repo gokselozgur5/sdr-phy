@@ -92,6 +92,7 @@ pub struct PipeReader<R> {
     eof: bool,
     cancelled: bool,
     closed: Option<StopReason>,
+    deferred: Option<PipeError>,
 }
 
 impl<R: Read> PipeReader<R> {
@@ -111,6 +112,7 @@ impl<R: Read> PipeReader<R> {
             eof: false,
             cancelled: false,
             closed: None,
+            deferred: None,
         }
     }
 
@@ -144,22 +146,35 @@ impl<R: Read> PipeReader<R> {
     }
 
     /// Writes complete records into `output`. A short slice is backpressure.
+    ///
+    /// An `Err` means that this call wrote no record. A source failure after
+    /// at least one record returns `Ok` with the count, and the next `read`
+    /// or `close` returns the error. A source I/O error is returned once;
+    /// a truncated record is returned by every later `read`.
     pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
         if self.cancelled || self.closed.is_some() {
             return Ok(0);
+        }
+        if let Some(error) = self.deferred.take() {
+            return Err(error);
         }
         let mut written = 0;
         while written < output.len() {
             if self.limit.is_some_and(|limit| self.accepted >= limit) {
                 break;
             }
-            match self.next_record()? {
-                Some(sample) => {
+            match self.next_record() {
+                Ok(Some(sample)) => {
                     output[written] = sample;
                     written += 1;
                     self.accepted += 1;
                 }
-                None => break,
+                Ok(None) => break,
+                Err(error) if written == 0 => return Err(error),
+                Err(error) => {
+                    self.deferred = Some(error);
+                    break;
+                }
             }
         }
         Ok(written)
@@ -223,9 +238,14 @@ impl<R: Read> PipeReader<R> {
     }
 
     /// Drains leftover source bytes and releases pending state once.
+    ///
+    /// An error still owed by `read` is returned first, with nothing drained.
     pub fn close(&mut self) -> Result<StopReason, PipeError> {
         if let Some(reason) = self.closed {
             return Ok(reason);
+        }
+        if let Some(error) = self.deferred.take() {
+            return Err(error);
         }
         let reason = if self.cancelled {
             self.discard_bytes()?;
