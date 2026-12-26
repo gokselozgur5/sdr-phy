@@ -17,8 +17,8 @@ pub struct CyclicPrefix {
 }
 
 impl CyclicPrefix {
-    /// `useful` must be non-zero and `prefix` must not exceed `useful`.
-    /// Returns [`PhyError::InvalidParameter`] otherwise.
+    /// `useful` must be non-zero, `prefix` must not exceed `useful`, and their
+    /// sum must fit in `usize`. Returns [`PhyError::InvalidParameter`] otherwise.
     pub fn new(useful: usize, prefix: usize) -> Result<Self, PhyError> {
         if useful == 0 || prefix > useful {
             return Err(BAD_LENGTH);
