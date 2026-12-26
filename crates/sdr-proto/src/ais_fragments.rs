@@ -342,3 +342,40 @@ fn pack_armor(armor: &[u8], fill_bits: u8, output: &mut [u8]) -> Result<usize, P
     }
     Ok(remaining)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::AisObservation;
+
+    #[test]
+    fn fill_bits_count_against_a_pending_report() {
+        let mut armor = [0; AIS_MAX_FRAGMENT_ARMOR];
+        armor[..28].copy_from_slice(b"15RTgt0PAso;90TKcjM8h6g208CQ");
+        let fragment = AisFragment {
+            total: 1,
+            number: 1,
+            sequential_id: None,
+            channel: None,
+            fill_bits: 5,
+            armor,
+            armor_len: 28,
+            tick: 0,
+        };
+        let mut reassembler = AisReassembler::new();
+        assert_eq!(reassembler.payload_bits(), None);
+        assert!(reassembler.push(&fragment, &mut []).is_err());
+        assert_eq!(reassembler.payload_bits(), Some(163));
+        let mut payload = [0; AIS_MAX_PAYLOAD_BYTES];
+        assert_eq!(reassembler.take_pending(&mut payload), Ok(Some(21)));
+        assert_eq!(reassembler.payload_bits(), Some(163));
+        for bits in [163, 169] {
+            assert_eq!(
+                AisObservation::from_bits(&payload[..21], bits),
+                Err(PhyError::InvalidParameter("payload"))
+            );
+        }
+        reassembler.reset();
+        assert_eq!(reassembler.payload_bits(), None);
+    }
+}
