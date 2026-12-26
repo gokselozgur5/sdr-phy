@@ -11,7 +11,7 @@ Architectural specification for a real-time Software-Defined Radio (SDR) physica
 ## Engineering Specification Suite
 
 - [PHY Requirements](docs/REQUIREMENTS.md) — Functional DSP/modem specs (`REQ-001`..`REQ-012`), non-goals, and zero-alloc/loss bounds (`REQ-013`..`REQ-022`).
-- [Workspace Architecture](docs/ARCHITECTURE.md) — Acyclic crate dependency graph and locked streaming Rust trait contracts (`Iq32`, `DspBlock`, `SyncLoop`, `FecCodec`).
+- [Workspace Architecture](docs/ARCHITECTURE.md) — Acyclic crate dependency graph and locked streaming Rust trait contracts (`Iq32`, `PhyError`, `DspBlock`, `ConstellationMapper`).
 - [Verification Matrix](docs/VERIFICATION.md) — Theoretical AWGN `Eb/N0` BER targets, sync lock gates, deterministic `u64` seeding, and repro-first CI checks.
 - [v1.0 Roadmap](docs/ROADMAP.md) — Eight-milestone delivery plan (`v0.1.0`..`v1.0.0`) with crate ownership and Definition of Done thresholds.
 
