@@ -1,4 +1,4 @@
-use sdr_fec::{encode_rs, rs_error_locator, rs_syndromes, RS_K, RS_N};
+use sdr_fec::{encode_rs, rs_error_locator, rs_error_positions, rs_syndromes, RS_K, RS_N};
 
 fn codeword() -> [u8; RS_N] {
     let info: [u8; RS_K] = core::array::from_fn(|i| i as u8);
@@ -31,4 +31,16 @@ fn locator_is_the_product_over_error_roots() {
     let word = corrupted(&[(0, 0x01), (200, 0x80)]);
     assert_eq!(rs_error_locator(&word, &mut locator), Ok(2));
     assert_eq!(locator, [0x01, 0x6B, 0x9E, 0xA5]);
+}
+
+#[test]
+fn positions_are_byte_indices_at_both_ends() {
+    let mut positions = [usize::MAX; 3];
+    assert_eq!(rs_error_positions(&codeword(), &mut positions), Ok(0));
+    assert_eq!(positions, [usize::MAX; 3]);
+    for pair in [[0, 200], [0, 254]] {
+        let word = corrupted(&[(pair[0], 0x01), (pair[1], 0x80)]);
+        assert_eq!(rs_error_positions(&word, &mut positions), Ok(2));
+        assert_eq!(positions, [pair[0], pair[1], usize::MAX]);
+    }
 }
