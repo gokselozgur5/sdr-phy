@@ -33,4 +33,4 @@ jobs:
       - name: Lint WebGPU binding
         run: cargo +stable clippy --locked -p sdr-viz --features gpu-tests --all-targets -- -D warnings
       - name: Test WebGPU binding without a GPU
-        run: cargo +stable test --locked -p sdr-viz --features gpu-tests --test gpu_waterfall
+        run: cargo +stable test --locked -p sdr-viz --features gpu-tests --test gpu_waterfall --test gpu_scatter
