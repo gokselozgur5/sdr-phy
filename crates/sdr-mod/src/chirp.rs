@@ -14,6 +14,9 @@ pub struct ChirpPeak {
     pub bin: u16,
     /// Share of the window energy held by `bin`, from 0 to 1.
     pub confidence: f32,
+    /// Estimated tone offset from `bin` in bins, within `-0.5..=0.5`.
+    /// Exact for one noiseless tone; not meaningful when `ambiguous` is set.
+    pub displacement: f32,
     /// Another bin is as strong as `bin`, within rounding.
     pub ambiguous: bool,
 }
@@ -185,6 +188,29 @@ fn report_peak(spectrum: &[Iq32]) -> ChirpPeak {
     ChirpPeak {
         bin,
         confidence: peak / total,
+        displacement: displacement(spectrum, usize::from(bin)),
         ambiguous: tied > 1,
     }
+}
+
+/// Candan's three-bin estimator, taking the neighbours cyclically.
+fn displacement(spectrum: &[Iq32], bin: usize) -> f32 {
+    let chips = spectrum.len();
+    let at = |index: usize| {
+        let value = spectrum[index % chips];
+        (f64::from(value.re), f64::from(value.im))
+    };
+    let (below, mid, above) = (at(bin + chips - 1), at(bin), at(bin + 1));
+    let num = (below.0 - above.0, below.1 - above.1);
+    let den = (
+        2.0 * mid.0 - below.0 - above.0,
+        2.0 * mid.1 - below.1 - above.1,
+    );
+    let power = den.0 * den.0 + den.1 * den.1;
+    if power == 0.0 {
+        return 0.0;
+    }
+    let ratio = (num.0 * den.0 + num.1 * den.1) / power;
+    let step = TAU / (2.0 * chips as f64);
+    ((step.tan() * ratio).atan() / step).clamp(-0.5, 0.5) as f32
 }
