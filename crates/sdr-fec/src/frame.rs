@@ -27,9 +27,12 @@ pub fn encode_frame(payload: &[u8], output: &mut [u8]) -> Result<usize, PhyError
 }
 
 fn crc32(payload: &[u8]) -> u32 {
+    !update_crc32(u32::MAX, payload)
+}
+
+fn update_crc32(mut crc: u32, payload: &[u8]) -> u32 {
     const REFLECTED_POLYNOMIAL: u32 = 0xedb8_8320;
 
-    let mut crc = u32::MAX;
     for &byte in payload {
         crc ^= u32::from(byte);
         for _ in 0..8 {
@@ -37,7 +40,7 @@ fn crc32(payload: &[u8]) -> u32 {
             crc = (crc >> 1) ^ (REFLECTED_POLYNOMIAL & mask);
         }
     }
-    !crc
+    crc
 }
 
 pub(crate) fn frame_len(header: &[u8], capacity: usize) -> Result<usize, PhyError> {
