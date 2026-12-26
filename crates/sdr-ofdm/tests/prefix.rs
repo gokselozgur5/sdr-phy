@@ -49,3 +49,14 @@ fn errors_leave_output_unchanged() {
     );
     assert_eq!(short, [99; 3]);
 }
+
+#[test]
+fn accepts_a_prefix_as_long_as_the_symbol() {
+    let framing = CyclicPrefix::new(4, 4).unwrap();
+    let mut framed = [0; 8];
+    let mut recovered = [0; 4];
+    assert_eq!(framing.insert(&[1, 2, 3, 4], &mut framed), Ok(8));
+    assert_eq!(framed, [1, 2, 3, 4, 1, 2, 3, 4]);
+    assert_eq!(framing.remove(&framed, &mut recovered), Ok(4));
+    assert_eq!(recovered, [1, 2, 3, 4]);
+}
