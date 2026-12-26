@@ -1,4 +1,4 @@
-use sdr_dsp::{DspBlock, Fft, Iq32};
+use sdr_dsp::{DspBlock, Fft, Iq32, PhyError};
 use std::f64::consts::TAU;
 
 fn assert_matches_dft(actual: &[Iq32], input: &[Iq32], inverse: bool) {
@@ -43,5 +43,28 @@ fn power_of_four_and_mixed_lengths_match_scalar_dft() {
             Ok(len)
         );
         assert_matches_dft(&output, &input, true);
+    }
+}
+
+#[test]
+fn asymmetric_complex_input_preserves_bin_order_after_short_output() {
+    for len in [16, 32] {
+        // At index one, a complex impulse gives distinct values in every bin.
+        let mut input = vec![Iq32::default(); len];
+        input[1] = Iq32 { re: 0.75, im: -0.5 };
+        let sentinel = Iq32 { re: 9.0, im: -4.0 };
+        let mut fft = Fft::new(len).unwrap();
+        let mut output = vec![sentinel; len + 1];
+        assert_eq!(
+            fft.process(&input, &mut output[..len - 1]),
+            Err(PhyError::BufferTooSmall {
+                required: len,
+                provided: len - 1,
+            })
+        );
+        assert!(output.iter().all(|&sample| sample == sentinel));
+        assert_eq!(fft.process(&input, &mut output), Ok(len));
+        assert_matches_dft(&output[..len], &input, false);
+        assert_eq!(output[len], sentinel);
     }
 }
