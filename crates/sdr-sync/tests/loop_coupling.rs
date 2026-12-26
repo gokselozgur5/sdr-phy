@@ -158,7 +158,7 @@ fn errors_after(trace: &[Recovered], labels: &[(f64, f64)], start: usize) -> usi
                     let (i, q) = labels[recovered.time.round() as usize];
                     let re = f64::from(recovered.symbol.re);
                     let im = f64::from(recovered.symbol.im);
-                    (re * cos - im * sin) * i <= 0.0 || (re * sin + im * cos) * q <= 0.0
+                    !((re * cos - im * sin) * i > 0.0 && (re * sin + im * cos) * q > 0.0)
                 })
                 .count()
         })
