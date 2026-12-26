@@ -18,5 +18,5 @@ Staged delivery plan from foundational baseband primitives (`v0.1.0`) to hardwar
 ## Milestone Progression Rules
 
 - **Sequential Gate Closure:** No milestone tag is sealed until every crate in scope passes `#![forbid(unsafe_code)]`, zero-allocation hot-path checks, and all quantitative `docs/VERIFICATION.md` thresholds.
-- **Backward Contract Stability:** Trait signatures locked in `docs/ARCHITECTURE.md` (`DspBlock`, `ConstellationMapper`, `SyncLoop`, `FecCodec`) remain additive across `v0.1.0`..`v1.0.0` so downstream protocol profiles require zero rewrites.
+- **Backward Contract Stability:** Trait signatures locked in `docs/ARCHITECTURE.md` (`DspBlock`, `ConstellationMapper`) remain additive across `v0.1.0`..`v1.0.0` so downstream protocol profiles require zero rewrites. `SyncLoop` and `FecCodec` are planned and not locked until a crate defines them.
 - **Traceable Issue-to-Verification Linkage:** Every feature and defect fix ships through an atomic issue-linked pull request verified against deterministic `u64`-seeded channel tests.
