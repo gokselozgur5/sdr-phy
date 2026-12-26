@@ -34,8 +34,8 @@ impl StreamingViterbi {
     /// Accepts whole soft pairs and writes the bits whose rows leave the window.
     ///
     /// After `n` pairs in a frame, `max(0, n - depth)` bits have been written.
-    /// Returns the number written by this call. Errors leave the history and
-    /// output untouched.
+    /// Returns the number written by this call; output bytes after that length
+    /// are untouched. Errors leave the history and output untouched.
     pub fn push(&mut self, soft: &[i8], output: &mut [u8]) -> Result<usize, PhyError> {
         let pairs = soft_pairs(soft)?;
         let room = self.depth - self.rows.len();
@@ -70,9 +70,9 @@ impl StreamingViterbi {
     /// Ends the frame by tracing the undecided bits from state zero.
     ///
     /// Returns the number of bits written, omitting the six termination bits,
-    /// and clears the history for the next frame. A frame shorter than six
-    /// pairs or a short buffer is an error that leaves the history and output
-    /// untouched.
+    /// and clears the history for the next frame. Output bytes after the
+    /// returned length are untouched. A frame shorter than six pairs or a
+    /// short buffer is an error that leaves the history and output untouched.
     pub fn flush(&mut self, output: &mut [u8]) -> Result<usize, PhyError> {
         let pending = self
             .rows
