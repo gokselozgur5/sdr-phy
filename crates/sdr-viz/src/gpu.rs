@@ -3,6 +3,11 @@ use sdr_dsp::PhyError;
 
 /// An `R32Float` texture for a [`Waterfall`], `bins` wide and `capacity` high.
 /// Texture rows are ring slots, so drawing starts at [`Waterfall::oldest_texture_row`].
+///
+/// Draw [`Waterfall::len`] rows, not `capacity`: after an upload only slots `0..len()`
+/// hold the store's rows. Counting from the oldest, the row at age `a < len()` is in slot
+/// `(oldest_texture_row() + a) % len()`. A texture reused after a shrink and a grow
+/// keeps old rows in the other slots.
 pub struct WaterfallTexture {
     texture: wgpu::Texture,
     staging: Vec<u8>,
