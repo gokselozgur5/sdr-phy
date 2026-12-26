@@ -12,12 +12,21 @@ fn gaussian_pair(rng: &mut RandomSource) -> (f64, f64) {
     (radius * cos, radius * sin)
 }
 
+/// Saved position of an [`AwgnChannel`].
+#[derive(Clone)]
+pub struct AwgnChannelState {
+    seed: u64,
+    power: f32,
+    rng: RandomSource,
+}
+
 /// Seeded additive white Gaussian noise for offline IQ streams.
 ///
 /// `noise_power` is the configured complex sample power `E[|n|^2]`.
 /// Each real component is calibrated to variance `noise_power / 2`.
 /// Zero power is the identity and consumes no random draws.
 pub struct AwgnChannel {
+    seed: u64,
     power: f32,
     rng: RandomSource,
 }
@@ -34,9 +43,33 @@ impl AwgnChannel {
             return Err(PhyError::InvalidParameter("noise power"));
         }
         Ok(Self {
+            seed,
             power: noise_power,
             rng: RandomSource::new(seed),
         })
+    }
+
+    /// Saves the random stream position.
+    pub fn checkpoint(&self) -> AwgnChannelState {
+        AwgnChannelState {
+            seed: self.seed,
+            power: self.power,
+            rng: self.rng.clone(),
+        }
+    }
+
+    /// Continues from a checkpoint of a channel with the same settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PhyError::InvalidParameter`] and changes nothing if the seed
+    /// or noise power differ.
+    pub fn restore(&mut self, state: &AwgnChannelState) -> Result<(), PhyError> {
+        if (state.seed, state.power) != (self.seed, self.power) {
+            return Err(PhyError::InvalidParameter("checkpoint"));
+        }
+        self.rng = state.rng.clone();
+        Ok(())
     }
 
     /// Restarts the random stream at its original seed.
