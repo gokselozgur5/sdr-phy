@@ -47,3 +47,20 @@ fn reports_end_of_stream_inside_the_header() {
         }
     }
 }
+
+#[test]
+fn rejects_a_wrong_magic_without_decoding_samples() {
+    let mut bytes = HEADER.to_vec();
+    bytes[3] = b'1';
+    bytes.extend([0x00, 0xff]);
+    let mut reader = PipeReader::rtl_tcp(OneByte(bytes.into_iter()));
+    let mut output = [Iq32::default(); 8];
+
+    for _ in 0..2 {
+        match reader.read(&mut output) {
+            Err(PipeError::BadMagic(magic)) => assert_eq!(&magic, b"RTL1"),
+            other => panic!("expected bad magic, got {other:?}"),
+        }
+    }
+    assert_eq!(reader.accepted(), 0);
+}

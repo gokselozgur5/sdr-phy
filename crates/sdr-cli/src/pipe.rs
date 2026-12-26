@@ -37,6 +37,8 @@ pub enum PipeError {
     TruncatedRecord { offset: u64, pending: usize },
     /// The source ended after only `pending` bytes of the stream header.
     TruncatedHeader { pending: usize },
+    /// The stream header does not start with the `rtl_tcp` magic.
+    BadMagic([u8; 4]),
 }
 
 impl From<io::Error> for PipeError {
@@ -177,7 +179,13 @@ impl<R: Read> PipeReader<R> {
                 });
             }
         }
-        self.framed = false;
+        if self.framed {
+            let [a, b, c, d, ..] = self.header;
+            if [a, b, c, d] != *b"RTL0" {
+                return Err(PipeError::BadMagic([a, b, c, d]));
+            }
+            self.framed = false;
+        }
         Ok(())
     }
 
