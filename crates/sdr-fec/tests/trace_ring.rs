@@ -88,3 +88,19 @@ fn errors_preserve_output_and_history() {
     assert_eq!(decoder.flush(&mut output[30..]), Ok(2));
     assert_eq!(output[..], payload());
 }
+
+#[test]
+fn ties_reset_and_unused_output_match_one_shot_decoding() {
+    let noisy: Vec<i8> = (0..76).map(|i| (i * 73 % 251 - 125) as i8).collect();
+    let mut decoder = StreamingViterbi::new(6).unwrap();
+    // Zero samples tie every state, then leave every state at zero cost.
+    // Only a six-row window exposes the tie: older bits all trace to zero.
+    for soft in [vec![0; 76], noisy] {
+        let mut expected = [2; 40];
+        assert_eq!(decode_terminated(&soft, 6, &mut expected), Ok(32));
+        let mut output = [2; 40];
+        assert_eq!(decoder.push(&soft, &mut output), Ok(32));
+        assert_eq!(decoder.flush(&mut output[32..]), Ok(0));
+        assert_eq!(output, expected);
+    }
+}
