@@ -59,6 +59,7 @@ impl Chirp {
 
     /// Recovers one symbol per window by conjugate mixing and peak search.
     ///
+    /// Equal peak powers resolve to the lower bin.
     /// Windows must be complete, symbol aligned, finite and not all zero; each
     /// is rescaled so its amplitude cannot overflow the transform. `scratch`
     /// holds at least two windows of working samples, so no buffer is allocated

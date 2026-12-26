@@ -82,3 +82,22 @@ fn recovers_bins_at_extreme_amplitudes() {
         assert_eq!(output, [127]);
     }
 }
+
+#[test]
+fn equal_peaks_return_the_lower_bin() {
+    let chirp = Chirp::new(7, 125_000.0).unwrap();
+    let mut base = [Iq32::default(); 128];
+    chirp.modulate(&[0], &mut base).unwrap();
+    // One impulse ties every bin; an opposed pair ties exactly the odd bins.
+    let mut samples = [Iq32::default(); 256];
+    samples[0] = base[0];
+    samples[128] = base[0];
+    samples[192] = Iq32 {
+        re: -base[64].re,
+        im: -base[64].im,
+    };
+    let mut scratch = [Iq32::default(); 256];
+    let mut output = [u16::MAX; 2];
+    assert_eq!(chirp.demodulate(&samples, &mut scratch, &mut output), Ok(2));
+    assert_eq!(output, [0, 1]);
+}
