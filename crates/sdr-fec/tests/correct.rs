@@ -31,3 +31,23 @@ fn restores_the_full_correction_capability() {
     assert_eq!(rs_correct(&mut word), Ok(RS_T));
     assert_eq!(word, codeword());
 }
+
+#[test]
+fn preserves_the_input_beyond_capability() {
+    let mut word = corrupted(RS_T + 1);
+    assert!(rs_correct(&mut word).is_err());
+    assert_eq!(word, corrupted(RS_T + 1));
+}
+
+#[test]
+fn reports_zero_for_a_clean_codeword() {
+    let mut word = codeword();
+    assert_eq!(rs_correct(&mut word), Ok(0));
+    assert_eq!(word, codeword());
+}
+
+#[test]
+fn rejects_a_wrong_length() {
+    let mut word = [0; RS_N - 1];
+    assert!(rs_correct(&mut word).is_err());
+}
