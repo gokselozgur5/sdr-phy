@@ -40,3 +40,25 @@ fn keeps_symbol_and_list_order() {
     assert_eq!(map.demap(&bins, &mut data, &mut pilots), Ok(2));
     assert_eq!((data, pilots), ([1, 2, 3, 4], [5, 6]));
 }
+
+#[test]
+fn errors_leave_outputs_unchanged() {
+    let map = ResourceMap::new(8, &DATA, &PILOTS).unwrap();
+    let incomplete = Err(PhyError::InvalidParameter("incomplete block"));
+    let short = |required, provided| Err(PhyError::BufferTooSmall { required, provided });
+
+    let mut bins = [99; 8];
+    assert_eq!(map.map(&[1, 2], &[5], &mut bins), incomplete);
+    assert_eq!(
+        map.map(&[1, 2, 3], &[5, 6], &mut bins),
+        Err(PhyError::InvalidParameter("pilot count"))
+    );
+    assert_eq!(map.map(&[1, 2, 3], &[5], &mut bins[..7]), short(8, 7));
+    assert_eq!(bins, [99; 8]);
+
+    let (mut data, mut pilots) = ([99; 3], [99; 1]);
+    assert_eq!(map.demap(&[0; 7], &mut data, &mut pilots), incomplete);
+    assert_eq!(map.demap(&[0; 8], &mut data[..2], &mut pilots), short(3, 2));
+    assert_eq!(map.demap(&[0; 8], &mut data, &mut []), short(1, 0));
+    assert_eq!((data, pilots), ([99; 3], [99; 1]));
+}
