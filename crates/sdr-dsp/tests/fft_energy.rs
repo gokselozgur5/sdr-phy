@@ -48,3 +48,30 @@ fn smallest_unequal_input_pins_scale_and_part_order() {
     assert_eq!(run(Fft::inverse(2).unwrap(), &bins), input);
     check_identities(&input);
 }
+
+/// Fixed-seed linear congruential generator with values in `[-1, 1)`.
+fn next_unit(state: &mut u32) -> f32 {
+    *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    (*state >> 16) as f32 / 32_768.0 - 1.0
+}
+
+#[test]
+fn seeded_complex_input_satisfies_identities_at_mixed_radix_lengths() {
+    let mut state = 0x5EED_0129;
+    for len in [1, 2, 4, 8, 16, 32, 64, 128] {
+        let input: Vec<_> = (0..len)
+            .map(|_| Iq32 {
+                re: next_unit(&mut state),
+                im: 3.0 * next_unit(&mut state),
+            })
+            .collect();
+        check_identities(&input);
+    }
+}
+
+#[test]
+fn all_zero_block_keeps_both_energies_at_zero() {
+    for len in [1, 2, 4, 8, 16, 32, 64, 128] {
+        check_identities(&vec![Iq32::default(); len]);
+    }
+}
