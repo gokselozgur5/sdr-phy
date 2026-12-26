@@ -1,3 +1,4 @@
+use sdr_channel::fading::{DelayedPath, RicianChannel};
 use sdr_channel::phase::PhaseNoise;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
 
@@ -53,4 +54,24 @@ fn phase_rejects_other_settings_without_changes() {
         assert_eq!(target.restore(&state), refused);
         assert_eq!(run(&mut target, &[ONE; 2]), run(&mut control, &[ONE; 2]));
     }
+}
+
+fn faded(seed: u64, delay: usize) -> RicianChannel {
+    let paths = [0, delay].map(|delay| DelayedPath { delay, power: 0.5 });
+    RicianChannel::new(seed, 3.0, &paths).unwrap()
+}
+
+fn samples() -> [Iq32; 5] {
+    [1.0, 2.0, 3.0, 4.0, 5.0].map(|re| Iq32 { re, im: -re })
+}
+
+#[test]
+fn delayed_taps_resume_exactly() {
+    let input = samples();
+    let whole = run(&mut faded(SEED, 2), &input);
+    let mut original = faded(SEED, 2);
+    run(&mut original, &input[..3]);
+    let mut resumed = faded(SEED, 2);
+    resumed.restore(&original.checkpoint()).unwrap();
+    assert_eq!(run(&mut resumed, &input[3..]), whole[3..]);
 }
