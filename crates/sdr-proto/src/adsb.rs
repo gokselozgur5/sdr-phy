@@ -61,6 +61,9 @@ pub fn decode_frame(frame: &[u8]) -> Result<AdsbObservation, PhyError> {
     if computed != 0 {
         return Err(PhyError::CrcMismatch { expected, computed });
     }
+    if !matches!(downlink_format, 11 | 17 | 18) {
+        return Err(PhyError::InvalidParameter("downlink format"));
+    }
     let mut bytes = [0u8; 14];
     bytes[..frame.len()].copy_from_slice(frame);
     Ok(AdsbObservation {
