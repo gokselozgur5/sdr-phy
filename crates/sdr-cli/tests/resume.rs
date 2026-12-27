@@ -52,3 +52,26 @@ fn mixed_or_oversized_runs_are_refused() {
         assert_eq!(resume(SPEC, &completed), refused);
     }
 }
+
+#[test]
+fn reports_from_other_stop_limits_are_refused() {
+    let full = full();
+    for max_bits in [1024, 256] {
+        let spec = SweepSpec { max_bits, ..SPEC };
+        let refused = Err(BerError::InvalidParameter("completed"));
+        assert_eq!(resume(spec, &full[..1]), refused, "max_bits {max_bits}");
+    }
+}
+
+#[test]
+fn sweep_stopped_by_errors_resumes_from_every_prefix() {
+    let spec = SweepSpec {
+        max_errors: 5,
+        ..SPEC
+    };
+    let full = run_sweep(spec).expect("sweep");
+    assert!(full.iter().any(|report| report.bits < spec.max_bits));
+    for done in 0..=full.len() {
+        assert_eq!(resume(spec, &full[..done]).as_ref(), Ok(&full));
+    }
+}
