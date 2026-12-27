@@ -90,6 +90,7 @@ fn distinguishes_cancel_from_truncated_recording_and_releases_once() {
     assert_eq!(cancelled.read(&mut output[..1]).expect("first record"), 1);
     cancelled.cancel();
     assert_eq!(cancelled.read(&mut output).expect("cancelled read"), 0);
+    cancelled.drain().expect("finite source");
     assert_eq!(
         cancelled.close().expect("first close"),
         StopReason::Cancelled { accepted: 1 }

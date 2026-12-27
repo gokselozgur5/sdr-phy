@@ -1,4 +1,7 @@
 //! Local IQ byte-stream reader with cancellation and drain.
+//!
+//! Closing after a cancel or a reached record limit reads nothing more.
+//! Call `drain` to consume the rest of a finite source.
 
 use sdr_dsp::Iq32;
 use std::io::{self, Read};
@@ -52,7 +55,8 @@ impl From<io::Error> for PipeError {
 pub enum StopReason {
     /// The caller cancelled after `accepted` full records.
     Cancelled { accepted: usize },
-    /// The source ended on a record boundary after `accepted` records.
+    /// The source ended on a record boundary after `accepted` records, or the
+    /// record limit was reached and the rest was left unread.
     EndOfStream { accepted: usize },
 }
 
@@ -237,9 +241,11 @@ impl<R: Read> PipeReader<R> {
         }
     }
 
-    /// Drains leftover source bytes and releases pending state once.
+    /// Releases pending state once and reports why the reader stopped.
     ///
-    /// An error still owed by `read` is returned first, with nothing drained.
+    /// After a cancel or a reached record limit nothing is read from the
+    /// source. Otherwise the remaining records are read to the end of stream.
+    /// An error still owed by `read` is returned first.
     pub fn close(&mut self) -> Result<StopReason, PipeError> {
         if let Some(reason) = self.closed {
             return Ok(reason);
@@ -248,8 +254,11 @@ impl<R: Read> PipeReader<R> {
             return Err(error);
         }
         let reason = if self.cancelled {
-            self.discard_bytes()?;
             StopReason::Cancelled {
+                accepted: self.accepted,
+            }
+        } else if self.limit.is_some_and(|limit| self.accepted >= limit) {
+            StopReason::EndOfStream {
                 accepted: self.accepted,
             }
         } else {
@@ -263,22 +272,32 @@ impl<R: Read> PipeReader<R> {
         Ok(reason)
     }
 
-    fn drain_records(&mut self) -> Result<(), PipeError> {
-        while self.next_record()?.is_some() {}
-        Ok(())
-    }
-
-    fn discard_bytes(&mut self) -> Result<(), PipeError> {
-        self.pending_len = 0;
+    /// Discards source bytes until the source returns zero.
+    ///
+    /// This ignores a cancel or a record limit, and does not return for a
+    /// source that never ends. An error still owed by `read` is returned
+    /// first, with nothing drained.
+    pub fn drain(&mut self) -> Result<(), PipeError> {
+        if let Some(error) = self.deferred.take() {
+            return Err(error);
+        }
         let mut buf = [0u8; 32];
         loop {
             let n = self.source.read(&mut buf)?;
             if n == 0 {
-                self.eof = true;
-                return Ok(());
+                break;
             }
             self.offset += n as u64;
         }
+        self.pending_len = 0;
+        self.framed = false;
+        self.eof = true;
+        Ok(())
+    }
+
+    fn drain_records(&mut self) -> Result<(), PipeError> {
+        while self.next_record()?.is_some() {}
+        Ok(())
     }
 }
 
