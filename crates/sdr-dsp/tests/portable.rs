@@ -108,11 +108,14 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
 }
 
 /// Returns the Rust sources under `src`, including those in nested directories.
+/// Entries below `src` whose name starts with a dot are side files and are skipped.
 fn rust_sources(src: &Path) -> Vec<PathBuf> {
     let (mut pending, mut found) = (vec![src.to_path_buf()], Vec::new());
     while let Some(path) = pending.pop() {
         if path.is_dir() {
-            pending.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+            let entries = fs::read_dir(&path).unwrap().map(Result::unwrap);
+            let named = entries.filter(|e| !e.file_name().to_string_lossy().starts_with('.'));
+            pending.extend(named.map(|e| e.path()));
         } else if path.extension().is_some_and(|e| e == "rs") {
             found.push(path);
         }
