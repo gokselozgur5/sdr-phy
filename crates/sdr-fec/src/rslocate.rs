@@ -117,7 +117,7 @@ pub fn rs_correct_erasures(word: &mut [u8], erasures: &[usize]) -> Result<usize,
         core::array::from_fn(|k| (0..=k).fold(0, |s, i| s ^ gf_mul(gamma[i], syndromes[k - i])));
     let (lambda, errors) = berlekamp_massey(&modified[erased..])?;
     if 2 * errors + erased > RS_2T {
-        return Err(PhyError::InvalidParameter("error locator"));
+        return Err(PhyError::UncorrectableFrame);
     }
     let count = errors + erased;
     let mut locator = [0; RS_2T + 1];
@@ -143,7 +143,7 @@ fn apply(word: &mut [u8], locator: &[u8], positions: &[usize]) -> Result<(), Phy
         corrected[index] ^= magnitude(&syndromes, locator, index)?;
     }
     if rs_syndromes(&corrected)? != [0; RS_2T] {
-        return Err(PhyError::InvalidParameter("error magnitude"));
+        return Err(PhyError::UncorrectableFrame);
     }
     word.copy_from_slice(&corrected);
     Ok(())
@@ -167,7 +167,8 @@ fn magnitude(syndromes: &[u8; RS_2T], locator: &[u8], index: usize) -> Result<u8
     }
     // X_j^(1 - FCR) equals the inverse raised to FCR - 1.
     let scale = root_power(inverse * (usize::from(RS_FCR) - 1));
-    Ok(gf_mul(scale, gf_mul(omega, gf_inv(derivative)?)))
+    let reciprocal = gf_inv(derivative).map_err(|_| PhyError::UncorrectableFrame)?;
+    Ok(gf_mul(scale, gf_mul(omega, reciprocal)))
 }
 
 type Located = ([u8; RS_2T + 1], usize, [usize; RS_T]);
@@ -175,7 +176,7 @@ type Located = ([u8; RS_2T + 1], usize, [usize; RS_T]);
 /// Derives the locator and requires one root in the word per degree.
 fn locate(word: &[u8]) -> Result<Located, PhyError> {
     let (terms, length) = berlekamp_massey(&rs_syndromes(word)?)?;
-    let inconsistent = PhyError::InvalidParameter("error locator");
+    let inconsistent = PhyError::UncorrectableFrame;
     if length > RS_T {
         return Err(inconsistent);
     }
@@ -188,7 +189,7 @@ fn locate(word: &[u8]) -> Result<Located, PhyError> {
 ///
 /// Requires one distinct root in the word per degree: `found.len()` of them.
 fn find_roots(locator: &[u8], found: &mut [usize]) -> Result<(), PhyError> {
-    let inconsistent = PhyError::InvalidParameter("error locator");
+    let inconsistent = PhyError::UncorrectableFrame;
     let mut count = 0;
     for index in 0..RS_N {
         let x = root_power(RS_N - 1 - index);
