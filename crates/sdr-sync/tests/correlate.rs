@@ -127,3 +127,28 @@ fn short_output_preserves_detector_state_on_the_seeded_recording() {
     assert_eq!(detector.process(&samples, &mut output), Ok(1));
     assert_eq!(output[0].start, 11);
 }
+
+const UNIT: [Iq32; 8] = [Iq32 { re: 1.0, im: 0.0 }; 8];
+
+fn assert_zero(reference: &[Iq32], samples: &[Iq32], energy: f64) {
+    assert_eq!(score(reference, samples, energy), 0.0, "vector {energy}");
+    let scalar = score_scalar(reference, samples, energy);
+    assert_eq!(scalar, 0.0, "scalar {energy}");
+}
+
+#[test]
+fn non_finite_input_scores_zero() {
+    for bad in [f32::NAN, f32::INFINITY] {
+        let mut broken = UNIT;
+        broken[5].re = bad;
+        assert_zero(&UNIT, &broken, 8.0);
+        assert_zero(&broken, &UNIT, 8.0);
+    }
+}
+
+#[test]
+fn invalid_reference_energy_scores_zero() {
+    for energy in [0.0, -8.0, f64::NAN, f64::INFINITY] {
+        assert_zero(&UNIT, &UNIT, energy);
+    }
+}
