@@ -13,6 +13,15 @@ fn retains_causal_outputs_at_indices_zero_and_two() {
     assert_eq!(output, [1.0, 3.0, 99.0].map(real));
 }
 
+#[test]
+fn history_wraps_at_every_position() {
+    let mut decimator = Decimator::new(&[1.0, 2.0, 4.0], 2).unwrap();
+    let input = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0].map(real);
+    let mut output = [real(0.0); 5];
+    assert_eq!(decimator.process(&input, &mut output), Ok(5));
+    assert_eq!(output, [1.0, 11.0, 25.0, 39.0, 53.0].map(real));
+}
+
 fn direct_convolution(input: &[Iq32], taps: &[f32], index: usize) -> Iq32 {
     let mut sum = Iq32::default();
     for (lag, &tap) in taps.iter().take(index + 1).enumerate() {
