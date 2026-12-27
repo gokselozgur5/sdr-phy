@@ -1,4 +1,5 @@
 use sdr_dsp::{Iq32, IqRing, PhyError};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn sample(index: u32) -> Iq32 {
     Iq32 {
@@ -77,4 +78,42 @@ fn full_and_empty_rings_keep_defined_bounds() {
     let mut rest = [SENTINEL; 2];
     assert_eq!(ring.pop(&mut rest), 1);
     assert_eq!(rest, [second, SENTINEL]);
+}
+
+#[test]
+fn observer_never_sees_more_than_capacity() {
+    const TOTAL: usize = 200_000;
+    let ring = IqRing::new(4).expect("capacity");
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let block = [Iq32::default(); 4];
+            let mut sent = 0;
+            while sent < TOTAL {
+                let accepted = ring.push(&block[..(TOTAL - sent).min(4)]);
+                sent += accepted;
+                if accepted == 0 {
+                    std::thread::yield_now();
+                }
+            }
+        });
+        scope.spawn(|| {
+            let mut block = [Iq32::default(); 4];
+            let mut received = 0;
+            while received < TOTAL {
+                let taken = ring.pop(&mut block);
+                received += taken;
+                if taken == 0 {
+                    std::thread::yield_now();
+                }
+            }
+            done.store(true, Ordering::Release);
+        });
+        scope.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                let seen = ring.occupancy();
+                assert!(seen <= ring.capacity(), "occupancy {seen}");
+            }
+        });
+    });
 }
