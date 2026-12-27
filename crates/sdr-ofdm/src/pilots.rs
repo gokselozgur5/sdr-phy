@@ -93,3 +93,41 @@ fn gain_at(bin: usize, pilots: &[usize], estimates: &[Iq32]) -> Iq32 {
         (None, None) => Iq32 { re: 0.0, im: 0.0 },
     }
 }
+
+/// Equalize the data bins of one symbol from the channel estimates of its pilots.
+///
+/// `estimates` follows the pilot order of `map`, and `work` needs three entries
+/// per bin. Any result that is not finite is written as zero.
+///
+/// Returns the number of data values. On error the output remains unchanged.
+pub fn equalize(
+    map: &ResourceMap,
+    equalizer: Equalizer,
+    estimates: &[Iq32],
+    bins: &[Iq32],
+    work: &mut [usize],
+    output: &mut [Iq32],
+) -> Result<usize, PhyError> {
+    let noise = match equalizer {
+        Equalizer::ZeroForcing => 0.0,
+        Equalizer::Mmse { noise_variance } => noise_variance,
+    };
+    if !(noise >= 0.0 && noise.is_finite()) {
+        return Err(PhyError::InvalidParameter("noise variance"));
+    }
+    let (data, pilots) = positions(map, bins.len(), work)?;
+    if pilots.is_empty() || estimates.len() != pilots.len() {
+        return Err(PhyError::InvalidParameter("pilot count"));
+    }
+    if output.len() < data.len() {
+        return Err(PhyError::BufferTooSmall {
+            required: data.len(),
+            provided: output.len(),
+        });
+    }
+    for (value, &bin) in output.iter_mut().zip(data) {
+        let gain = gain_at(bin, pilots, estimates);
+        *value = divide(bins[bin], gain, noise).unwrap_or(Iq32 { re: 0.0, im: 0.0 });
+    }
+    Ok(data.len())
+}
