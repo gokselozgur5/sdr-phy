@@ -1,4 +1,6 @@
 use sdr_dsp::{Decimator, DspBlock, Iq32};
+use std::hint::black_box;
+use std::time::Instant;
 
 /// Convolves every input (newest tap first, zero history), then keeps 0, D, 2D.
 fn direct(input: &[Iq32], taps: &[f32], factor: usize) -> Vec<Iq32> {
@@ -60,5 +62,49 @@ fn matches_direct_filtering_with_fewer_modeled_multiplies() {
         let polyphase = taps.len() * outputs.len();
         assert_eq!((full, polyphase), (1024, expected));
         println!("factor {factor}: modeled multiplies direct {full}, polyphase {polyphase}");
+    }
+}
+
+const SAMPLES: usize = 101;
+const PASSES: usize = 1000;
+
+/// Times `pass` repeatedly and returns the sorted input rates in Msample/s.
+fn rates(inputs: usize, mut pass: impl FnMut()) -> [f64; SAMPLES] {
+    let mut rates = std::array::from_fn(|_| {
+        let start = Instant::now();
+        (0..PASSES).for_each(|_| pass());
+        (inputs * PASSES) as f64 / start.elapsed().as_secs_f64() / 1e6
+    });
+    rates.sort_by(f64::total_cmp);
+    rates
+}
+
+/// Prints rates without asserting on them; setup stays outside the timed passes.
+#[test]
+fn reports_direct_and_polyphase_throughput() {
+    let (taps, input) = workload();
+    let (arch, os) = (std::env::consts::ARCH, std::env::consts::OS);
+    let debug = cfg!(debug_assertions);
+    println!("target {arch}-{os}, debug assertions {debug}");
+    println!(
+        "{SAMPLES} samples of {PASSES} passes over {} inputs",
+        input.len()
+    );
+    for factor in [2, 4, 8] {
+        let mut decimator = Decimator::new(&taps, factor).unwrap();
+        let mut output = vec![Iq32::default(); decimator.output_len(input.len())];
+        let polyphase = rates(input.len(), || {
+            let written = decimator.process(black_box(&input), &mut output);
+            black_box((written.unwrap(), &output));
+        });
+        let full = rates(input.len(), || {
+            black_box(direct(black_box(&input), &taps, factor));
+        });
+        for (name, r) in [("polyphase", polyphase), ("direct", full)] {
+            let (min, median, max) = (r[0], r[SAMPLES / 2], r[SAMPLES - 1]);
+            println!(
+                "factor {factor} {name}: min {min:.1} median {median:.1} max {max:.1} Msample/s"
+            );
+        }
     }
 }
