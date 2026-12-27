@@ -99,6 +99,13 @@ fn gain_at(bin: usize, pilots: &[usize], estimates: &[Iq32]) -> Iq32 {
 /// `estimates` follows the pilot order of `map`, and `work` needs three entries
 /// per bin. Any result that is not finite is written as zero.
 ///
+/// Interpolation follows the stored bin index. In natural FFT order the bins
+/// next to DC therefore hold the nearest pilot. To interpolate across DC, pass
+/// `bins` in frequency order, subcarrier `k` at index `k + fft_len / 2`, and
+/// build `map` with the same positions. `estimates` follows the pilot order
+/// given to [`ResourceMap::new`], so list the pilots of each map in the same
+/// order as the estimates.
+///
 /// Returns the number of data values. On error the output remains unchanged.
 pub fn equalize(
     map: &ResourceMap,
