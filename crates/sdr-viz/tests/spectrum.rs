@@ -64,3 +64,22 @@ fn nonfinite_samples_are_rejected() {
         );
     }
 }
+
+#[test]
+fn overflowing_transforms_are_rejected() {
+    let frame = |value| {
+        [Iq32 {
+            re: value,
+            im: value,
+        }; 8]
+    };
+    let mut spectrum = Spectrum::new(8, 8).unwrap();
+    for value in [f32::MAX, 1.0e38] {
+        assert_eq!(
+            spectrum.rows(&frame(value)),
+            Err(PhyError::InvalidParameter("sample"))
+        );
+    }
+    let rows = spectrum.rows(&frame(1.0e37)).unwrap();
+    assert!((rows[0][0] - 743.0103).abs() < 0.001);
+}
