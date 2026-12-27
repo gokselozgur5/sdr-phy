@@ -329,6 +329,11 @@ pub fn measure_awgn_chunk(
     measure_chunk(modulation, bits_rng, channel, noise_var, chunk_bits)
 }
 
+/// Takes the minimum in `u64` so that the cast cannot truncate.
+fn chunk_len(remaining: u64, cap: usize) -> usize {
+    remaining.min(cap as u64) as usize
+}
+
 /// Measures one seeded AWGN point and stops at the bit or error limit.
 pub fn measure_point(
     seed: u64,
@@ -347,7 +352,7 @@ pub fn measure_point(
     let (mut bits_rng, mut channel, noise_var) = prepare_point(seed, modulation, ebn0_db)?;
     let (mut errors, mut bits) = (0_u64, 0_u64);
     while bits < max_bits && errors < max_errors {
-        let chunk_bits = ((max_bits - bits) as usize).min(CHUNK_SYMBOLS * width);
+        let chunk_bits = chunk_len(max_bits - bits, CHUNK_SYMBOLS * width);
         errors += measure_chunk(
             modulation,
             &mut bits_rng,
