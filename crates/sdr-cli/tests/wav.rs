@@ -207,3 +207,36 @@ fn resumes_a_frame_cut_in_the_middle() {
     assert_eq!(reader.read(1, &mut output).expect("eof"), 0);
     let _ = fs::remove_file(path);
 }
+
+fn fmt_payload(format: u16, bits: u16, block_align: u16) -> Vec<u8> {
+    let rate = [48_000u32, 192_000].map(u32::to_le_bytes).concat();
+    let head = [format, 2].map(u16::to_le_bytes).concat();
+    let tail = [block_align, bits].map(u16::to_le_bytes).concat();
+    [head, rate, tail].concat()
+}
+
+fn riff(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    let mut body = b"WAVE".to_vec();
+    for &(id, payload) in chunks {
+        push_chunk(&mut body, id, payload);
+    }
+    let mut file = Vec::new();
+    push_chunk(&mut file, b"RIFF", &body);
+    file
+}
+
+#[test]
+fn malformed_headers_are_rejected() {
+    use WavError::UnsupportedFormat as Unsupported;
+    let fmt = fmt_payload(1, 16, 4);
+    let (one, two) = ([1u8; 4], [2u8; 8]);
+    let rows = [(
+        "two-data",
+        riff(&[(b"fmt ", &fmt), (b"data", &one), (b"data", &two)]),
+        Unsupported("data"),
+    )];
+    for (name, bytes, expected) in rows {
+        let error = open_error(name, &bytes);
+        assert_eq!(format!("{error:?}"), format!("{expected:?}"), "{name}");
+    }
+}
