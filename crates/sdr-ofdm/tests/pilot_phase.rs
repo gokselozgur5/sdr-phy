@@ -76,3 +76,17 @@ fn rounded_cancellation_is_insufficient_support() {
     let turned = [Iq32 { re: 0.0, im: tiny }];
     assert_eq!(tracker.update(&sent, &turned), Ok(FRAC_PI_2));
 }
+
+fn pilot_at(angle: f32) -> [Iq32; 1] {
+    let (im, re) = angle.sin_cos();
+    [Iq32 { re, im }]
+}
+
+#[test]
+fn phase_is_unwrapped() {
+    let mut tracker = PhaseTracker::default();
+    for angle in [3.0_f32, 3.2, 3.4] {
+        let got = tracker.update(&[ONE], &pilot_at(angle)).unwrap();
+        assert!((got - angle).abs() < 1e-3, "{angle} read as {got}");
+    }
+}
