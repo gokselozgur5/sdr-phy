@@ -96,6 +96,7 @@ pub struct PipeReader<R> {
     limit: Option<usize>,
     offset: u64,
     eof: bool,
+    draining: bool,
     cancelled: bool,
     cancel_flag: Arc<AtomicBool>,
     closed: Option<StopReason>,
@@ -117,6 +118,7 @@ impl<R: Read> PipeReader<R> {
             limit: None,
             offset: 0,
             eof: false,
+            draining: false,
             cancelled: false,
             cancel_flag: Arc::default(),
             closed: None,
@@ -175,7 +177,7 @@ impl<R: Read> PipeReader<R> {
     /// a truncated record is returned by every later `read`.
     pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
         self.latch_cancel_flag();
-        if self.cancelled || self.closed.is_some() {
+        if self.cancelled || self.draining || self.closed.is_some() {
             return Ok(0);
         }
         if let Some(error) = self.deferred.take() {
@@ -283,7 +285,11 @@ impl<R: Read> PipeReader<R> {
                 accepted: self.accepted,
             }
         } else {
-            self.drain_records()?;
+            if self.draining {
+                self.drain()?;
+            } else {
+                self.drain_records()?;
+            }
             StopReason::EndOfStream {
                 accepted: self.accepted,
             }
@@ -297,22 +303,21 @@ impl<R: Read> PipeReader<R> {
     ///
     /// This ignores a cancel or a record limit, and does not return for a
     /// source that never ends. An error still owed by `read` is returned
-    /// first, with nothing drained.
+    /// first, with nothing drained. Once draining has started, later reads
+    /// return zero records, and a failed drain can be called again.
     pub fn drain(&mut self) -> Result<(), PipeError> {
         if let Some(error) = self.deferred.take() {
             return Err(error);
         }
-        let mut buf = [0u8; 32];
-        loop {
-            let n = self.source.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            self.offset += n as u64;
-        }
+        self.draining = true;
         self.pending_len = 0;
         self.framed = false;
-        self.eof = true;
+        let mut buf = [0u8; 32];
+        while !self.eof {
+            let n = self.source.read(&mut buf)?;
+            self.offset += n as u64;
+            self.eof = n == 0;
+        }
         Ok(())
     }
 
