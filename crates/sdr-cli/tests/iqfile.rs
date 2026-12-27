@@ -93,3 +93,33 @@ fn reports_samples_before_incomplete_pair() {
     assert_eq!(output[1], sentinel);
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn empty_calls_keep_the_owed_error() {
+    let path = write_fixture("owed", &[0, 255, 128]);
+    let mut reader = IqFileReader::open(&path, 2).expect("open fixture");
+    let sentinel = Iq32 { re: 9.0, im: 9.0 };
+    let mut output = [sentinel; 2];
+
+    match reader.read(2, &mut output) {
+        Ok(1) => {}
+        other => panic!("expected one sample, got {other:?}"),
+    }
+    match reader.read(0, &mut []) {
+        Ok(0) => {}
+        other => panic!("expected empty read, got {other:?}"),
+    }
+    match reader.read(2, &mut output[1..]) {
+        Err(IqFileError::BufferTooSmall {
+            required: 2,
+            provided: 1,
+        }) => {}
+        other => panic!("expected short buffer, got {other:?}"),
+    }
+    match reader.read(1, &mut output[1..]) {
+        Err(IqFileError::IncompletePair { offset: 2 }) => {}
+        other => panic!("expected incomplete pair, got {other:?}"),
+    }
+    assert_eq!(output, [Iq32 { re: -1.0, im: 1.0 }, sentinel]);
+    let _ = fs::remove_file(path);
+}
