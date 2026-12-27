@@ -250,7 +250,33 @@ fn malformed_headers_are_rejected() {
             riff(&[(b"fmt ", &fmt), (b"data", &one), (b"data", &two)]),
             Unsupported("data"),
         ),
+        (
+            "fmt-short",
+            riff(&[(b"fmt ", &fmt[..14]), (b"data", &one)]),
+            cut(20),
+        ),
+        ("no-fmt", riff(&[(b"data", &one)]), Unsupported("fmt")),
+        ("no-data", riff(&[(b"fmt ", &fmt)]), Unsupported("data")),
     ];
+    let layouts = [
+        ("format-tag", fmt_payload(3, 16, 4), "pcm"),
+        ("bit-depth", fmt_payload(1, 8, 4), "layout"),
+        ("block-align", fmt_payload(1, 16, 2), "layout"),
+    ];
+    for (name, fmt, reason) in layouts {
+        let bytes = riff(&[(b"fmt ", &fmt), (b"data", &one)]);
+        rows.push((name, bytes, Unsupported(reason)));
+    }
+    let stray_names = [
+        "stray-1", "stray-2", "stray-3", "stray-4", "stray-5", "stray-6", "stray-7",
+    ];
+    for (extra, name) in (1..).zip(stray_names) {
+        let mut bytes = good.clone();
+        bytes.resize(good.len() + extra, 0);
+        let size = (bytes.len() - 8) as u32;
+        bytes[4..8].copy_from_slice(&size.to_le_bytes());
+        rows.push((name, bytes, cut(good.len() as u64)));
+    }
     for (name, bytes, expected) in rows {
         let error = open_error(name, &bytes);
         assert_eq!(format!("{error:?}"), format!("{expected:?}"), "{name}");
