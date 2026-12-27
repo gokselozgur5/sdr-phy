@@ -155,10 +155,7 @@ impl AisDecoder {
                 Err(PhyError::InvalidParameter("frame length"))
             }
             (_, Ok(None)) => Ok(None),
-            (_, Err(err)) => {
-                self.hdlc.reset();
-                Err(err)
-            }
+            (_, Err(err)) => Err(err),
         }
     }
 
