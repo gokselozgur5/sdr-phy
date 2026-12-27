@@ -93,3 +93,15 @@ fn equalize_leaves_the_output_unchanged_on_error() {
     assert!(equalize(&map, zf, &gains, one, &mut work, &mut data[..1]).is_err());
     assert_eq!(data, [iq(9.0, 9.0); 2]);
 }
+
+#[test]
+fn interpolation_covers_the_imaginary_part() {
+    let map = ResourceMap::new(8, &[3], &[2, 6]).unwrap();
+    let pilots = [iq(1.0, 0.0), iq(1.0, 4.0)];
+    let bins = [iq(2.0, 2.0); 8];
+    let (mut work, mut data) = ([0; 24], [iq(0.0, 0.0)]);
+    let zf = Equalizer::ZeroForcing;
+    let count = equalize(&map, zf, &pilots, &bins, &mut work, &mut data);
+    // The gain at bin 3 is (1, 1).
+    assert_eq!((count, data), (Ok(1), [iq(2.0, 0.0)]));
+}
