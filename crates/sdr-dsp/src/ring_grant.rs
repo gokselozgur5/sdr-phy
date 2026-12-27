@@ -78,6 +78,9 @@ impl IqRing {
     /// `count` must be in `1..=capacity`. The free slot count must be at
     /// least `count`. Only one grant may be live. A successful grant does
     /// not publish samples.
+    ///
+    /// When fewer than `count` slots are free, `rejected` grows by `count`.
+    /// The other errors leave it unchanged.
     pub fn grant(&self, count: usize) -> Result<IqGrant<'_>, PhyError> {
         if self.grant_is_live() {
             return Err(PhyError::InvalidParameter("grant"));
@@ -87,6 +90,7 @@ impl IqRing {
         }
         let free = self.published_free();
         if free < count {
+            self.note_flow(0, count);
             return Err(PhyError::BufferTooSmall {
                 required: count,
                 provided: free,
