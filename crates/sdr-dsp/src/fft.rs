@@ -5,6 +5,7 @@ use core::f64::consts::TAU;
 pub struct Fft {
     len: usize,
     inverse: bool,
+    twiddles: Vec<Iq32>,
 }
 
 impl Fft {
@@ -16,19 +17,32 @@ impl Fft {
         }
     }
 
-    /// Builds a forward transform of `len` samples.
-    pub fn new(len: usize) -> Result<Self, PhyError> {
+    // No butterfly needs a power at or beyond three quarters of a turn.
+    fn plan(len: usize, inverse: bool) -> Result<Self, PhyError> {
         Self::validate_len(len)?;
+        let count = len / 4 * 3;
+        let mut twiddles = Vec::new();
+        twiddles
+            .try_reserve_exact(count)
+            .map_err(|_| PhyError::InvalidParameter("length"))?;
+        let step = if inverse { TAU } else { -TAU } / len as f64;
+        twiddles.extend((0..count).map(|power| Self::twiddle(step * power as f64)));
         Ok(Self {
             len,
-            inverse: false,
+            inverse,
+            twiddles,
         })
+    }
+
+    /// Builds a forward transform of `len` samples.
+    /// Returns an invalid length error if its twiddle table cannot be allocated.
+    pub fn new(len: usize) -> Result<Self, PhyError> {
+        Self::plan(len, false)
     }
 
     /// Builds an inverse transform that scales by `1 / len`.
     pub fn inverse(len: usize) -> Result<Self, PhyError> {
-        Self::validate_len(len)?;
-        Ok(Self { len, inverse: true })
+        Self::plan(len, true)
     }
 
     fn bit_reverse(index: usize, bits: u32) -> usize {
@@ -76,15 +90,15 @@ impl Fft {
     fn radix_four_block(&self, block: &mut [Iq32]) {
         let quarter = block.len() / 4;
         let sign = if self.inverse { 1.0 } else { -1.0 };
-        let step = sign * TAU / block.len() as f64;
+        let stride = self.len / block.len();
         for i0 in 0..quarter {
             let (i1, i2, i3) = (i0 + quarter, i0 + 2 * quarter, i0 + 3 * quarter);
-            let angle = step * i0 as f64;
+            let power = stride * i0;
             // Bit reversal leaves the quarters in residue order 0, 2, 1, 3.
             let a = block[i0];
-            let b = block[i2] * Self::twiddle(angle);
-            let c = block[i1] * Self::twiddle(2.0 * angle);
-            let d = block[i3] * Self::twiddle(3.0 * angle);
+            let b = block[i2] * self.twiddles[power];
+            let c = block[i1] * self.twiddles[2 * power];
+            let d = block[i3] * self.twiddles[3 * power];
             let (even_sum, even_diff) = (a + c, Self::difference(a, c));
             let (odd_sum, odd_diff) = (b + d, Self::difference(b, d));
             let rotated = Iq32 {
