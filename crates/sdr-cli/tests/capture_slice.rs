@@ -68,3 +68,22 @@ fn reads_complete_prefix_from_odd_length_capture() {
     assert_eq!(sliced, decoded);
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn odd_length_file_reports_the_matching_error() {
+    let path = fixture_path("odd-errors");
+    fs::write(&path, [0, 255, 128, 127, 64]).expect("write fixture");
+    match read_interval(&path, 0, 3, 2) {
+        Err(CaptureSliceError::IncompletePair { offset: 4 }) => {}
+        other => panic!("expected incomplete pair, got {other:?}"),
+    }
+    match read_interval(&path, 0, 100, 2) {
+        Err(CaptureSliceError::IntervalBeyondEof {
+            start: 0,
+            count: 100,
+            samples: 2,
+        }) => {}
+        other => panic!("expected interval beyond eof, got {other:?}"),
+    }
+    let _ = fs::remove_file(path);
+}
