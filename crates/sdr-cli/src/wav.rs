@@ -137,6 +137,8 @@ pub struct WavReader {
     consumed: usize,
     remaining: u32,
     offset: u64,
+    pending: [u8; 4],
+    pending_len: usize,
     deferred: Option<WavError>,
 }
 
@@ -156,6 +158,8 @@ impl WavReader {
             consumed: 0,
             remaining: data_bytes,
             offset: data_offset,
+            pending: [0; 4],
+            pending_len: 0,
             deferred: None,
         })
     }
@@ -208,14 +212,16 @@ impl WavReader {
         if self.remaining == 0 {
             return Ok(None);
         }
-        let mut frame = [0u8; 4];
-        for slot in &mut frame {
-            *slot = self.next_byte()?.ok_or(WavError::TruncatedChunk {
+        while self.pending_len < usize::from(FRAME_BYTES) {
+            let byte = self.next_byte()?.ok_or(WavError::TruncatedChunk {
                 offset: self.offset,
             })?;
+            self.pending[self.pending_len] = byte;
+            self.pending_len += 1;
         }
+        self.pending_len = 0;
         self.remaining -= u32::from(FRAME_BYTES);
-        Ok(Some(decode_pcm_frame(frame)))
+        Ok(Some(decode_pcm_frame(self.pending)))
     }
 
     fn next_byte(&mut self) -> Result<Option<u8>, WavError> {
