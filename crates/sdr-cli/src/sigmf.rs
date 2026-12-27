@@ -62,6 +62,8 @@ pub enum SigmfError {
     DuplicateCaptureOffset { index: usize },
     /// Annotation `index` extends past the dataset.
     AnnotationBeyondDataset { index: usize },
+    /// The selection starts at `start`, before the first capture at `first`.
+    SelectionBeforeFirstCapture { start: u64, first: u64 },
     /// The requested interval is not contained in the dataset.
     IntervalBeyondDataset {
         start: u64,
@@ -131,7 +133,10 @@ pub fn split_interval(
             .captures
             .iter()
             .rposition(|capture| capture.sample_start <= cursor)
-            .ok_or(SigmfError::InvalidParameter("capture_offset"))?;
+            .ok_or(SigmfError::SelectionBeforeFirstCapture {
+                start,
+                first: meta.captures[0].sample_start,
+            })?;
         let next = meta
             .captures
             .get(index + 1)
