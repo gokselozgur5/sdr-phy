@@ -7,6 +7,8 @@ pub struct Decimator {
     taps: Box<[f32]>,
     history: Box<[Iq32]>,
     newest: usize,
+    #[cfg(test)]
+    convolutions: usize,
 }
 
 impl Decimator {
@@ -24,6 +26,8 @@ impl Decimator {
             taps: taps.into(),
             history: vec![Iq32::default(); taps.len()].into_boxed_slice(),
             newest: 0,
+            #[cfg(test)]
+            convolutions: 0,
         })
     }
 
@@ -37,6 +41,10 @@ impl Decimator {
 
     /// Convolves the history with the taps, newest sample first.
     fn convolve(&mut self) -> Iq32 {
+        #[cfg(test)]
+        {
+            self.convolutions += 1;
+        }
         let (older, newer) = self.history.split_at(self.newest);
         let (newer_taps, older_taps) = self.taps.split_at(newer.len());
         let mut sum = Iq32::default();
@@ -82,5 +90,21 @@ impl DspBlock for Decimator {
         self.history.fill(Iq32::default());
         self.newest = 0;
         self.until_output = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn convolves_only_for_emitted_samples() {
+        let input = [Iq32::default(); 64];
+        for (factor, expected) in [(2, 32), (4, 16), (8, 8)] {
+            let mut decimator = Decimator::new(&[1.0; 16], factor).unwrap();
+            let mut output = [Iq32::default(); 32];
+            assert_eq!(decimator.process(&input, &mut output), Ok(expected));
+            assert_eq!(decimator.convolutions, expected, "factor {factor}");
+        }
     }
 }
