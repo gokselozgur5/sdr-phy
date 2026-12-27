@@ -23,7 +23,13 @@ fn accumulate(reference: Iq32, sample: Iq32, real: &mut f64, imag: &mut f64, ene
 }
 
 /// Scores one aligned window with sequential scalar accumulation.
+///
+/// Returns 0.0 if the slices differ in length, if `reference_energy` or the
+/// sample energy is not finite and positive, or if the ratio is not finite.
 pub fn score_scalar(reference: &[Iq32], samples: &[Iq32], reference_energy: f64) -> f64 {
+    if reference.len() != samples.len() {
+        return 0.0;
+    }
     let (mut real, mut imag, mut energy) = (0.0_f64, 0.0_f64, 0.0_f64);
     for (&tap, &sample) in reference.iter().zip(samples) {
         accumulate(tap, sample, &mut real, &mut imag, &mut energy);
@@ -35,7 +41,13 @@ pub fn score_scalar(reference: &[Iq32], samples: &[Iq32], reference_energy: f64)
 pub const WIDTH: usize = 4;
 
 /// Scores one window with a portable vector path and a scalar tail.
+///
+/// Returns 0.0 if the slices differ in length, if `reference_energy` or the
+/// sample energy is not finite and positive, or if the ratio is not finite.
 pub fn score(reference: &[Iq32], samples: &[Iq32], reference_energy: f64) -> f64 {
+    if reference.len() != samples.len() {
+        return 0.0;
+    }
     let (taps, tap_tail) = reference.as_chunks::<WIDTH>();
     let (windows, window_tail) = samples.as_chunks::<WIDTH>();
     let (mut real, mut imag, mut energy) = (0.0_f64, 0.0_f64, 0.0_f64);
