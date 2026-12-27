@@ -38,4 +38,11 @@ impl PhaseTracker {
         self.phase = im.atan2(re) as f32;
         Ok(self.phase)
     }
+
+    /// Correct `data` in place by `exp(-j * phase)` using the last accepted angle.
+    pub fn derotate(&self, data: &mut [Iq32]) {
+        let (sin, cos) = self.phase.sin_cos();
+        let turn = Iq32 { re: cos, im: -sin };
+        data.iter_mut().for_each(|value| *value = *value * turn);
+    }
 }
