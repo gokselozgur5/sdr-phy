@@ -258,3 +258,42 @@ fn close_stores_a_truncated_header_as_truncated() {
         StopReason::Truncated { accepted: 0 }
     );
 }
+
+#[test]
+fn close_after_a_drain_reports_a_cut_source() {
+    let mut reader = PipeReader::new(Cursor::new([0, 1, 2]), PipeFormat::Cu8);
+    let mut output = [Iq32::default(); 4];
+    assert_eq!(reader.read(&mut output).expect("complete pair"), 1);
+    assert!(matches!(
+        reader.drain(),
+        Err(PipeError::TruncatedRecord {
+            offset: 2,
+            pending: 1
+        })
+    ));
+    reader.drain().expect("second drain");
+    assert_eq!(
+        reader.close().expect("close"),
+        StopReason::Truncated { accepted: 1 }
+    );
+
+    let mut reader = PipeReader::new(Cursor::new([0; 6]), PipeFormat::Cs16Le);
+    reader.drain().expect("drain");
+    assert_eq!(
+        reader.close().expect("close"),
+        StopReason::Truncated { accepted: 0 }
+    );
+}
+
+#[test]
+fn close_after_a_drain_counts_the_rtl_tcp_header() {
+    let cut = StopReason::Truncated { accepted: 0 };
+    let whole = StopReason::EndOfStream { accepted: 0 };
+    for (len, expected) in [(4, cut), (15, cut), (16, whole)] {
+        let mut bytes = vec![0; len];
+        bytes[..4].copy_from_slice(b"RTL0");
+        let mut reader = PipeReader::rtl_tcp(Cursor::new(bytes));
+        reader.drain().expect("drain");
+        assert_eq!(reader.close().expect("close"), expected, "{len} bytes");
+    }
+}
