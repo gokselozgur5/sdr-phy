@@ -4,6 +4,9 @@
 
 use allocation_counter::measure;
 use sdr_channel::fading::{DelayedPath, RicianChannel};
+use sdr_channel::noise::AwgnChannel;
+use sdr_channel::phase::PhaseNoise;
+use sdr_channel::skew::SampleSkew;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
 use std::hint::black_box;
 
@@ -29,6 +32,13 @@ fn steady_state_and_reset_do_not_allocate() -> Result<(), PhyError> {
     let mut rician = RicianChannel::new(7, 4.0, &paths)?;
     gate(&mut rician, &input, &mut output, RicianChannel::reset)?;
     assert_eq!(rician.gains(), RicianChannel::new(7, 4.0, &paths)?.gains());
+
+    let mut awgn = AwgnChannel::new(7, 0.1)?;
+    gate(&mut awgn, &input, &mut output, AwgnChannel::reset)?;
+    let mut phase = PhaseNoise::new(7, 48_000.0, 100.0, 0.01)?;
+    gate(&mut phase, &input, &mut output, PhaseNoise::reset)?;
+    let mut skew = SampleSkew::new(333)?;
+    gate(&mut skew, &input, &mut output, DspBlock::reset)?;
     Ok(())
 }
 
