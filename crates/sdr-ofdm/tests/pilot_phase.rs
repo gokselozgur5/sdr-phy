@@ -57,3 +57,22 @@ fn derotation_recovers_a_phase_sequence() {
         }
     }
 }
+
+#[test]
+fn rounded_cancellation_is_insufficient_support() {
+    let pilot = Iq32 { re: 0.1, im: 0.7 };
+    let im = 0.75_f32.sqrt();
+    let received = [ONE, Iq32 { re: -0.5, im }, Iq32 { re: -0.5, im: -im }].map(|r| pilot * r);
+    let mut tracker = PhaseTracker::default();
+    tracker.update(&[ONE], &[J]).unwrap();
+    assert_eq!(
+        tracker.update(&[pilot; 3], &received),
+        Err(PhyError::InvalidParameter("pilot support"))
+    );
+    assert_eq!(tracker.phase(), FRAC_PI_2);
+    // The limit is relative, so a tiny but uncancelled pilot still counts.
+    let tiny = 1e-45_f32;
+    let sent = [Iq32 { re: tiny, im: 0.0 }];
+    let turned = [Iq32 { re: 0.0, im: tiny }];
+    assert_eq!(tracker.update(&sent, &turned), Ok(FRAC_PI_2));
+}
