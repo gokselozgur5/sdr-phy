@@ -108,6 +108,8 @@ fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
 /// Returns the line and name of every host or GPU import, `include!` and `#[path]` in `source`.
 /// A renamed import of `include` and a `path` inside `cfg_attr` are reported too,
 /// as is a local macro variable that is invoked or starts an attribute, under its own name.
+/// A glob of `std` is reported as `*`, an alias of `std` as `std`, or `self` inside a group,
+/// and a raw identifier under its bare name.
 fn violations(source: &str) -> Vec<(usize, &str)> {
     let code = without_raw(&tokens(source));
     let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
