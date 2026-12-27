@@ -32,7 +32,7 @@ fn close_after_a_limit_does_not_drain_the_source() {
     assert_eq!(reader.read(&mut slot).expect("first record"), 1);
     assert_eq!(
         reader.close().expect("close reads nothing"),
-        StopReason::EndOfStream { accepted: 1 }
+        StopReason::RecordLimit { accepted: 1 }
     );
     assert_eq!(reader.offset(), 2);
 }
