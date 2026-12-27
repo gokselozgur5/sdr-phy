@@ -103,3 +103,13 @@ fn sf12_meets_one_percent_packet_errors_at_minus_20_db() {
     assert!((power / 100.0 - 1.0).abs() < 0.05, "noise power {power}");
     assert!(errors < 3, "{errors}/300 packet errors");
 }
+
+#[test]
+fn packet_errors_do_not_increase_with_spreading_factor() {
+    let counts: Vec<u32> = (7..=12).map(|sf| packet_errors(sf, -12.0, 300).0).collect();
+    assert!(counts[0] > 0, "common SNR cannot order the factors");
+    assert!(
+        counts.windows(2).all(|pair| pair[0] >= pair[1]),
+        "SF7 to SF12 error counts {counts:?}"
+    );
+}
