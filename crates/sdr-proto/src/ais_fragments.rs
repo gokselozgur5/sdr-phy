@@ -140,13 +140,16 @@ impl AisReassembler {
     /// A part whose total differs from its group, or that differs from the stored
     /// part of the same number, drops the group and starts a new one. So does a part whose tick is more than
     /// `AIS_FRAGMENT_TTL` after the last stored part of the group.
+    ///
+    /// While a completed payload is pending, returns `InvalidParameter("payload pending")`
+    /// and ignores `fragment`; read the payload with `take_pending` and push again.
     pub fn push(
         &mut self,
         fragment: &AisFragment,
         output: &mut [u8],
     ) -> Result<Option<usize>, PhyError> {
         if self.pending_len.is_some() {
-            return self.take_pending(output);
+            return Err(PhyError::InvalidParameter("payload pending"));
         }
         check_fragment(fragment)?;
         if fragment.total == 1 {
