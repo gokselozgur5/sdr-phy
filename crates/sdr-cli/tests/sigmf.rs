@@ -24,3 +24,13 @@ fn duplicate_capture_offsets_are_handled() {
         Err(SigmfError::DuplicateCaptureOffset { index: 1 })
     );
 }
+
+#[test]
+fn selection_before_the_first_capture_is_named() {
+    let recording = meta(&[4, 8]);
+    assert_eq!(
+        select_interval(&recording, &SAMPLES, 0, 4),
+        Err(SigmfError::SelectionBeforeFirstCapture { start: 0, first: 4 })
+    );
+    assert!(select_interval(&recording, &SAMPLES, 4, 4).is_ok());
+}
