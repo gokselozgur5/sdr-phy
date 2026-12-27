@@ -197,6 +197,46 @@ fn consecutive_bursts_recover_without_interframe_error() {
     assert_eq!(seen, 2);
 }
 
+fn decode_all(bits: &[u8]) -> Vec<Result<u32, PhyError>> {
+    let symbols = gmsk_symbols(bits);
+    let mut decoder = AisDecoder::new();
+    let mut out = [blank()];
+    let mut seen = Vec::new();
+    let mut offset = 0usize;
+    while offset < symbols.len() {
+        let (used, result) = decoder.feed(&symbols[offset..], &mut out);
+        assert!(used > 0);
+        offset += used;
+        match result {
+            Ok(Some(_)) => seen.push(Ok(out[0].mmsi)),
+            Ok(None) => {}
+            Err(err) => seen.push(Err(err)),
+        }
+    }
+    seen
+}
+
+#[test]
+fn flag_that_closes_a_bad_frame_opens_the_next() {
+    const FLAG: [u8; 8] = [0, 1, 1, 1, 1, 1, 1, 0];
+    let mmsi = Ok(366_053_209);
+
+    let stray = [&FLAG[..], &[0; 24], &frame_bits()].concat();
+    let seen = decode_all(&stray);
+    assert!(
+        matches!(&seen[..], [Err(PhyError::CrcMismatch { .. }), obs] if *obs == mmsi),
+        "stray flag: {seen:?}"
+    );
+
+    let spaced = [frame_bits(), FLAG.repeat(3), frame_bits()].concat();
+    let mut seen = decode_all(&spaced);
+    seen.retain(|item| !matches!(item, Err(PhyError::CrcMismatch { .. })));
+    assert_eq!(seen, [mmsi, mmsi], "three flags");
+
+    let adjacent = [frame_bits(), frame_bits()].concat();
+    assert_eq!(decode_all(&adjacent), [mmsi, mmsi], "back to back");
+}
+
 #[test]
 fn truncated_and_damaged_frames_leave_the_result_unchanged() {
     let symbols = gmsk_symbols(&frame_bits());
