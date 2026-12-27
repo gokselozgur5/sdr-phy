@@ -49,6 +49,10 @@ pub struct SelectedInterval {
     pub samples: Vec<Iq32>,
     /// Capture metadata split at every center-frequency change.
     pub segments: Vec<IntervalSegment>,
+    /// Sample rate of the recording in hertz.
+    pub sample_rate_hz: f64,
+    /// Overlapping annotations clipped to the interval, in recording sample positions.
+    pub annotations: Vec<Annotation>,
 }
 
 /// Errors from validating recording metadata or selecting an interval.
@@ -166,8 +170,23 @@ pub fn select_interval(
     let segments = split_interval(meta, samples.len() as u64, start, count)?;
     let begin = usize::try_from(start).map_err(|_| SigmfError::InvalidParameter("interval"))?;
     let len = usize::try_from(count).map_err(|_| SigmfError::InvalidParameter("interval"))?;
+    // Neither sum overflows: validation and the split bounded both ends.
+    let annotations = meta
+        .annotations
+        .iter()
+        .filter_map(|annotation| {
+            let first = annotation.sample_start.max(start);
+            let end = (annotation.sample_start + annotation.sample_count).min(start + count);
+            (first < end).then(|| Annotation {
+                sample_start: first,
+                sample_count: end - first,
+            })
+        })
+        .collect();
     Ok(SelectedInterval {
         samples: samples[begin..begin + len].to_vec(),
         segments,
+        sample_rate_hz: meta.sample_rate_hz,
+        annotations,
     })
 }
