@@ -325,4 +325,17 @@ fn isolated_fixtures_are_classified() {
     let repeated = macros("($($m:ident),*) => { use std::{$($m),*}; }");
     assert_eq!(violations(&repeated), [(1, "std::$")]);
     assert_eq!(violations("use std::{io::{self}, *};"), [(1, "*")]);
+    for source in [
+        "use {std as host};",
+        "use ::{std as host};",
+        "use {core::{fmt, mem}, std as host};",
+    ] {
+        assert_eq!(violations(source), [(1, "std")], "{source}");
+    }
+    for source in [
+        "use {crate::stats::{mean, std as deviation}, core::fmt};",
+        "fn f() { g(a, std as f32); }",
+    ] {
+        assert_eq!(violations(source), [], "{source}");
+    }
 }
