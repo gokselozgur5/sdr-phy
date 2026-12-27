@@ -6,6 +6,25 @@ pub enum PhyError {
     UncorrectableFrame,
 }
 
+impl core::fmt::Display for PhyError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::BufferTooSmall { required, provided } => write!(
+                f,
+                "buffer too small: required {required}, provided {provided}"
+            ),
+            Self::InvalidParameter(name) => write!(f, "invalid parameter: {name}"),
+            Self::CrcMismatch { expected, computed } => write!(
+                f,
+                "CRC mismatch: expected {expected:#010x}, computed {computed:#010x}"
+            ),
+            Self::UncorrectableFrame => f.write_str("uncorrectable frame"),
+        }
+    }
+}
+
+impl std::error::Error for PhyError {}
+
 pub trait DspBlock {
     type In: Copy;
     type Out: Copy;
