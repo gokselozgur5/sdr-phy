@@ -256,6 +256,28 @@ fn cut_frame_does_not_hide_a_short_reply() {
 }
 
 #[test]
+fn finish_finds_a_reply_behind_a_cut_frame() {
+    let reply = [0x5d, 0x48, 0x40, 0xd6, 0xf8, 0x74, 0x0f];
+    let mut input = ppm_fixture(&FRAME[..2]);
+    input.extend(ppm_fixture(&reply));
+    let mut decoder = AdsbDecoder::new();
+    let mut output = [decode_frame(&FRAME).unwrap()];
+    assert_eq!(decoder.feed(&input, &mut output), (176, Ok(None)));
+    assert_eq!(decoder.finish(&mut output), Ok(Some(1)));
+    assert_eq!(output[0].downlink_format, 11);
+    assert_eq!(output[0].icao, 0x0048_40d6);
+    assert_eq!(decoder.finish(&mut output), Ok(None));
+
+    let mut decoder = AdsbDecoder::new();
+    let whole = ppm_fixture(&FRAME);
+    assert_eq!(
+        decoder.feed(&whole, &mut output),
+        (whole.len(), Ok(Some(1)))
+    );
+    assert_eq!(decoder.finish(&mut output), Ok(None));
+}
+
+#[test]
 fn repeated_false_preambles_are_consumed() {
     let input = ppm_fixture(&[]).repeat(64);
     assert!(drain(&input).is_empty());
