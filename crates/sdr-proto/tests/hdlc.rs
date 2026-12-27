@@ -107,3 +107,29 @@ fn short_output_retains_a_verified_frame() {
     );
     assert_eq!(&out[..good.len()], good.as_slice());
 }
+
+#[test]
+fn flag_across_the_bit_limit_opens_the_next_frame() {
+    let good = with_fcs(&[0x42, 0x43]);
+    for zeros in [4088, 4089, 4095, 4096] {
+        let mut bits = Vec::new();
+        push_flag(&mut bits);
+        bits.resize(bits.len() + zeros, 0);
+        push_flag(&mut bits);
+        stuff_frame(&good, &mut bits);
+        push_flag(&mut bits);
+
+        let mut decoder = HdlcDecoder::new();
+        let mut out = [0xa5; 8];
+        let (used, result) = decoder.feed(&bits, &mut out);
+        assert_eq!(
+            result,
+            Err(PhyError::InvalidParameter("frame length")),
+            "{zeros}"
+        );
+        let (used_next, result) = decoder.feed(&bits[used..], &mut out);
+        assert_eq!(result, Ok(Some(good.len())), "{zeros}");
+        assert_eq!(&out[..good.len()], good.as_slice(), "{zeros}");
+        assert_eq!(used + used_next, bits.len(), "{zeros}");
+    }
+}
