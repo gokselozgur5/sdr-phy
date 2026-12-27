@@ -533,7 +533,7 @@ mod tests {
 
     #[test]
     fn chunk_bits_survive_large_remaining_counts() {
-        assert_eq!(chunk_len(1 << 32, 32), 32);
-        assert_eq!(chunk_len(6, 32), 6);
+        assert_eq!(chunk_len(1 << 32, 32_u32), 32);
+        assert_eq!(chunk_len(6, 32_u32), 6);
     }
 }
