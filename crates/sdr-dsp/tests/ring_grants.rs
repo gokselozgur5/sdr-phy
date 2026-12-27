@@ -241,3 +241,17 @@ fn full_ring_grant_is_counted() {
     );
     assert_eq!(ring.rejected(), 1);
 }
+
+#[test]
+fn forgotten_grant_can_be_cleared() {
+    let mut ring = IqRing::new(4).expect("capacity");
+    let mut leaked = ring.grant(2).expect("grant");
+    leaked.write(0, sample(8)).expect("write");
+    std::mem::forget(leaked);
+    assert_eq!(ring.push(&[sample(1)]), 0);
+    ring.clear_grant();
+    assert_eq!(ring.push(&[sample(1)]), 1);
+    let mut out = [SENTINEL; 2];
+    assert_eq!(ring.pop(&mut out), 1);
+    assert_eq!(out, [sample(1), SENTINEL]);
+}
