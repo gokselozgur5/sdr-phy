@@ -47,3 +47,20 @@ fn a_single_impulse_leaves_the_second_overlapping_frame() {
         .all(|&power| (power + 12.0412).abs() < 0.0001));
     assert_eq!(rows[1], vec![DISPLAY_FLOOR_DB; 4]);
 }
+
+#[test]
+fn nonfinite_samples_are_rejected() {
+    let mut imaginary_nan = [Iq32::default(); 8];
+    imaginary_nan[3].im = f32::NAN;
+    let mut real_infinity = [Iq32::default(); 8];
+    real_infinity[3].re = f32::INFINITY;
+    let mut nan_in_tail = [Iq32::default(); 11];
+    nan_in_tail[10].re = f32::NAN;
+    let mut spectrum = Spectrum::new(8, 2).unwrap();
+    for samples in [&imaginary_nan[..], &real_infinity, &nan_in_tail] {
+        assert_eq!(
+            spectrum.rows(samples),
+            Err(PhyError::InvalidParameter("sample"))
+        );
+    }
+}
