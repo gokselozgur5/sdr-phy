@@ -152,3 +152,9 @@ fn invalid_reference_energy_scores_zero() {
         assert_zero(&UNIT, &UNIT, energy);
     }
 }
+
+#[test]
+fn mismatched_lengths_follow_one_rule() {
+    assert_zero(&UNIT, &UNIT[..6], 8.0);
+    assert_zero(&UNIT[..6], &UNIT, 8.0);
+}
