@@ -48,6 +48,8 @@ impl Spectrum {
 
     /// Returns complete rows in time order and bins in native FFT order.
     /// Ignores a partial tail and rejects input shorter than one frame.
+    /// A non-finite `re` or `im` anywhere in the input, the ignored tail
+    /// included, returns `PhyError::InvalidParameter("sample")`.
     pub fn rows(&mut self, samples: &[Iq32]) -> Result<Vec<Vec<f32>>, PhyError> {
         if samples.len() < self.frame_len {
             return Err(PhyError::InvalidParameter("length"));
