@@ -38,8 +38,23 @@ fn recorded() -> (Texture, Waterfall) {
     (texture, store)
 }
 
+/// Queues every retained row again and writes it to a fresh texture.
+fn rebuild(store: &mut Waterfall, capacity: usize) -> Texture {
+    store.resize(capacity).unwrap();
+    let mut texture = blank(store);
+    upload(&mut texture, store);
+    texture
+}
+
 #[test]
-fn uninterrupted_replay_keeps_the_newest_rows() {
-    let (texture, store) = recorded();
+fn rebuild_after_loss_matches_uninterrupted_replay() {
+    let (replay, replayed) = recorded();
+    let (lost, mut store) = recorded();
+    drop(lost);
+    let texture = rebuild(&mut store, 3);
     assert_eq!(chronological(&texture, &store), [2.0, 3.0, 4.0]);
+    assert_eq!(
+        chronological(&texture, &store),
+        chronological(&replay, &replayed)
+    );
 }
