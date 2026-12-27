@@ -374,13 +374,18 @@ fn thirty_incomplete_groups_fit_without_eviction() {
 }
 
 #[test]
-fn pending_drain_does_not_consume_the_next_fragment() {
+fn push_while_pending_keeps_the_new_fragment() {
     let mut reasm = AisReassembler::new();
     let first = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_A, 1);
     let second = fragment(1, 1, None, Some(AisChannel::A), 0, PAYLOAD_B, 2);
     assert!(reasm.push(&first, &mut []).is_err());
     let mut out = [0u8; 21];
-    assert_eq!(reasm.push(&second, &mut out), Ok(Some(21)));
+    assert_eq!(
+        reasm.push(&second, &mut out),
+        Err(PhyError::InvalidParameter("payload pending"))
+    );
+    assert_eq!(out, [0u8; 21]);
+    assert_eq!(reasm.take_pending(&mut out), Ok(Some(21)));
     assert_eq!(out, BYTES_A);
     assert_eq!(reasm.push(&second, &mut out), Ok(Some(21)));
     assert_eq!(out, BYTES_B);
