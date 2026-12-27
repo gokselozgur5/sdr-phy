@@ -93,6 +93,24 @@ fn in_cfg_attr(code: &[(usize, &str)], at: usize) -> bool {
     false
 }
 
+/// Whether token `at` is inside a group at the root of a `use` declaration.
+fn in_root_group(code: &[(usize, &str)], at: usize) -> bool {
+    let mut closed = 0;
+    for i in (0..at).rev() {
+        match code[i].1 {
+            "}" => closed += 1,
+            "{" if closed == 0 => {
+                let back = |n: usize| i.checked_sub(n).map(|p| code[p].1);
+                return back(1) == Some("use") || [back(2), back(1)] == [Some("use"), Some("::")];
+            }
+            "{" => closed -= 1,
+            ";" => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Drops `r` and `#` from raw identifiers, so that every rule sees the bare name.
 fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
     let name = |c: char| c.is_alphabetic() || c == '_';
@@ -109,8 +127,8 @@ fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
 /// A renamed import of `include` and a `path` inside `cfg_attr` are reported too,
 /// as is a local macro variable that is invoked, renamed or starts an attribute, repeated or not,
 /// under its own name. A variable that names a module below `std` is reported as `std::$`.
-/// A glob of `std` is reported as `*`, an alias of `std` as `std`, or `self` inside a group,
-/// and a raw identifier under its bare name.
+/// A glob of `std` is reported as `*`, an alias of `std` as `std`, also inside a group at the
+/// root of a `use`, or as `self` inside a group of `std`, and a raw identifier under its bare name.
 fn violations(source: &str) -> Vec<(usize, &str)> {
     let code = without_raw(&tokens(source));
     let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
@@ -143,7 +161,9 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         // `use std as host` has no `::` after `std`, so it is judged before the path walk.
         let rooted = matches!(previous, Some("use" | "crate"))
             || (previous == Some("::") && i.checked_sub(2).map(|p| code[p].1) == Some("use"));
-        if name == "std" && after(1) == Some("as") && rooted {
+        // The walk back to a root group runs only here, so the scan stays linear.
+        let grouped = || matches!(previous, Some("{" | ",")) && in_root_group(&code, i);
+        if name == "std" && after(1) == Some("as") && (rooted || grouped()) {
             found.push((line, name));
         }
         if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
