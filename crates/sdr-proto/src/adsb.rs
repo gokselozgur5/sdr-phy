@@ -6,11 +6,13 @@ pub const SAMPLES_PER_US: usize = 2;
 const PREAMBLE_SAMPLES: usize = 16;
 const PREAMBLE_PULSES: [usize; 4] = [0, 2, 7, 9];
 const MAX_SAMPLES: usize = PREAMBLE_SAMPLES + 224;
+const DEFAULT_THRESHOLD: f32 = 0.5;
 
 /// Streaming 1090ES decoder with bounded pulse-window state.
 pub struct AdsbDecoder {
     buf: [f32; MAX_SAMPLES],
     filled: usize,
+    threshold: f32,
     pending: Option<AdsbObservation>,
 }
 
@@ -83,20 +85,26 @@ pub fn decode_frame(frame: &[u8]) -> Result<AdsbObservation, PhyError> {
     })
 }
 
-fn chip_high(sample: f32) -> Result<bool, PhyError> {
+fn chip_high(sample: f32, threshold: f32) -> Result<bool, PhyError> {
     if !sample.is_finite() {
         return Err(PhyError::InvalidParameter("sample"));
     }
-    Ok(sample >= 0.5)
+    Ok(sample >= threshold)
 }
 
 /// Returns true when a 16-sample window matches the 8 us preamble pulses.
+///
+/// A sample of at least 0.5 counts as a pulse.
 pub fn preamble_at(window: &[f32]) -> Result<bool, PhyError> {
+    preamble_with(window, DEFAULT_THRESHOLD)
+}
+
+fn preamble_with(window: &[f32], threshold: f32) -> Result<bool, PhyError> {
     if window.len() < PREAMBLE_SAMPLES {
         return Err(PhyError::InvalidParameter("pulse window"));
     }
     for (i, &sample) in window[..PREAMBLE_SAMPLES].iter().enumerate() {
-        if chip_high(sample)? != PREAMBLE_PULSES.contains(&i) {
+        if chip_high(sample, threshold)? != PREAMBLE_PULSES.contains(&i) {
             return Ok(false);
         }
     }
@@ -104,7 +112,18 @@ pub fn preamble_at(window: &[f32]) -> Result<bool, PhyError> {
 }
 
 /// Slices PPM bit pairs into `nbytes` Mode S bytes.
+///
+/// A sample of at least 0.5 counts as a pulse.
 pub fn ppm_bytes(samples: &[f32], nbytes: usize, out: &mut [u8]) -> Result<(), PhyError> {
+    ppm_with(samples, nbytes, out, DEFAULT_THRESHOLD)
+}
+
+fn ppm_with(
+    samples: &[f32],
+    nbytes: usize,
+    out: &mut [u8],
+    threshold: f32,
+) -> Result<(), PhyError> {
     if samples.len() < nbytes * 16 || out.len() < nbytes {
         return Err(PhyError::InvalidParameter("pulse window"));
     }
@@ -113,7 +132,10 @@ pub fn ppm_bytes(samples: &[f32], nbytes: usize, out: &mut [u8]) -> Result<(), P
         for bit in 0..8 {
             let base = (i * 8 + bit) * 2;
             byte = (byte << 1)
-                | match (chip_high(samples[base])?, chip_high(samples[base + 1])?) {
+                | match (
+                    chip_high(samples[base], threshold)?,
+                    chip_high(samples[base + 1], threshold)?,
+                ) {
                     (true, false) => 1,
                     (false, true) => 0,
                     _ => return Err(PhyError::InvalidParameter("pulse window")),
@@ -131,11 +153,12 @@ impl Default for AdsbDecoder {
 }
 
 impl AdsbDecoder {
-    /// Starts empty with no retained observation.
+    /// Starts empty with a pulse threshold of 0.5.
     pub fn new() -> Self {
         Self {
             buf: [0.0; MAX_SAMPLES],
             filled: 0,
+            threshold: DEFAULT_THRESHOLD,
             pending: None,
         }
     }
@@ -153,7 +176,7 @@ impl AdsbDecoder {
 
     fn try_frame(&mut self) -> Result<Option<AdsbObservation>, PhyError> {
         while self.filled >= PREAMBLE_SAMPLES {
-            match preamble_at(&self.buf[..self.filled]) {
+            match preamble_with(&self.buf[..self.filled], self.threshold) {
                 Ok(true) => break,
                 Ok(false) => self.drop_prefix(1),
                 Err(err) => {
@@ -166,7 +189,7 @@ impl AdsbDecoder {
             return Ok(None);
         }
         let mut first = [0u8; 1];
-        if let Err(err) = ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], 1, &mut first) {
+        if let Err(err) = ppm_with(&self.buf[PREAMBLE_SAMPLES..], 1, &mut first, self.threshold) {
             self.drop_prefix(1);
             return Err(err);
         }
@@ -176,7 +199,12 @@ impl AdsbDecoder {
             return Ok(None);
         }
         let mut frame = [0u8; 14];
-        if let Err(err) = ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], nbytes, &mut frame) {
+        if let Err(err) = ppm_with(
+            &self.buf[PREAMBLE_SAMPLES..],
+            nbytes,
+            &mut frame,
+            self.threshold,
+        ) {
             self.drop_prefix(1);
             return Err(err);
         }
