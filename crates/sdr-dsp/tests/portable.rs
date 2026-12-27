@@ -129,7 +129,8 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
             && assigned;
         // A macro argument can be `include` or `path`, so judge how the variable is used.
         let opens = i.checked_sub(2).map(|p| code[p].1) == Some("[");
-        let variable = previous == Some("$") && (invoked || (opens && assigned));
+        let named = name.starts_with(|c: char| c.is_alphabetic() || c == '_');
+        let variable = named && previous == Some("$") && (invoked || (opens && assigned));
         if (name == "include" && (invoked || renamed)) || attribute || variable {
             found.push((line, name));
         }
