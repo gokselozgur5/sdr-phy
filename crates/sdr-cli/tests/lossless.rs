@@ -63,6 +63,7 @@ fn run<R: Read>(
     let mut out = vec![sample(0); ring.capacity()];
     let taken = ring.pop(&mut out);
     seen.extend_from_slice(&out[..taken]);
+    assert_eq!(first_bad(&seen, total), None, "first failing index");
     assert_eq!(reader.accepted(), total);
     assert_eq!(reader.offset(), 4 * total as u64);
     seen
