@@ -4,7 +4,7 @@ use crate::{DspBlock, Iq32, PhyError};
 pub struct Decimator {
     factor: usize,
     until_output: usize,
-    phase_taps: Box<[f32]>,
+    taps: Box<[f32]>,
     history: Box<[Iq32]>,
     newest: usize,
 }
@@ -18,13 +18,10 @@ impl Decimator {
         if taps.is_empty() || taps.iter().any(|tap| !tap.is_finite()) {
             return Err(PhyError::InvalidParameter("taps"));
         }
-        let phase_taps = (0..factor.min(taps.len()))
-            .flat_map(|phase| taps[phase..].iter().step_by(factor).copied())
-            .collect();
         Ok(Self {
             factor,
             until_output: 0,
-            phase_taps,
+            taps: taps.into(),
             history: vec![Iq32::default(); taps.len()].into_boxed_slice(),
             newest: 0,
         })
@@ -58,13 +55,13 @@ impl DspBlock for Decimator {
             self.history[self.newest] = sample;
             if self.until_output == 0 {
                 let (older, newer) = self.history.split_at(self.newest);
-                let history = newer.iter().chain(older);
-                let phases = (0..self.factor.min(self.history.len()))
-                    .flat_map(|phase| history.clone().skip(phase).step_by(self.factor));
+                let (newer_taps, older_taps) = self.taps.split_at(newer.len());
                 let mut sum = Iq32::default();
-                for (&tap, delayed) in self.phase_taps.iter().zip(phases) {
-                    sum.re += tap * delayed.re;
-                    sum.im += tap * delayed.im;
+                for (taps, samples) in [(newer_taps, newer), (older_taps, older)] {
+                    for (&tap, delayed) in taps.iter().zip(samples) {
+                        sum.re += tap * delayed.re;
+                        sum.im += tap * delayed.im;
+                    }
                 }
                 *retained.next().expect("output count matches stream phase") = sum;
                 self.until_output = self.factor - 1;
