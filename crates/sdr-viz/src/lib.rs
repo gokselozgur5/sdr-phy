@@ -52,6 +52,12 @@ impl Spectrum {
         if samples.len() < self.frame_len {
             return Err(PhyError::InvalidParameter("length"));
         }
+        if samples
+            .iter()
+            .any(|s| !s.re.is_finite() || !s.im.is_finite())
+        {
+            return Err(PhyError::InvalidParameter("sample"));
+        }
         let mut bins = vec![Iq32::default(); self.frame_len];
         let scale = 1.0 / self.frame_len as f32;
         samples
