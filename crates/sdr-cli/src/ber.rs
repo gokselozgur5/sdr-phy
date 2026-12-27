@@ -174,16 +174,17 @@ pub fn validate_sweep(spec: SweepSpec) -> Result<(), BerError> {
     if !finite {
         return Err(BerError::InvalidParameter("ebn0"));
     }
-    if spec.max_bits == 0 || spec.max_errors == 0 {
-        return Err(BerError::ImpossibleRange);
-    }
     if spec.step_db <= 0.0 || spec.start_db > spec.stop_db {
         return Err(BerError::ImpossibleRange);
     }
-    if !spec
-        .max_bits
-        .is_multiple_of(spec.modulation.bits_per_symbol() as u64)
-    {
+    check_limits(spec.modulation, spec.max_bits, spec.max_errors)
+}
+
+fn check_limits(modulation: Modulation, max_bits: u64, max_errors: u64) -> Result<(), BerError> {
+    if max_bits == 0 || max_errors == 0 {
+        return Err(BerError::ImpossibleRange);
+    }
+    if !max_bits.is_multiple_of(modulation.bits_per_symbol() as u64) {
         return Err(BerError::InvalidParameter("max_bits"));
     }
     Ok(())
@@ -346,13 +347,8 @@ pub fn measure_point(
     max_bits: u64,
     max_errors: u64,
 ) -> Result<PointReport, BerError> {
-    if max_bits == 0 || max_errors == 0 {
-        return Err(BerError::ImpossibleRange);
-    }
+    check_limits(modulation, max_bits, max_errors)?;
     let width = modulation.bits_per_symbol();
-    if !max_bits.is_multiple_of(width as u64) {
-        return Err(BerError::InvalidParameter("max_bits"));
-    }
     let (mut bits_rng, mut channel, noise_var) = prepare_point(seed, modulation, ebn0_db)?;
     let (mut errors, mut bits) = (0_u64, 0_u64);
     while bits < max_bits && errors < max_errors {
