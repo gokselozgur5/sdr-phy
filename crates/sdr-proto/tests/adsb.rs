@@ -193,3 +193,31 @@ fn rejects_the_all_zero_frame() {
     assert_eq!(samples.len(), 128);
     assert_eq!(output[0], sentinel);
 }
+
+/// Feeds `input` and calls again after every result until nothing is left.
+fn drain(input: &[f32]) -> Vec<AdsbObservation> {
+    let mut decoder = AdsbDecoder::new();
+    let mut output = [decode_frame(&FRAME).unwrap()];
+    let mut found = Vec::new();
+    let mut at = 0;
+    for _ in 0..=input.len() {
+        let (consumed, result) = decoder.feed(&input[at..], &mut output);
+        at += consumed;
+        match result {
+            Ok(Some(_)) => found.push(output[0]),
+            Ok(None) if at == input.len() => return found,
+            _ => {}
+        }
+    }
+    panic!("decoder did not drain the input");
+}
+
+#[test]
+fn cut_frame_does_not_hide_the_next_one() {
+    for gap in [0, 20, 100] {
+        let mut input = ppm_fixture(&FRAME[..2]);
+        input.resize(input.len() + gap, 0.0);
+        input.extend(ppm_fixture(&FRAME));
+        assert_eq!(drain(&input), [decode_frame(&FRAME).unwrap()], "gap {gap}");
+    }
+}
