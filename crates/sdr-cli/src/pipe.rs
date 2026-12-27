@@ -94,6 +94,8 @@ pub struct PipeReader<R> {
     source: R,
     format: PipeFormat,
     framed: bool,
+    /// Stream header bytes that precede the first record.
+    prefix: u64,
     header: [u8; RTL_TCP_HEADER_LEN],
     header_len: usize,
     pending: [u8; 4],
@@ -116,6 +118,7 @@ impl<R: Read> PipeReader<R> {
             source,
             format,
             framed: false,
+            prefix: 0,
             header: [0; RTL_TCP_HEADER_LEN],
             header_len: 0,
             pending: [0; 4],
@@ -136,6 +139,7 @@ impl<R: Read> PipeReader<R> {
     pub fn rtl_tcp(source: R) -> Self {
         let mut reader = Self::new(source, PipeFormat::Cu8);
         reader.framed = true;
+        reader.prefix = RTL_TCP_HEADER_LEN as u64;
         reader
     }
 
@@ -279,6 +283,10 @@ impl<R: Read> PipeReader<R> {
     /// An error still owed by `read` is returned first. A truncation error is
     /// returned once and later calls return `Truncated`; other errors store no
     /// reason.
+    ///
+    /// After `drain` has started, a source that ends inside a record or the
+    /// stream header gives `Ok(Truncated)`, because the caller asked for the
+    /// bytes to be discarded.
     pub fn close(&mut self) -> Result<StopReason, PipeError> {
         if let Some(reason) = self.closed {
             return Ok(reason);
@@ -296,19 +304,30 @@ impl<R: Read> PipeReader<R> {
                 accepted: self.accepted,
             }
         } else {
-            if self.draining {
+            let cut = if self.draining {
                 self.drain()?;
+                self.ended_inside_record()
             } else {
                 self.drain_records()
                     .map_err(|error| self.record_truncation(error))?;
-            }
-            StopReason::EndOfStream {
-                accepted: self.accepted,
+                false
+            };
+            let accepted = self.accepted;
+            if cut {
+                StopReason::Truncated { accepted }
+            } else {
+                StopReason::EndOfStream { accepted }
             }
         };
         self.pending_len = 0;
         self.closed = Some(reason);
         Ok(reason)
+    }
+
+    /// Tells whether the consumed bytes stop inside the header or a record.
+    fn ended_inside_record(&self) -> bool {
+        self.offset < self.prefix
+            || !(self.offset - self.prefix).is_multiple_of(self.format.record_len() as u64)
     }
 
     /// Makes a truncation the final stop reason and hands the error back.
@@ -331,6 +350,9 @@ impl<R: Read> PipeReader<R> {
     /// source that never ends. An error still owed by `read` is returned
     /// first, with nothing drained. Once draining has started, later reads
     /// return zero records, and a failed drain can be called again.
+    ///
+    /// A source cut inside a record still drains with `Ok`; `close` then
+    /// reports `Truncated`.
     pub fn drain(&mut self) -> Result<(), PipeError> {
         if let Some(error) = self.deferred.take() {
             return Err(error);
