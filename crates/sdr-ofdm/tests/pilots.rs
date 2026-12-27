@@ -204,3 +204,16 @@ fn advanced_window_is_equalized() {
         }
     }
 }
+
+#[test]
+fn ramp_removal_leaves_the_bins_unchanged_on_error() {
+    let framing = CyclicPrefix::new(4, 1).unwrap();
+    let mut bins = [H; 6];
+    let advance = framing.remove_early_ramp(2, &mut bins[..4]);
+    let expected = PhyError::InvalidParameter("cyclic prefix advance");
+    assert_eq!(advance, Err(expected));
+    let partial = framing.remove_early_ramp(1, &mut bins);
+    let expected = PhyError::InvalidParameter("incomplete block");
+    assert_eq!(partial, Err(expected));
+    assert_eq!(bins, [H; 6]);
+}
