@@ -28,6 +28,18 @@ impl<'a> ResourceMap<'a> {
         })
     }
 
+    pub(crate) fn fft_len(&self) -> usize {
+        self.fft_len
+    }
+
+    pub(crate) fn data(&self) -> &[usize] {
+        self.data
+    }
+
+    pub(crate) fn pilots(&self) -> &[usize] {
+        self.pilots
+    }
+
     /// Scatter complete symbols into bins, zeroing unused bins with `T::default()`.
     ///
     /// Returns the number of bins written. On error the output remains unchanged.
