@@ -144,9 +144,10 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         // `include!` and `#[path]` bring in code from files that the walk does not read.
         let after = |n: usize| code.get(i + n).map(|t| t.1);
         let invoked = after(1) == Some("!") && matches!(after(2), Some("(" | "[" | "{"));
-        let mut before = code[..i].iter().rev().map(|t| t.1);
-        let renamed =
-            after(1) == Some("as") && before.find(|t| matches!(*t, "use" | ";")) == Some("use");
+        // `use<'a>` in a return type is a capture list, not a declaration.
+        let declares = |p: usize| code[p].1 == "use" && code.get(p + 1).map(|t| t.1) != Some("<");
+        let mut before = (0..i).rev().filter(|&p| code[p].1 == ";" || declares(p));
+        let renamed = after(1) == Some("as") && before.next().is_some_and(declares);
         let previous = i.checked_sub(1).map(|p| code[p].1);
         let assigned = after(1) == Some("=") && !matches!(after(2), Some("=" | ">"));
         let attribute = name == "path"
