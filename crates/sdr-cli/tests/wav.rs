@@ -237,6 +237,8 @@ fn malformed_headers_are_rejected() {
         bytes
     };
     let cut = |offset| TruncatedChunk { offset };
+    let mut other = fmt.clone();
+    other[4] ^= 1;
     let past_end = (good.len() as u32 - 7).to_le_bytes();
     let mut rows = vec![
         ("short-file", good[..11].to_vec(), cut(0)),
@@ -249,6 +251,16 @@ fn malformed_headers_are_rejected() {
             "two-data",
             riff(&[(b"fmt ", &fmt), (b"data", &one), (b"data", &two)]),
             Unsupported("data"),
+        ),
+        (
+            "two-fmt",
+            riff(&[(b"fmt ", &fmt), (b"fmt ", &other), (b"data", &one)]),
+            Unsupported("fmt"),
+        ),
+        (
+            "two-fmt-short",
+            riff(&[(b"fmt ", &fmt), (b"fmt ", &other[..14]), (b"data", &one)]),
+            Unsupported("fmt"),
         ),
         (
             "fmt-short",
