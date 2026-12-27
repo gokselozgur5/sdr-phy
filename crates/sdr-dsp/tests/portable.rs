@@ -76,8 +76,32 @@ fn tokens(source: &str) -> Vec<(usize, &str)> {
 }
 
 /// Returns the line and name of every host or GPU import in `source`.
-fn violations(_source: &str) -> Vec<(usize, &str)> {
-    Vec::new()
+fn violations(source: &str) -> Vec<(usize, &str)> {
+    let code = tokens(source);
+    let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
+    let mut found = Vec::new();
+    for (i, &(line, name)) in code.iter().enumerate() {
+        if name == "wgpu" {
+            found.push((line, name));
+        }
+        if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
+            continue;
+        }
+        // A direct path names one module; a group names one after `{` or `,`.
+        let (mut depth, mut previous) = (0, "::");
+        for &(line, next) in &code[i + 2..] {
+            let head = previous == "::" && depth == 0;
+            if (head || (depth == 1 && matches!(previous, "{" | ","))) && banned(next) {
+                found.push((line, next));
+            }
+            depth += i32::from(next == "{") - i32::from(next == "}");
+            if depth == 0 {
+                break;
+            }
+            previous = next;
+        }
+    }
+    found
 }
 
 #[test]
@@ -101,4 +125,15 @@ fn isolated_fixtures_are_classified() {
     assert_eq!(violations("use std::fs::File;"), [(1, "fs")]);
     assert_eq!(violations("// use std::fs::File;"), []);
     assert_eq!(violations("let fs_rate = 1;"), []);
+    let grouped = "use std::{\n    io::{self, Write},\n    thread,\n};";
+    assert_eq!(violations(grouped), [(3, "thread")]);
+    assert_eq!(violations("use wgpu::Device;"), [(1, "wgpu")]);
+    assert_eq!(
+        violations("/* /* */ std::net */ let s = r#\"std::process\"#;"),
+        []
+    );
+    assert_eq!(
+        violations("let q = '\"'; std::process::abort();"),
+        [(1, "process")]
+    );
 }
