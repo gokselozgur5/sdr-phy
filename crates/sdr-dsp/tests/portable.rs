@@ -123,13 +123,19 @@ fn rust_sources(src: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Reads one source, naming its path when that fails.
+fn read_source(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 #[test]
 fn crate_sources_are_portable() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let root = fs::read_to_string(src.join("lib.rs")).unwrap();
+    let read = |path: &Path| read_source(path).unwrap_or_else(|e| panic!("{e}"));
+    let root = read(&src.join("lib.rs"));
     assert!(root.lines().any(|l| l.trim() == "#![forbid(unsafe_code)]"));
     for path in rust_sources(&src) {
-        let text = fs::read_to_string(&path).unwrap();
+        let text = read(&path);
         assert_eq!(violations(&text), [], "{}", path.display());
     }
 }
@@ -151,6 +157,17 @@ fn walk_returns_only_rust_sources() {
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(found, [dir.join("a.rs"), dir.join("sub/b.rs")]);
     assert_eq!(violations(&nested), [(1, "fs")]);
+}
+
+#[test]
+fn unreadable_source_is_reported_with_its_path() {
+    let name = format!("sdr-dsp-portable-unreadable-{}.rs", std::process::id());
+    let path = std::env::temp_dir().join(name);
+    fs::write(&path, b"\x00\x00\x00\x01Bud1\xff\xfe").unwrap();
+    let read = read_source(&path);
+    fs::remove_file(&path).unwrap();
+    let error = read.unwrap_err();
+    assert!(error.starts_with(&path.display().to_string()), "{error}");
 }
 
 #[test]
