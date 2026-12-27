@@ -1,5 +1,5 @@
 use sdr_dsp::PhyError;
-use sdr_proto::{decode_frame, AdsbDecoder, AdsbObservation};
+use sdr_proto::{crc24, decode_frame, AdsbDecoder, AdsbObservation};
 
 const FRAME: [u8; 14] = [
     0x8d, 0x48, 0x40, 0xd6, 0x20, 0x2c, 0xc3, 0x71, 0xc3, 0x2c, 0xe0, 0x57, 0x60, 0x98,
@@ -126,4 +126,32 @@ fn first_byte_manchester_error_resyncs_to_next_frame() {
         (samples.len(), Ok(Some(1)))
     );
     assert_eq!(output[0].icao, 0x0048_40d6);
+}
+
+#[test]
+fn rejects_formats_without_an_address_field() {
+    let rejected = Err(PhyError::InvalidParameter("downlink format"));
+    for df in (0u8..32).filter(|df| !matches!(df, 11 | 17 | 18)) {
+        let len = if df < 16 { 7 } else { 14 };
+        let mut frame = vec![0u8; len];
+        frame[..4].copy_from_slice(&[df << 3, 0xab, 0xcd, 0xef]);
+        let parity = crc24(&frame[..len - 3]).to_be_bytes();
+        frame[len - 3..].copy_from_slice(&parity[1..]);
+        assert_eq!(decode_frame(&frame), rejected, "format {df}");
+    }
+
+    let surveillance = [0x20, 0x12, 0x34, 0x56, 0xa3, 0x67, 0x51];
+    assert_eq!(decode_frame(&surveillance), rejected);
+
+    let mut damaged = surveillance;
+    damaged[6] = 0x50;
+    let computed = crc24(&damaged);
+    assert_eq!(computed, 0x00ff_f409);
+    assert_eq!(
+        decode_frame(&damaged),
+        Err(PhyError::CrcMismatch {
+            expected: 0x00a3_6750,
+            computed
+        })
+    );
 }
