@@ -113,3 +113,14 @@ fn rician_gains_match_the_line_of_sight_and_scatter_model() {
     assert!(later_re.0.abs() < 0.02, "later mean re {}", later_re.0);
     assert!(later_im.0.abs() < 0.02, "later mean im {}", later_im.0);
 }
+
+#[test]
+fn rician_gain_limits_drop_the_mean_or_the_scatter() {
+    // The K = 0 mean has a standard error of 0.011, hence the wider bound.
+    let [[re, im], _] = gain_moments(0.0);
+    assert!(re.0.abs() < 0.04, "mean re {}", re.0);
+    assert!(im.0.abs() < 0.04, "mean im {}", im.0);
+
+    let [[re, im], _] = gain_moments(f32::INFINITY);
+    assert_eq!((re, im), ((1.0, 0.0), (0.0, 0.0)));
+}
