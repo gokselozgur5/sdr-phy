@@ -54,6 +54,15 @@ impl CompensatedSum {
     }
 }
 
+/// Converts a coarse estimate in cycles per sample to the radians per symbol
+/// that [`CostasLoop::seed_frequency`](crate::carrier::CostasLoop::seed_frequency)
+/// takes. Returns `None` for zero samples per symbol or a non-finite result.
+/// The value is not clamped to the loop's frequency limit.
+pub fn radians_per_symbol(cycles_per_sample: f64, samples_per_symbol: usize) -> Option<f64> {
+    let radians = cycles_per_sample * std::f64::consts::TAU * samples_per_symbol as f64;
+    (samples_per_symbol != 0 && radians.is_finite()).then_some(radians)
+}
+
 /// Estimates the signed frequency offset in cycles per sample from two
 /// consecutive, aligned copies of a preamble. Positive means increasing phase.
 /// For a period of N samples, the result is in [-1/(2N), 1/(2N)).
