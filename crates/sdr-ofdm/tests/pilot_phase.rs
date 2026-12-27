@@ -30,11 +30,12 @@ fn insufficient_support_keeps_phase_and_data() {
     let support = Err(PhyError::InvalidParameter("pilot support"));
     let mut tracker = PhaseTracker::default();
     tracker.update(&[ONE], &[J]).unwrap();
-    let data = [ONE, J];
-    assert_eq!(tracker.update(&[zero], &[ONE]), support);
-    assert_eq!(tracker.update(&[ONE, ONE], &[ONE, minus]), support);
+    let mut data = [ONE, J];
+    assert_eq!(tracker.correct(&[zero], &[ONE], &mut data), support);
+    let cancelled = tracker.correct(&[ONE, ONE], &[ONE, minus], &mut data);
+    assert_eq!(cancelled, support);
     assert_eq!(
-        tracker.update(&[ONE], &[]),
+        tracker.correct(&[ONE], &[], &mut data),
         Err(PhyError::InvalidParameter("pilot count"))
     );
     assert_eq!(tracker.phase(), FRAC_PI_2);
@@ -48,9 +49,9 @@ fn derotation_recovers_a_phase_sequence() {
     for angle in [0.1_f32, 0.2, 0.3] {
         let (sin, cos) = angle.sin_cos();
         let mut symbol = sent.map(|v| v * Iq32 { re: cos, im: sin });
-        let estimate = tracker.update(&sent, &symbol).unwrap();
+        let pilots = symbol;
+        let estimate = tracker.correct(&sent, &pilots, &mut symbol).unwrap();
         assert!((estimate - angle).abs() < 1e-5);
-        tracker.derotate(&mut symbol);
         for (got, want) in symbol.iter().zip(&sent) {
             assert!((got.re - want.re).abs() < 1e-5 && (got.im - want.im).abs() < 1e-5);
         }
