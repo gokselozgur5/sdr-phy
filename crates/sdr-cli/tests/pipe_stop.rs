@@ -199,3 +199,24 @@ fn close_finishes_a_failed_drain() {
     );
     assert_eq!(reader.offset(), 4);
 }
+
+fn five_records(limit: usize) -> PipeReader<Cursor<[u8; 10]>> {
+    let mut reader = PipeReader::new(Cursor::new([0; 10]), PipeFormat::Cu8);
+    reader.stop_after(limit);
+    reader
+}
+
+#[test]
+fn limit_is_reported_as_the_stop_reason() {
+    for limit in [2, 5] {
+        let mut reader = five_records(limit);
+        let mut output = [Iq32::default(); 8];
+        assert_eq!(reader.read(&mut output).expect("up to the limit"), limit);
+        for _ in 0..2 {
+            assert_eq!(
+                reader.close().expect("close"),
+                StopReason::RecordLimit { accepted: limit }
+            );
+        }
+    }
+}
