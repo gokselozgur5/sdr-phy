@@ -47,6 +47,12 @@ fn parity_of(frame: &[u8]) -> u32 {
 }
 
 /// Parses a complete 7-byte or 14-byte Mode S frame after CRC checks.
+///
+/// Only the downlink formats 11, 17 and 18 are published: they carry the
+/// aircraft address in octets 1 to 3 under a plain parity field. The other
+/// formats hold different fields there or overlay the address on the parity,
+/// so they are refused once the checksum has passed. This includes the
+/// all-zero frame, which has a zero remainder and format 0.
 pub fn decode_frame(frame: &[u8]) -> Result<AdsbObservation, PhyError> {
     if frame.len() != 7 && frame.len() != 14 {
         return Err(PhyError::InvalidParameter("frame length"));
