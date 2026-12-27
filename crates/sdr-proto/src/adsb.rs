@@ -152,19 +152,15 @@ impl AdsbDecoder {
     }
 
     fn try_frame(&mut self) -> Result<Option<AdsbObservation>, PhyError> {
-        if self.filled < PREAMBLE_SAMPLES {
-            return Ok(None);
-        }
-        match preamble_at(&self.buf[..self.filled]) {
-            Ok(false) => {
-                self.drop_prefix(1);
-                return Ok(None);
+        while self.filled >= PREAMBLE_SAMPLES {
+            match preamble_at(&self.buf[..self.filled]) {
+                Ok(true) => break,
+                Ok(false) => self.drop_prefix(1),
+                Err(err) => {
+                    self.drop_prefix(1);
+                    return Err(err);
+                }
             }
-            Err(err) => {
-                self.drop_prefix(1);
-                return Err(err);
-            }
-            Ok(true) => {}
         }
         if self.filled < PREAMBLE_SAMPLES + 16 {
             return Ok(None);
@@ -181,7 +177,7 @@ impl AdsbDecoder {
         }
         let mut frame = [0u8; 14];
         if let Err(err) = ppm_bytes(&self.buf[PREAMBLE_SAMPLES..], nbytes, &mut frame) {
-            self.drop_prefix(need);
+            self.drop_prefix(1);
             return Err(err);
         }
         match decode_frame(&frame[..nbytes]) {
@@ -190,13 +186,17 @@ impl AdsbDecoder {
                 Ok(Some(obs))
             }
             Err(err) => {
-                self.drop_prefix(need);
+                self.drop_prefix(1);
                 Err(err)
             }
         }
     }
 
     /// Consumes samples and writes at most one observation.
+    ///
+    /// A failed candidate costs one sample, so a frame that starts inside it
+    /// is still found. After an error call again, with an empty slice if the
+    /// input is used up, until the result is `Ok(None)`.
     pub fn feed(
         &mut self,
         input: &[f32],
