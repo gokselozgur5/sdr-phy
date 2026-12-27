@@ -84,24 +84,13 @@ impl Chirp {
         ChirpDemodulator::new(*self)?.demodulate(samples, scratch, output)
     }
 
-    /// Reports the strongest bin of exactly one window.
-    ///
-    /// `scratch` holds at least two windows of working samples. The window
-    /// requirements are those of [`Self::demodulate`].
+    /// Runs [`ChirpDemodulator::demodulate_peak`] with a plan built for this call.
     pub fn demodulate_peak(
         &self,
         window: &[Iq32],
         scratch: &mut [Iq32],
     ) -> Result<ChirpPeak, PhyError> {
-        if window.len() != self.chips {
-            return Err(PhyError::InvalidParameter("sample count"));
-        }
-        crate::llr::check_capacity(2 * self.chips, scratch.len())?;
-        check_window(window)?;
-        let (mixed, spectrum) = scratch[..2 * self.chips].split_at_mut(self.chips);
-        self.dechirp(window, mixed);
-        Fft::new(self.chips)?.process(mixed, spectrum)?;
-        Ok(report_peak(spectrum))
+        ChirpDemodulator::new(*self)?.demodulate_peak(window, scratch)
     }
 
     fn dechirp(&self, window: &[Iq32], mixed: &mut [Iq32]) {
@@ -174,6 +163,26 @@ impl ChirpDemodulator {
             *symbol = peak_bin(spectrum);
         }
         Ok(symbols)
+    }
+
+    /// Reports the strongest bin of exactly one window.
+    ///
+    /// `scratch` holds at least two windows of working samples. The window
+    /// requirements are those of [`Self::demodulate`].
+    pub fn demodulate_peak(
+        &mut self,
+        window: &[Iq32],
+        scratch: &mut [Iq32],
+    ) -> Result<ChirpPeak, PhyError> {
+        if window.len() != self.chirp.chips {
+            return Err(PhyError::InvalidParameter("sample count"));
+        }
+        crate::llr::check_capacity(2 * self.chirp.chips, scratch.len())?;
+        check_window(window)?;
+        let (mixed, spectrum) = scratch[..2 * self.chirp.chips].split_at_mut(self.chirp.chips);
+        self.chirp.dechirp(window, mixed);
+        self.fft.process(mixed, spectrum)?;
+        Ok(report_peak(spectrum))
     }
 }
 
