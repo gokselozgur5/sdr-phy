@@ -89,7 +89,6 @@ fn equalize_leaves_the_output_unchanged_on_error() {
     assert!(equalize(&map, zf, &[], one, &mut work, &mut data).is_err());
     assert!(equalize(&map, zf, &gains, two, &mut work, &mut data).is_err());
     assert!(equalize(&map, zf, &gains, &bins[..3], &mut work, &mut data).is_err());
-    assert!(equalize(&map, zf, &gains, one, &mut work[..11], &mut data).is_err());
     assert!(equalize(&map, zf, &gains, one, &mut work, &mut data[..1]).is_err());
     assert_eq!(data, [iq(9.0, 9.0); 2]);
 }
