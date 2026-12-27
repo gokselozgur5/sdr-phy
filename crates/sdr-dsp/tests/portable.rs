@@ -204,4 +204,18 @@ fn isolated_fixtures_are_classified() {
     assert_eq!(violations("// include!(\"x\");"), []);
     assert_eq!(violations("let keep = include != 0;"), []);
     assert_eq!(violations("let same = [path == 1];"), []);
+    let renamed = "use core::include as pull;";
+    assert_eq!(violations(renamed), [(1, "include")]);
+    let raw = "#[r#path = \"host.txt\"]\nmod host;";
+    assert_eq!(violations(raw), [(1, "path")]);
+    let conditional = "#[cfg_attr(all(), path = \"host.txt\")]\nmod host;";
+    assert_eq!(violations(conditional), [(1, "path")]);
+    let argument = "let text = format!(\"{path}\", path = 1);";
+    assert_eq!(violations(argument), []);
+    assert_eq!(violations("let size = include as f32;"), []);
+    let closed =
+        "#[cfg_attr(test, allow(dead_code))]\nfn f() { let t = format!(\"{path}\", path = 1); }";
+    assert_eq!(violations(closed), []);
+    let both = "#[cfg_attr(all(), r#path = \"host.txt\")]\nmod host;";
+    assert_eq!(violations(both), [(1, "path")]);
 }
