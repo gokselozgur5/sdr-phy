@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use sdr_dsp::PhyError;
+use sdr_dsp::{Iq32, PhyError};
 
 mod bins;
 mod phase;
@@ -54,6 +54,10 @@ impl CyclicPrefix {
     /// the prefix. Each symbol is then circularly delayed by `advance`, so bin
     /// `k` of an `n`-sample symbol is multiplied by `exp(-j*2*pi*k*advance/n)`.
     ///
+    /// The caller removes this ramp from the FFT output, with
+    /// [`CyclicPrefix::remove_early_ramp`], before reading the pilot bins for
+    /// [`estimate_pilots`]: [`equalize`] cannot interpolate across it.
+    ///
     /// Returns [`PhyError::InvalidParameter`] if `advance` exceeds the prefix.
     /// On error the output remains unchanged.
     pub fn remove_early<T: Copy>(
@@ -74,6 +78,35 @@ impl CyclicPrefix {
             symbol.copy_from_slice(&block[start..start + self.useful]);
         }
         Ok(len)
+    }
+
+    /// Multiply bin `b` of each symbol of `useful` bins by
+    /// `exp(j*2*pi*b*advance/useful)`, undoing the ramp of
+    /// [`CyclicPrefix::remove_early`]. With subcarrier `k` in bin
+    /// `k + useful / 2`, a factor common to all bins remains, `(-1)^advance` for
+    /// even `useful`, which the pilot estimate absorbs.
+    ///
+    /// Returns [`PhyError::InvalidParameter`] if `advance` exceeds the prefix or
+    /// the last symbol is partial. On error the bins remain unchanged.
+    pub fn remove_early_ramp(&self, advance: usize, bins: &mut [Iq32]) -> Result<(), PhyError> {
+        if advance > self.framed - self.useful {
+            return Err(PhyError::InvalidParameter("cyclic prefix advance"));
+        }
+        if !bins.len().is_multiple_of(self.useful) {
+            return Err(PhyError::InvalidParameter("incomplete block"));
+        }
+        for symbol in bins.chunks_exact_mut(self.useful) {
+            let mut index = 0;
+            for bin in symbol {
+                let angle = std::f64::consts::TAU * index as f64 / self.useful as f64;
+                let (sin, cos) = angle.sin_cos();
+                let (re, im) = (f64::from(bin.re), f64::from(bin.im));
+                bin.re = (re * cos - im * sin) as f32;
+                bin.im = (re * sin + im * cos) as f32;
+                index = (index + advance) % self.useful;
+            }
+        }
+        Ok(())
     }
 }
 
