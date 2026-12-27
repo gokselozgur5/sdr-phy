@@ -74,36 +74,14 @@ impl Chirp {
         Ok(required)
     }
 
-    /// Recovers one symbol per window by conjugate mixing and peak search.
-    ///
-    /// Equal peak powers resolve to the lower bin.
-    /// Windows must be complete, symbol aligned, finite and not all zero; each
-    /// is rescaled so its amplitude cannot overflow the transform. `scratch`
-    /// holds at least two windows of working samples, so no buffer is allocated
-    /// here. Errors leave `output` unchanged.
+    /// Runs [`ChirpDemodulator::demodulate`] with a plan built for this call.
     pub fn demodulate(
         &self,
         samples: &[Iq32],
         scratch: &mut [Iq32],
         output: &mut [u16],
     ) -> Result<usize, PhyError> {
-        if !samples.len().is_multiple_of(self.chips) {
-            return Err(PhyError::InvalidParameter("sample count"));
-        }
-        let symbols = samples.len() / self.chips;
-        crate::llr::check_capacity(symbols, output.len())?;
-        crate::llr::check_capacity(2 * self.chips, scratch.len())?;
-        for window in samples.chunks_exact(self.chips) {
-            check_window(window)?;
-        }
-        let (mixed, spectrum) = scratch[..2 * self.chips].split_at_mut(self.chips);
-        let mut fft = Fft::new(self.chips)?;
-        for (window, symbol) in samples.chunks_exact(self.chips).zip(output) {
-            self.dechirp(window, mixed);
-            fft.process(mixed, spectrum)?;
-            *symbol = peak_bin(spectrum);
-        }
-        Ok(symbols)
+        ChirpDemodulator::new(*self)?.demodulate(samples, scratch, output)
     }
 
     /// Reports the strongest bin of exactly one window.
@@ -149,6 +127,53 @@ impl Chirp {
                 im: sin as f32,
             };
         }
+    }
+}
+
+/// Chirp demodulator that owns the transform plan for one [`Chirp`].
+pub struct ChirpDemodulator {
+    chirp: Chirp,
+    fft: Fft,
+}
+
+impl ChirpDemodulator {
+    /// Builds the transform plan for windows of `chirp`.
+    pub fn new(chirp: Chirp) -> Result<Self, PhyError> {
+        Ok(Self {
+            chirp,
+            fft: Fft::new(chirp.chips)?,
+        })
+    }
+
+    /// Recovers one symbol per window by conjugate mixing and peak search.
+    ///
+    /// Equal peak powers resolve to the lower bin.
+    /// Windows must be complete, symbol aligned, finite and not all zero; each
+    /// is rescaled so its amplitude cannot overflow the transform. `scratch`
+    /// holds at least two windows of working samples, so no buffer is allocated
+    /// here. Errors leave `output` unchanged.
+    pub fn demodulate(
+        &mut self,
+        samples: &[Iq32],
+        scratch: &mut [Iq32],
+        output: &mut [u16],
+    ) -> Result<usize, PhyError> {
+        if !samples.len().is_multiple_of(self.chirp.chips) {
+            return Err(PhyError::InvalidParameter("sample count"));
+        }
+        let symbols = samples.len() / self.chirp.chips;
+        crate::llr::check_capacity(symbols, output.len())?;
+        crate::llr::check_capacity(2 * self.chirp.chips, scratch.len())?;
+        for window in samples.chunks_exact(self.chirp.chips) {
+            check_window(window)?;
+        }
+        let (mixed, spectrum) = scratch[..2 * self.chirp.chips].split_at_mut(self.chirp.chips);
+        for (window, symbol) in samples.chunks_exact(self.chirp.chips).zip(output) {
+            self.chirp.dechirp(window, mixed);
+            self.fft.process(mixed, spectrum)?;
+            *symbol = peak_bin(spectrum);
+        }
+        Ok(symbols)
     }
 }
 

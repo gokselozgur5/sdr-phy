@@ -8,7 +8,7 @@ mod packing;
 mod psk;
 mod qam;
 
-pub use chirp::{Chirp, ChirpPeak};
+pub use chirp::{Chirp, ChirpDemodulator, ChirpPeak};
 pub use evm::{EvmReport, RegionEvm};
 pub use packing::map_packed_bits;
 pub use psk::Psk;
