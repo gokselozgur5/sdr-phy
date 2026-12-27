@@ -329,9 +329,9 @@ pub fn measure_awgn_chunk(
     measure_chunk(modulation, bits_rng, channel, noise_var, chunk_bits)
 }
 
-/// Takes the minimum in `u64` so that the cast cannot truncate.
-fn chunk_len(remaining: u64, cap: usize) -> usize {
-    remaining.min(cap as u64) as usize
+/// Returns the smaller of `remaining` and `cap`; a count too large for `T` yields `cap`.
+fn chunk_len<T: TryFrom<u64> + Ord + Copy>(remaining: u64, cap: T) -> T {
+    T::try_from(remaining).map_or(cap, |left| left.min(cap))
 }
 
 /// Measures one seeded AWGN point and stops at the bit or error limit.
