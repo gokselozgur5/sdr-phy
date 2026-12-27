@@ -1,5 +1,6 @@
 use sdr_channel::noise::AwgnChannel;
 use sdr_channel::random::RandomSource;
+use sdr_cli::ber::{measure_awgn_chunk, open_point, BerError, Modulation};
 use sdr_dsp::{DspBlock, Iq32};
 use sdr_mod::Psk;
 use std::process::Command;
@@ -170,4 +171,19 @@ fn varied_chunk_size_reports_the_first_differing_sample_or_sweep_point() {
     if let Some(byte) = first_mismatch(&rebuilt, &cli) {
         panic!("canonical curve first differing byte {byte}");
     }
+}
+
+#[test]
+fn oversize_chunk_is_an_error() {
+    let refused = Err(BerError::InvalidParameter("chunk_bits"));
+    let run = |modulation, chunk_bits| {
+        let (mut bits, mut channel, variance) = open_point(SEED, modulation, 6.0).expect("point");
+        let result = measure_awgn_chunk(modulation, &mut bits, &mut channel, variance, chunk_bits);
+        (result, bits.next_u64())
+    };
+    assert_eq!(run(Modulation::Qam16, 129).0, refused);
+    let (result, next) = run(Modulation::Bpsk, 33);
+    assert_eq!(result, refused);
+    assert_eq!(next, RandomSource::new(SEED).next_u64());
+    assert!(run(Modulation::Qam16, 128).0.is_ok());
 }
