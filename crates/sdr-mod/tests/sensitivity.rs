@@ -96,3 +96,10 @@ fn harness_reports_errors_when_noise_is_20_db_stronger() {
     let (errors, _) = packet_errors(7, -27.5, 300);
     assert!(errors > 0, "noise did not reach the demodulator");
 }
+
+#[test]
+fn sf12_meets_one_percent_packet_errors_at_minus_20_db() {
+    let (errors, power) = packet_errors(12, -20.0, 300);
+    assert!((power / 100.0 - 1.0).abs() < 0.05, "noise power {power}");
+    assert!(errors < 3, "{errors}/300 packet errors");
+}
