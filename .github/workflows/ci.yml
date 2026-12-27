@@ -30,7 +30,9 @@ jobs:
       - name: Build API documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo +stable doc --locked --workspace --no-deps
+        run: |
+          cargo +stable doc --locked --workspace --no-deps
+          cargo +stable doc --locked -p sdr-viz --features webgpu --no-deps
       - name: Test workspace
         run: cargo +stable test --locked --workspace
       - name: Test release workspace
