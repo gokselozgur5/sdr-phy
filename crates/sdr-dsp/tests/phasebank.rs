@@ -37,3 +37,28 @@ fn keeps_phase_zero_and_tap_order_across_chunks() {
         assert_eq!(decimate(&mut decimator, chunks), expected);
     }
 }
+
+/// Integer-valued samples and taps keep every f32 sum exact.
+fn workload() -> ([f32; 16], [Iq32; 64]) {
+    let taps = std::array::from_fn(|index| (index % 7) as f32 - 3.0);
+    let input = std::array::from_fn(|index| Iq32 {
+        re: (index * 3 % 17) as f32 - 8.0,
+        im: (index * 7 % 19) as f32 - 9.0,
+    });
+    (taps, input)
+}
+
+/// Models the multiply counts; the decimator exposes no counter.
+#[test]
+fn matches_direct_filtering_with_fewer_modeled_multiplies() {
+    let (taps, input) = workload();
+    for (factor, expected) in [(2, 512), (4, 256), (8, 128)] {
+        let mut decimator = Decimator::new(&taps, factor).unwrap();
+        let outputs = decimate(&mut decimator, &[&input]);
+        assert_eq!(outputs, direct(&input, &taps, factor));
+        let full = taps.len() * input.len();
+        let polyphase = taps.len() * outputs.len();
+        assert_eq!((full, polyphase), (1024, expected));
+        println!("factor {factor}: modeled multiplies direct {full}, polyphase {polyphase}");
+    }
+}
