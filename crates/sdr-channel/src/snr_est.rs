@@ -35,6 +35,12 @@ pub struct SampleSnr {
 }
 
 /// Separates mean signal and residual power on `[start, start + len)`.
+///
+/// Every difference between `observed` and `reference` counts as noise,
+/// including a gain or phase offset.
+///
+/// With complex Gaussian noise the expected linear ratio over `N > 1` samples
+/// is `N / (N - 1)` times the true ratio (0.58 dB at `N = 8`).
 pub fn measure_sample_snr(
     reference: &[Iq32],
     observed: &[Iq32],
