@@ -1,9 +1,51 @@
 use sdr_cli::pipe::{PipeError, PipeFormat, PipeReader, StopReason};
 use sdr_dsp::Iq32;
-use std::io::Cursor;
+use std::io::{self, Cursor, Read};
 
 fn cu8_records(pairs: &[(u8, u8)]) -> Vec<u8> {
     pairs.iter().flat_map(|&(i, q)| [i, q]).collect()
+}
+
+/// Fills every buffer and fails after 64 calls, like a source that never ends.
+struct Endless {
+    calls: usize,
+}
+
+impl Read for Endless {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.calls += 1;
+        if self.calls > 64 {
+            return Err(io::Error::other("read budget exhausted"));
+        }
+        buf.fill(0);
+        Ok(buf.len())
+    }
+}
+
+#[test]
+fn close_after_a_limit_does_not_drain_the_source() {
+    let mut reader = PipeReader::new(Endless { calls: 0 }, PipeFormat::Cu8);
+    reader.stop_after(1);
+    let mut slot = [Iq32::default(); 1];
+    assert_eq!(reader.read(&mut slot).expect("first record"), 1);
+    assert_eq!(
+        reader.close().expect("close reads nothing"),
+        StopReason::EndOfStream { accepted: 1 }
+    );
+    assert_eq!(reader.offset(), 2);
+}
+
+#[test]
+fn close_after_cancel_does_not_drain_the_source() {
+    let mut reader = PipeReader::new(Endless { calls: 0 }, PipeFormat::Cu8);
+    let mut slot = [Iq32::default(); 1];
+    assert_eq!(reader.read(&mut slot).expect("first record"), 1);
+    reader.cancel();
+    assert_eq!(
+        reader.close().expect("close reads nothing"),
+        StopReason::Cancelled { accepted: 1 }
+    );
+    assert_eq!(reader.offset(), 2);
 }
 
 #[test]
