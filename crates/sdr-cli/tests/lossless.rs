@@ -1,6 +1,8 @@
 //! Sample conservation from a byte source through `PipeReader` and `IqRing`.
 
-use sdr_dsp::Iq32;
+use sdr_cli::pipe::{PipeFormat, PipeReader};
+use sdr_dsp::{Iq32, IqRing};
+use std::io::Read;
 
 /// Stored burst sample `n`, exactly representable after `Cs16Le` decoding.
 fn sample(n: usize) -> Iq32 {
@@ -9,6 +11,38 @@ fn sample(n: usize) -> Iq32 {
         re: value,
         im: -value,
     }
+}
+
+fn encode(total: usize) -> Vec<u8> {
+    (0..total as i16)
+        .flat_map(|n| [n.to_le_bytes(), (-n).to_le_bytes()].concat())
+        .collect()
+}
+
+/// Offers `offers[i]` samples, then takes `takes[i]`, cycling both schedules.
+fn run<R: Read>(
+    source: R,
+    total: usize,
+    ring: &IqRing,
+    offers: &[usize],
+    takes: &[usize],
+) -> Vec<Iq32> {
+    let mut reader = PipeReader::new(source, PipeFormat::Cs16Le);
+    let mut seen = Vec::new();
+    for step in 0..4 * total {
+        let mut chunk = vec![sample(0); offers[step % offers.len()]];
+        let read = reader.read(&mut chunk).unwrap();
+        ring.push(&chunk[..read]);
+        let mut out = vec![sample(0); takes[step % takes.len()]];
+        let taken = ring.pop(&mut out);
+        seen.extend_from_slice(&out[..taken]);
+    }
+    let mut out = vec![sample(0); ring.capacity()];
+    let taken = ring.pop(&mut out);
+    seen.extend_from_slice(&out[..taken]);
+    assert_eq!(reader.accepted(), total);
+    assert_eq!(reader.offset(), 4 * total as u64);
+    seen
 }
 
 /// First position that is missing, out of order, duplicated or surplus.
@@ -23,4 +57,14 @@ fn check_reports_loss_duplication_and_surplus() {
     assert_eq!(first_bad(&burst(&[0, 1, 2, 3, 4]), 6), Some(5));
     assert_eq!(first_bad(&burst(&[0, 1, 2, 3, 4, 3, 4, 5]), 6), Some(5));
     assert_eq!(first_bad(&burst(&[0, 1, 2, 3, 4, 5, 5]), 6), Some(6));
+}
+
+#[test]
+fn refused_offer_is_delivered_exactly_once() {
+    let ring = IqRing::new(4).unwrap();
+    let bytes = encode(6);
+    let seen = run(bytes.as_slice(), 6, &ring, &[3], &[1]);
+    assert!(ring.rejected() > 0, "ring never refused input");
+    assert_eq!(first_bad(&seen, 6), None, "first failing index");
+    assert_eq!(ring.accepted(), 6);
 }
