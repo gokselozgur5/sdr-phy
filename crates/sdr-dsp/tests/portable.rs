@@ -102,7 +102,12 @@ fn in_root_group(code: &[(usize, &str)], at: usize) -> bool {
             "{" if closed == 0 => {
                 let back = |n: usize| i.checked_sub(n).map(|p| code[p].1);
                 // A group nested directly in a group is judged by the enclosing one.
-                if !matches!(back(1), Some("{" | ",")) {
+                let opened = if back(1) == Some("::") {
+                    back(2)
+                } else {
+                    back(1)
+                };
+                if !matches!(opened, Some("{" | ",")) {
                     return back(1) == Some("use")
                         || [back(2), back(1)] == [Some("use"), Some("::")];
                 }
