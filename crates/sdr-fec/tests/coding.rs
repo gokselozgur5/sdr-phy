@@ -99,8 +99,8 @@ fn noise_sigma(eb_n0_db: f64) -> f64 {
 fn quantized_llr(bit: u8, noise: f64, sigma: f64) -> i8 {
     let received = (2.0 * f64::from(bit) - 1.0) + sigma * noise;
     let llr = 2.0 * received / sigma.powi(2);
-    // Four quantizer steps per unit LLR, with symmetric saturation.
-    (4.0 * llr).round().clamp(-127.0, 127.0) as i8
+    // Modem likelihoods are positive for zero, so negate for the product quantizer.
+    sdr_fec::quantize_likelihood(-llr as f32).unwrap()
 }
 
 fn transmit(coded: [u8; CODED_BITS], sigma: f64, samples: &mut Samples) -> [i8; CODED_BITS] {
