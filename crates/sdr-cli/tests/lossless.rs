@@ -29,10 +29,18 @@ fn run<R: Read>(
 ) -> Vec<Iq32> {
     let mut reader = PipeReader::new(source, PipeFormat::Cs16Le);
     let mut seen = Vec::new();
-    for step in 0..4 * total {
-        let mut chunk = vec![sample(0); offers[step % offers.len()]];
-        let read = reader.read(&mut chunk).unwrap();
-        ring.push(&chunk[..read]);
+    let mut held = Vec::new();
+    for step in 0.. {
+        if held.is_empty() {
+            held.resize(offers[step % offers.len()], sample(0));
+            let read = reader.read(&mut held).unwrap();
+            held.truncate(read);
+            if read == 0 {
+                break;
+            }
+        }
+        let accepted = ring.push(&held);
+        held.drain(..accepted);
         let mut out = vec![sample(0); takes[step % takes.len()]];
         let taken = ring.pop(&mut out);
         seen.extend_from_slice(&out[..taken]);
