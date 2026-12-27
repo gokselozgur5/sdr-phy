@@ -8,5 +8,9 @@
 *.cu8
 *.wav
 
+# Test and example fixtures stay trackable
+!crates/*/examples/data/**
+!crates/*/tests/data/**
+
 # OS metadata
 .DS_Store
