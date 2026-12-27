@@ -69,7 +69,8 @@ fn matches_direct_filtering_with_fewer_modeled_multiplies() {
 }
 
 const SAMPLES: usize = 101;
-const PASSES: usize = 1000;
+// Unoptimized rates are not meaningful, so debug runs stay short.
+const PASSES: usize = if cfg!(debug_assertions) { 10 } else { 1000 };
 
 /// Times `pass` repeatedly and returns the sorted input rates in Msample/s.
 fn rates(inputs: usize, mut pass: impl FnMut()) -> [f64; SAMPLES] {
