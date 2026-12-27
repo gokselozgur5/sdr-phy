@@ -84,6 +84,7 @@ fn decode_record(format: PipeFormat, bytes: &[u8]) -> Iq32 {
 }
 
 /// Reads complete IQ records from a local byte source.
+#[derive(Debug)]
 pub struct PipeReader<R> {
     source: R,
     format: PipeFormat,

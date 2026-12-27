@@ -62,6 +62,7 @@ pub fn decode_cu8_pairs(bytes: &[u8], output: &mut [Iq32]) -> Result<usize, IqFi
 }
 
 /// Reads an interleaved cu8 IQ file in bounded byte chunks.
+#[derive(Debug)]
 pub struct IqFileReader {
     file: File,
     buffer: Vec<u8>,
