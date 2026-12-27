@@ -104,8 +104,9 @@ fn slice_level(sample: f32) -> Result<bool, PhyError> {
 /// Frames are expected in link order (ITU-R M.1371-5, Annex 2, 3.3.7): the
 /// first field bit of each octet is its bit 7, and octets are sent low bit
 /// first. The CRC covers the octets as sent.
-/// A frame rejected at its closing flag does not hide a frame that starts at
-/// the same flag.
+/// A frame that fails the checksum or the octet alignment does not hide a frame
+/// that starts at its closing flag. A frame that passes the checksum does, even
+/// when its message is not supported.
 pub struct AisDecoder {
     hdlc: HdlcDecoder,
     previous: Option<bool>,
