@@ -369,4 +369,13 @@ fn isolated_fixtures_are_classified() {
         let expected: &[(usize, &str)] = &expected;
         assert_eq!(violations(source), expected, "{source}");
     }
+    for (source, expected) in [
+        ("use {{std as host}};", vec![(1, "std")]),
+        ("use {core::fmt, {std as host}};", vec![(1, "std")]),
+        ("use {core::{{std as other}}};", vec![]),
+        ("fn f() { g(a, {std as f32}); }", vec![]),
+    ] {
+        let expected: &[(usize, &str)] = &expected;
+        assert_eq!(violations(source), expected, "{source}");
+    }
 }
