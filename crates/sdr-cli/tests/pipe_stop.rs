@@ -143,3 +143,41 @@ fn a_flag_set_during_a_read_keeps_the_records_already_written() {
     );
     assert_eq!(reader.offset(), 2);
 }
+
+/// Yields one byte, then one interrupted call, then the rest of two records.
+struct FailsOnce {
+    calls: usize,
+    rest: Cursor<[u8; 3]>,
+}
+
+impl Read for FailsOnce {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.calls += 1;
+        match self.calls {
+            1 => (&[0u8][..]).read(buf),
+            2 => Err(io::ErrorKind::Interrupted.into()),
+            _ => self.rest.read(buf),
+        }
+    }
+}
+
+#[test]
+fn a_failed_drain_never_yields_misaligned_samples() {
+    let source = FailsOnce {
+        calls: 0,
+        rest: Cursor::new([255, 0, 255]),
+    };
+    let mut reader = PipeReader::new(source, PipeFormat::Cu8);
+    match reader.drain() {
+        Err(PipeError::Io(error)) => assert_eq!(error.kind(), io::ErrorKind::Interrupted),
+        other => panic!("expected the interrupted error, got {other:?}"),
+    }
+    let mut output = [Iq32::default(); 4];
+    assert_eq!(reader.read(&mut output).expect("read after drain"), 0);
+    reader.drain().expect("second drain");
+    assert_eq!(reader.offset(), 4);
+    assert_eq!(
+        reader.close().expect("close"),
+        StopReason::EndOfStream { accepted: 0 }
+    );
+}
