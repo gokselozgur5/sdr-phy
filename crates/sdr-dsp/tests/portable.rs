@@ -134,14 +134,23 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         if (name == "include" && (invoked || renamed)) || attribute || variable {
             found.push((line, name));
         }
+        // `use std as host` has no `::` after `std`, so it is judged before the path walk.
+        let rooted = matches!(previous, Some("use" | "crate"))
+            || (previous == Some("::") && i.checked_sub(2).map(|p| code[p].1) == Some("use"));
+        if name == "std" && after(1) == Some("as") && rooted {
+            found.push((line, name));
+        }
         if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
             continue;
         }
         // A direct path names one module; a group names one after `{` or `,`.
         let (mut depth, mut previous) = (0, "::");
-        for &(line, next) in &code[i + 2..] {
+        for (j, &(line, next)) in code.iter().enumerate().skip(i + 2) {
             let head = previous == "::" && depth == 0;
-            if (head || (depth == 1 && matches!(previous, "{" | ","))) && banned(next) {
+            // A glob brings every module in, and `self as` renames `std` itself.
+            let aliased = next == "self" && code.get(j + 1).is_some_and(|t| t.1 == "as");
+            let refused = banned(next) || next == "*" || aliased;
+            if (head || (depth == 1 && matches!(previous, "{" | ","))) && refused {
                 found.push((line, next));
             }
             depth += i32::from(next == "{") - i32::from(next == "}");
