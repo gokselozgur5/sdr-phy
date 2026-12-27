@@ -137,6 +137,7 @@ pub struct WavReader {
     consumed: usize,
     remaining: u32,
     offset: u64,
+    deferred: Option<WavError>,
 }
 
 impl WavReader {
@@ -155,6 +156,7 @@ impl WavReader {
             consumed: 0,
             remaining: data_bytes,
             offset: data_offset,
+            deferred: None,
         })
     }
 
@@ -165,6 +167,11 @@ impl WavReader {
 
     /// Reads up to `count` samples into `output`.
     ///
+    /// An `Err` means that this call wrote no frame.
+    /// A failure after at least one frame returns `Ok` with the count, and the
+    /// next call returns the error.
+    /// Only `Ok(0)` for a non-zero `count` is the end of the data chunk, and a
+    /// count below `count` is not.
     /// A short output leaves the file position and decoder state unchanged.
     pub fn read(&mut self, count: usize, output: &mut [Iq32]) -> Result<usize, WavError> {
         if count == 0 {
@@ -176,14 +183,22 @@ impl WavReader {
                 provided: output.len(),
             });
         }
+        if let Some(error) = self.deferred.take() {
+            return Err(error);
+        }
         let mut written = 0;
         while written < count {
-            match self.next_sample()? {
-                Some(sample) => {
+            match self.next_sample() {
+                Ok(Some(sample)) => {
                     output[written] = sample;
                     written += 1;
                 }
-                None => break,
+                Ok(None) => break,
+                Err(error) if written == 0 => return Err(error),
+                Err(error) => {
+                    self.deferred = Some(error);
+                    break;
+                }
             }
         }
         Ok(written)
