@@ -5,8 +5,10 @@
 use sdr_dsp::PhyError;
 
 mod bins;
+mod phase;
 mod pilots;
 pub use bins::ResourceMap;
+pub use phase::PhaseTracker;
 pub use pilots::{equalize, estimate_pilots, Equalizer};
 
 const BAD_LENGTH: PhyError = PhyError::InvalidParameter("cyclic prefix length");
