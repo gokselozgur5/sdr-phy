@@ -149,3 +149,29 @@ fn short_output_preserves_wav_stream_state() {
     );
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn reports_frames_before_truncated_chunk() {
+    let path = write_fixture("cut", &stereo_pcm(&[(1, -1), (2, -2)]));
+    let mut reader = WavReader::open(&path, 8).expect("open fixture");
+    let start = reader.offset();
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("reopen");
+    file.set_len(start + 4).expect("cut fixture");
+    let sentinel = Iq32 { re: 9.0, im: 9.0 };
+    let mut output = [sentinel; 2];
+
+    assert_eq!(reader.read(2, &mut output).expect("partial read"), 1);
+    let first = Iq32 {
+        re: 1.0 / 32768.0,
+        im: -1.0 / 32768.0,
+    };
+    assert_eq!(output, [first, sentinel]);
+    match reader.read(1, &mut output[1..]) {
+        Err(WavError::TruncatedChunk { offset }) => assert_eq!(offset, start + 4),
+        other => panic!("expected truncated chunk, got {other:?}"),
+    }
+    let _ = fs::remove_file(path);
+}
