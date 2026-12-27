@@ -521,3 +521,14 @@ pub fn run_cli(args: &[&str]) -> Result<Vec<u8>, BerError> {
         .map(|row| format_target_report(row, target));
     Ok(report.collect::<String>().into_bytes())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::chunk_len;
+
+    #[test]
+    fn chunk_bits_survive_large_remaining_counts() {
+        assert_eq!(chunk_len(1 << 32, 32), 32);
+        assert_eq!(chunk_len(6, 32), 6);
+    }
+}
