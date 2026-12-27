@@ -162,7 +162,9 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         let rooted = matches!(previous, Some("use" | "crate"))
             || (previous == Some("::") && i.checked_sub(2).map(|p| code[p].1) == Some("use"));
         // The walk back to a root group runs only here, so the scan stays linear.
-        let grouped = || matches!(previous, Some("{" | ",")) && in_root_group(&code, i);
+        let start = if previous == Some("::") { i - 1 } else { i };
+        let opened = start.checked_sub(1).map(|p| code[p].1);
+        let grouped = || matches!(opened, Some("{" | ",")) && in_root_group(&code, start);
         if name == "std" && after(1) == Some("as") && (rooted || grouped()) {
             found.push((line, name));
         }
