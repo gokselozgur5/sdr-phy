@@ -382,4 +382,11 @@ fn isolated_fixtures_are_classified() {
         let expected: &[(usize, &str)] = &expected;
         assert_eq!(violations(source), expected, "{source}");
     }
+    for (source, expected) in [
+        ("fn f<'a>(x: &'a u8) -> impl Sized + use<'a> { x } macro_rules! m { ($x:expr) => { $x as f32 } }", vec![]),
+        ("fn f<'a>(x: &'a u8) -> impl Sized + use<'a> { x } use core::include as pull;", vec![(1, "include")]),
+    ] {
+        let expected: &[(usize, &str)] = &expected;
+        assert_eq!(violations(source), expected, "{source}");
+    }
 }
