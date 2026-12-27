@@ -46,6 +46,9 @@ pub fn rs_syndromes(word: &[u8]) -> Result<[u8; RS_2T], PhyError> {
 ///
 /// The locator is the product of (1 + X_j x) with X_j = alpha^(11 * (254 - j))
 /// for each wrong byte `j`. Returns its degree. Errors leave `locator` untouched.
+///
+/// A damaged word is `UncorrectableFrame`; a wrong call is `InvalidParameter`
+/// or `BufferTooSmall`.
 pub fn rs_error_locator(word: &[u8], locator: &mut [u8]) -> Result<usize, PhyError> {
     let (terms, length, _) = locate(word)?;
     let required = length + 1;
@@ -62,6 +65,9 @@ pub fn rs_error_locator(word: &[u8], locator: &mut [u8]) -> Result<usize, PhyErr
 /// Writes the wrong byte indices of a codeword in ascending order.
 ///
 /// Returns their count. Errors leave `positions` untouched.
+///
+/// A damaged word is `UncorrectableFrame`; a wrong call is `InvalidParameter`
+/// or `BufferTooSmall`.
 pub fn rs_error_positions(word: &[u8], positions: &mut [usize]) -> Result<usize, PhyError> {
     let (_, count, found) = locate(word)?;
     if positions.len() < count {
@@ -78,6 +84,8 @@ pub fn rs_error_positions(word: &[u8], positions: &mut [usize]) -> Result<usize,
 ///
 /// Returns the count of corrected bytes. Syndromes are rechecked before the
 /// write, so errors leave `word` untouched.
+///
+/// A damaged word is `UncorrectableFrame`; a wrong call is `InvalidParameter`.
 pub fn rs_correct(word: &mut [u8]) -> Result<usize, PhyError> {
     let (terms, count, found) = locate(word)?;
     apply(word, &terms[..=count], &found[..count])?;
@@ -94,6 +102,8 @@ pub fn rs_correct(word: &mut [u8]) -> Result<usize, PhyError> {
 /// a valid codeword that differs from the one sent. This is likely from about 28
 /// erasures and certain at 32, where no parity is left. Check the payload with a
 /// CRC when the erasure list is long.
+///
+/// A rejected word is `UncorrectableFrame`; a wrong call is `InvalidParameter`.
 pub fn rs_correct_erasures(word: &mut [u8], erasures: &[usize]) -> Result<usize, PhyError> {
     let syndromes = rs_syndromes(word)?;
     let erased = erasures.len();
