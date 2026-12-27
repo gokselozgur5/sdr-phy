@@ -201,3 +201,17 @@ impl DspBlock for RealSpectrum {
 
     fn reset(&mut self) {}
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plan_stores_three_quarters_of_a_turn() {
+        for (len, count) in [(1, 0), (2, 0), (4, 3), (8, 6), (1024, 768)] {
+            for plan in [Fft::new(len), Fft::inverse(len)] {
+                assert_eq!(plan.unwrap().twiddles.len(), count);
+            }
+        }
+    }
+}
