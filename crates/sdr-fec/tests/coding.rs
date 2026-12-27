@@ -238,7 +238,25 @@ const FRAMES: usize = 768;
 const LIMIT_DB: f64 = 4.8;
 const MIN_GAIN_DB: f64 = 4.2;
 
-fn measure(eb_n0_db: f64) -> ErrorCounts {
+type Decoder = fn(&[i8; CODED_BITS], &mut [u8; FRAME_BITS]) -> Result<usize, sdr_dsp::PhyError>;
+
+fn decode_block(
+    soft: &[i8; CODED_BITS],
+    decoded: &mut [u8; FRAME_BITS],
+) -> Result<usize, sdr_dsp::PhyError> {
+    sdr_fec::decode_terminated(soft, CODED_BITS / 2, decoded)
+}
+
+fn decode_streaming(
+    soft: &[i8; CODED_BITS],
+    decoded: &mut [u8; FRAME_BITS],
+) -> Result<usize, sdr_dsp::PhyError> {
+    let mut decoder = sdr_fec::StreamingViterbi::new(96)?;
+    let written = decoder.push(soft, decoded)?;
+    Ok(written + decoder.flush(&mut decoded[written..])?)
+}
+
+fn measure(eb_n0_db: f64, decode: Decoder) -> ErrorCounts {
     let sigma = noise_sigma(eb_n0_db);
     let mut samples = Samples(SEED);
     let mut counts = ErrorCounts::default();
@@ -250,7 +268,7 @@ fn measure(eb_n0_db: f64) -> ErrorCounts {
         });
         let soft = transmit(coded, sigma, &mut samples);
         let mut decoded = [2; FRAME_BITS];
-        let written = sdr_fec::decode_terminated(&soft, CODED_BITS / 2, &mut decoded)
+        let written = decode(&soft, &mut decoded)
             .unwrap_or_else(|error| panic!("Decoding failed at {}: {error:?}", context()));
         assert_eq!(written, FRAME_BITS, "Decoded length at {}", context());
         counts.record(frame, &payload, &decoded);
@@ -258,9 +276,9 @@ fn measure(eb_n0_db: f64) -> ErrorCounts {
     counts
 }
 
-fn measure_and_report(eb_n0_db: f64) -> f64 {
+fn measure_and_report(eb_n0_db: f64, decode: Decoder) -> f64 {
     // Reuse the same seeded payload and noise draws at each SNR.
-    let counts = measure(eb_n0_db);
+    let counts = measure(eb_n0_db, decode);
     let bits = FRAMES * PAYLOAD_BITS;
     let ber = counts.bits as f64 / bits as f64;
     let fer = counts.frames as f64 / FRAMES as f64;
@@ -286,8 +304,8 @@ fn measure_and_report(eb_n0_db: f64) -> f64 {
 
 #[test]
 fn soft_viterbi_meets_payload_ber_and_gain_targets() {
-    measure_and_report(2.0);
-    let ber = measure_and_report(LIMIT_DB);
+    measure_and_report(2.0, decode_block);
+    let ber = measure_and_report(LIMIT_DB, decode_block);
     assert!(
         ber <= TARGET_BER,
         "Seed {SEED:#018x}: observed payload BER {ber:.3e} exceeds {TARGET_BER:.3e} at {LIMIT_DB} dB"
@@ -303,5 +321,14 @@ fn soft_viterbi_meets_payload_ber_and_gain_targets() {
         gain_db >= MIN_GAIN_DB,
         "Measured gain {gain_db:.4} dB is below the required {MIN_GAIN_DB} dB"
     );
-    measure_and_report(6.0);
+    measure_and_report(6.0, decode_block);
+}
+
+#[test]
+fn streaming_viterbi_meets_the_ber_target() {
+    let ber = measure_and_report(LIMIT_DB, decode_streaming);
+    assert!(
+        ber <= TARGET_BER,
+        "Seed {SEED:#018x}: streaming payload BER {ber:.3e} exceeds {TARGET_BER:.3e} at {LIMIT_DB} dB"
+    );
 }
