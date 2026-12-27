@@ -227,14 +227,30 @@ fn riff(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
 
 #[test]
 fn malformed_headers_are_rejected() {
-    use WavError::UnsupportedFormat as Unsupported;
+    use WavError::{TruncatedChunk, UnsupportedFormat as Unsupported};
     let fmt = fmt_payload(1, 16, 4);
     let (one, two) = ([1u8; 4], [2u8; 8]);
-    let rows = [(
-        "two-data",
-        riff(&[(b"fmt ", &fmt), (b"data", &one), (b"data", &two)]),
-        Unsupported("data"),
-    )];
+    let good = riff(&[(b"fmt ", &fmt), (b"data", &one)]);
+    let patched = |at: usize, new: &[u8]| {
+        let mut bytes = good.clone();
+        bytes[at..at + new.len()].copy_from_slice(new);
+        bytes
+    };
+    let cut = |offset| TruncatedChunk { offset };
+    let past_end = (good.len() as u32 - 7).to_le_bytes();
+    let mut rows = vec![
+        ("short-file", good[..11].to_vec(), cut(0)),
+        ("riff-tag", patched(0, b"RIFX"), Unsupported("container")),
+        ("wave-tag", patched(8, b"WAVX"), Unsupported("container")),
+        ("riff-small", patched(4, &3u32.to_le_bytes()), cut(0)),
+        ("riff-large", patched(4, &past_end), cut(0)),
+        ("chunk-past-end", patched(40, &8u32.to_le_bytes()), cut(36)),
+        (
+            "two-data",
+            riff(&[(b"fmt ", &fmt), (b"data", &one), (b"data", &two)]),
+            Unsupported("data"),
+        ),
+    ];
     for (name, bytes, expected) in rows {
         let error = open_error(name, &bytes);
         assert_eq!(format!("{error:?}"), format!("{expected:?}"), "{name}");
