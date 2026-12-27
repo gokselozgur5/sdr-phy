@@ -4,15 +4,18 @@ use std::time::Instant;
 
 /// Convolves every input (newest tap first, zero history), then keeps 0, D, 2D.
 fn direct(input: &[Iq32], taps: &[f32], factor: usize) -> Vec<Iq32> {
-    let full = (0..input.len()).map(|index| {
-        let mut sum = Iq32::default();
-        for (&tap, sample) in taps.iter().zip(input[..=index].iter().rev()) {
-            sum.re += tap * sample.re;
-            sum.im += tap * sample.im;
-        }
-        sum
-    });
-    full.step_by(factor).collect()
+    let full: Vec<Iq32> = (0..input.len())
+        .map(|index| {
+            let mut sum = Iq32::default();
+            for (&tap, sample) in taps.iter().zip(input[..=index].iter().rev()) {
+                sum.re += tap * sample.re;
+                sum.im += tap * sample.im;
+            }
+            sum
+        })
+        .collect();
+    // Materialized so optimized builds cannot drop the discarded convolutions.
+    black_box(full).into_iter().step_by(factor).collect()
 }
 
 fn decimate(decimator: &mut Decimator, chunks: &[&[Iq32]]) -> Vec<Iq32> {
