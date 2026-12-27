@@ -27,8 +27,8 @@ impl Slot {
     }
 }
 
-fn published_len(write: usize, read: usize, _capacity: usize) -> usize {
-    write.wrapping_sub(read)
+fn published_len(write: usize, read: usize, capacity: usize) -> usize {
+    write.wrapping_sub(read).min(capacity)
 }
 
 /// Fixed-capacity FIFO of IQ samples for one producer and one consumer.
@@ -72,8 +72,10 @@ impl IqRing {
     ///
     /// Unpublished grant writes are excluded. The value is in `0..=capacity`.
     pub fn occupancy(&self) -> usize {
-        let write = self.write.load(Ordering::Acquire);
+        // `read` goes first: the consumer releases it only after seeing `write`,
+        // so the later `write` load cannot be behind it.
         let read = self.read.load(Ordering::Acquire);
+        let write = self.write.load(Ordering::Acquire);
         published_len(write, read, self.capacity())
     }
 
