@@ -138,7 +138,8 @@ impl AisReassembler {
     /// Accepts one stored fragment and writes assembled payload bytes when complete.
     ///
     /// A part whose total differs from its group, or that differs from the stored
-    /// part of the same number, drops the group and starts a new one.
+    /// part of the same number, drops the group and starts a new one. So does a part whose tick is more than
+    /// `AIS_FRAGMENT_TTL` after the last stored part of the group.
     pub fn push(
         &mut self,
         fragment: &AisFragment,
@@ -177,6 +178,9 @@ impl AisReassembler {
         let index = group_index(fragment);
         let part_index = usize::from(fragment.number - 1);
         let slot = &mut self.groups[index];
+        if slot.occupied && fragment.tick.saturating_sub(slot.last_tick) > AIS_FRAGMENT_TTL {
+            *slot = GroupSlot::EMPTY;
+        }
         let contradicts = slot.total != fragment.total
             || slot.parts[part_index].is_some_and(|stored| !same_part(&stored, fragment));
         if slot.occupied && contradicts {
