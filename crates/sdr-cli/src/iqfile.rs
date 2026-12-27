@@ -69,6 +69,8 @@ pub struct IqFileReader {
     consumed: usize,
     offset: u64,
     eof: bool,
+    pending: Option<u8>,
+    deferred: Option<IqFileError>,
 }
 
 impl IqFileReader {
@@ -84,6 +86,8 @@ impl IqFileReader {
             consumed: 0,
             offset: 0,
             eof: false,
+            pending: None,
+            deferred: None,
         })
     }
 
@@ -93,6 +97,12 @@ impl IqFileReader {
     }
 
     /// Reads up to `count` samples into `output`.
+    ///
+    /// An `Err` means that this call wrote no sample. A failure after at least
+    /// one sample returns `Ok` with the count, and the next `read` returns the
+    /// error. An I/O error is returned once, and an incomplete pair is returned
+    /// by every later `read`. Only `Ok(0)` for a non-zero `count` is the end of
+    /// the file, and a count below `count` is not.
     ///
     /// A short output leaves the file position and decoder state unchanged.
     /// A leftover in-phase byte at end of file is rejected with its source
@@ -107,28 +117,46 @@ impl IqFileReader {
                 provided: output.len(),
             });
         }
+        if let Some(error) = self.deferred.take() {
+            return Err(error);
+        }
         let mut written = 0;
         while written < count {
-            match self.next_sample()? {
-                Some(sample) => {
+            match self.next_sample() {
+                Ok(Some(sample)) => {
                     output[written] = sample;
                     written += 1;
                 }
-                None => break,
+                Ok(None) => break,
+                Err(error) if written == 0 => return Err(error),
+                Err(error) => {
+                    self.deferred = Some(error);
+                    break;
+                }
             }
         }
         Ok(written)
     }
 
     fn next_sample(&mut self) -> Result<Option<Iq32>, IqFileError> {
-        let Some(re) = self.next_byte()? else {
-            return Ok(None);
+        let re = match self.pending {
+            Some(re) => re,
+            None => {
+                let Some(re) = self.next_byte()? else {
+                    return Ok(None);
+                };
+                self.pending = Some(re);
+                re
+            }
         };
         match self.next_byte()? {
-            Some(im) => Ok(Some(Iq32 {
-                re: decode_cu8(re),
-                im: decode_cu8(im),
-            })),
+            Some(im) => {
+                self.pending = None;
+                Ok(Some(Iq32 {
+                    re: decode_cu8(re),
+                    im: decode_cu8(im),
+                }))
+            }
             None => Err(IqFileError::IncompletePair {
                 offset: self.offset - 1,
             }),
