@@ -107,13 +107,13 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
     found
 }
 
-/// Returns the files under `src`, including those in nested directories.
+/// Returns the Rust sources under `src`, including those in nested directories.
 fn rust_sources(src: &Path) -> Vec<PathBuf> {
     let (mut pending, mut found) = (vec![src.to_path_buf()], Vec::new());
     while let Some(path) = pending.pop() {
         if path.is_dir() {
             pending.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
-        } else {
+        } else if path.extension().is_some_and(|e| e == "rs") {
             found.push(path);
         }
     }
