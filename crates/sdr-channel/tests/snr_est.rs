@@ -1,5 +1,5 @@
 use sdr_channel::snr_est::{measure_sample_snr, SnrRatio};
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 
 fn iq(re: f32, im: f32) -> Iq32 {
     Iq32 { re, im }
@@ -29,4 +29,32 @@ fn zero_noise_and_absent_reference_are_explicit() {
     assert_eq!(missing.signal_power, 0.0);
     assert_eq!(missing.residual_power, 1.0);
     assert_eq!(missing.ratio, SnrRatio::AbsentReference);
+}
+
+#[test]
+fn rejects_empty_and_out_of_range_windows() {
+    let samples = [iq(1.0, 0.0), iq(0.0, 1.0)];
+    for (start, len) in [(0, 0), (1, 2), (usize::MAX, 1)] {
+        assert_eq!(
+            measure_sample_snr(&samples, &samples, start, len),
+            Err(PhyError::InvalidParameter("interval"))
+        );
+    }
+}
+
+#[test]
+fn rejects_unequal_lengths() {
+    let samples = [iq(1.0, 0.0), iq(0.0, 1.0)];
+    assert_eq!(
+        measure_sample_snr(&samples, &samples[..1], 0, 1),
+        Err(PhyError::InvalidParameter("alignment"))
+    );
+}
+
+#[test]
+fn gain_offset_counts_as_noise() {
+    let reference = [iq(1.0, 0.0), iq(0.0, 1.0)];
+    let scaled = [iq(0.5, 0.0), iq(0.0, 0.5)];
+    let measured = measure_sample_snr(&reference, &scaled, 0, 2).unwrap();
+    assert_eq!(measured.ratio, SnrRatio::Finite(4.0));
 }
