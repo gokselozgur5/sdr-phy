@@ -2,7 +2,7 @@
 
 use sdr_cli::pipe::{PipeFormat, PipeReader};
 use sdr_dsp::{Iq32, IqRing};
-use std::io::Read;
+use std::io::{self, Read};
 
 /// Stored burst sample `n`, exactly representable after `Cs16Le` decoding.
 fn sample(n: usize) -> Iq32 {
@@ -17,6 +17,21 @@ fn encode(total: usize) -> Vec<u8> {
     (0..total as i16)
         .flat_map(|n| [n.to_le_bytes(), (-n).to_le_bytes()].concat())
         .collect()
+}
+
+/// Byte source that returns short reads, splitting records across calls.
+struct Uneven<'a> {
+    bytes: &'a [u8],
+    calls: usize,
+}
+
+impl Read for Uneven<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let step = [1, 3, 2, 4, 1][self.calls % 5];
+        self.calls += 1;
+        let limit = step.min(buf.len());
+        self.bytes.read(&mut buf[..limit])
+    }
 }
 
 /// Offers `offers[i]` samples, then takes `takes[i]`, cycling both schedules.
@@ -75,4 +90,20 @@ fn refused_offer_is_delivered_exactly_once() {
     assert!(ring.rejected() > 0, "ring never refused input");
     assert_eq!(first_bad(&seen, 6), None, "first failing index");
     assert_eq!(ring.accepted(), 6);
+}
+
+#[test]
+fn irregular_chunks_and_throttled_consumer_conserve_every_sample() {
+    const TOTAL: usize = 1000;
+    let ring = IqRing::new(7).unwrap();
+    let bytes = encode(TOTAL);
+    let source = Uneven {
+        bytes: &bytes,
+        calls: 0,
+    };
+    let seen = run(source, TOTAL, &ring, &[3, 11, 1, 5, 2], &[1, 4, 0, 2]);
+    assert!(ring.rejected() > 0, "ring never refused input");
+    assert_eq!(first_bad(&seen, TOTAL), None, "first failing index");
+    assert_eq!(seen.len(), TOTAL);
+    assert_eq!(ring.accepted(), TOTAL);
 }
