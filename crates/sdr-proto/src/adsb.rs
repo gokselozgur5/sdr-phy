@@ -9,6 +9,9 @@ const MAX_SAMPLES: usize = PREAMBLE_SAMPLES + 224;
 const DEFAULT_THRESHOLD: f32 = 0.5;
 
 /// Streaming 1090ES decoder with bounded pulse-window state.
+///
+/// The input is a linear magnitude. A sample at or above the pulse threshold
+/// is a pulse; half of the expected pulse level is a suitable threshold.
 pub struct AdsbDecoder {
     buf: [f32; MAX_SAMPLES],
     filled: usize,
@@ -161,6 +164,19 @@ impl AdsbDecoder {
             threshold: DEFAULT_THRESHOLD,
             pending: None,
         }
+    }
+
+    /// Starts empty with a caller-set pulse threshold, kept across `reset`.
+    ///
+    /// The threshold must be finite and above zero.
+    pub fn with_threshold(threshold: f32) -> Result<Self, PhyError> {
+        if !threshold.is_finite() || threshold <= 0.0 {
+            return Err(PhyError::InvalidParameter("threshold"));
+        }
+        Ok(Self {
+            threshold,
+            ..Self::new()
+        })
     }
 
     /// Drops buffered samples and any observation waiting for output.
