@@ -263,4 +263,25 @@ fn isolated_fixtures_are_classified() {
         let source = format!("macro_rules! m {{ ($i:ident) => {{ {harmless} }} }}");
         assert_eq!(violations(&source), []);
     }
+    for (source, name) in [
+        ("use std::*;", "*"),
+        ("use std::{io, *};", "*"),
+        ("use std as host;", "std"),
+        ("use ::std as host;", "std"),
+        ("extern crate std as host;", "std"),
+        ("use std::{self as host};", "self"),
+        ("use std::r#fs;", "fs"),
+        ("use std::{r#thread};", "thread"),
+    ] {
+        assert_eq!(violations(source), [(1, name)], "{source}");
+    }
+    for source in [
+        "use std::io::*;",
+        "use std::{io::{self as stdio}};",
+        "let x = stats::std as f32;",
+        "let a = std::f32::consts::PI * b;",
+        "use crate::stats::{mean, std as deviation};",
+    ] {
+        assert_eq!(violations(source), [], "{source}");
+    }
 }
