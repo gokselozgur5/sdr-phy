@@ -533,7 +533,7 @@ pub fn run_cli(args: &[&str]) -> Result<Vec<u8>, BerError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chunk_len, noise_seed};
+    use super::{chunk_len, measure_point, noise_seed, BerError, Modulation};
     use sdr_channel::random::RandomSource;
 
     #[test]
@@ -546,6 +546,14 @@ mod tests {
                 assert_ne!(word(noise), word(payload), "seed {seed}");
             }
         }
+    }
+
+    #[test]
+    fn point_limits_are_checked_on_direct_calls() {
+        let point = |bits, errors| measure_point(1, Modulation::Qpsk, 0.0, bits, errors);
+        assert_eq!(point(0, 1), Err(BerError::ImpossibleRange));
+        assert_eq!(point(2, 0), Err(BerError::ImpossibleRange));
+        assert_eq!(point(3, 1), Err(BerError::InvalidParameter("max_bits")));
     }
 
     #[test]
