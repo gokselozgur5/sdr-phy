@@ -277,6 +277,11 @@ fn malformed_headers_are_rejected() {
         bytes[4..8].copy_from_slice(&size.to_le_bytes());
         rows.push((name, bytes, cut(good.len() as u64)));
     }
+    let mut no_pad = good.clone();
+    no_pad.extend_from_slice(b"JUNK\x01\0\0\0\x01");
+    let size = (no_pad.len() - 8) as u32;
+    no_pad[4..8].copy_from_slice(&size.to_le_bytes());
+    rows.push(("no-final-pad", no_pad, cut(58)));
     for (name, bytes, expected) in rows {
         let error = open_error(name, &bytes);
         assert_eq!(format!("{error:?}"), format!("{expected:?}"), "{name}");
