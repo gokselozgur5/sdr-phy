@@ -52,3 +52,33 @@ fn rejects_non_finite_estimate() {
     let bins = iq([(0.0, 0.0), (f32::NAN, 0.0), (0.0, 0.0), (0.0, 0.0)]);
     assert_eq!(map.noise_variance(&bins), Ok(0.0));
 }
+
+#[test]
+fn excluded_bins_do_not_count() {
+    let map = ResourceMap::new(16, &[1, 2], &[3, 4]).unwrap();
+    let map = map.with_excluded(&[0]).unwrap();
+    let mut bins = [Iq32 { re: 0.0, im: 0.0 }; 16];
+    bins[0].re = 1.0;
+    assert_eq!(map.noise_variance(&bins), Ok(0.0));
+    // 121 over the 11 unused bins that are left.
+    bins[5].re = 11.0;
+    assert_eq!(map.noise_variance(&bins), Ok(11.0));
+}
+
+#[test]
+fn rejects_bad_excluded_bins() {
+    let map = ResourceMap::new(4, &[1], &[2]).unwrap();
+    // Out of range, repeated, also data, also pilot.
+    for excluded in [&[4][..], &[0, 0], &[1], &[2]] {
+        let got = map.with_excluded(excluded);
+        assert!(matches!(got, Err(PhyError::InvalidParameter(_))));
+    }
+}
+
+#[test]
+fn rejects_exclusion_of_every_unused_bin() {
+    let map = ResourceMap::new(4, &[1], &[2]).unwrap();
+    let map = map.with_excluded(&[0, 3]).unwrap();
+    let got = map.noise_variance(&[Iq32 { re: 1.0, im: 0.0 }; 4]);
+    assert!(matches!(got, Err(PhyError::InvalidParameter(_))));
+}
