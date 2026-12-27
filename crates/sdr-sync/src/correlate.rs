@@ -3,10 +3,15 @@
 use sdr_dsp::Iq32;
 
 fn finish(real: f64, imag: f64, energy: f64, reference_energy: f64) -> f64 {
-    if energy == 0.0 {
+    let usable = |value: f64| value.is_finite() && value > 0.0;
+    if !usable(reference_energy) || !usable(energy) {
         return 0.0;
     }
-    (real.hypot(imag) / (reference_energy * energy).sqrt()).min(1.0)
+    let ratio = real.hypot(imag) / (reference_energy * energy).sqrt();
+    if !ratio.is_finite() {
+        return 0.0;
+    }
+    ratio.min(1.0)
 }
 
 fn accumulate(reference: Iq32, sample: Iq32, real: &mut f64, imag: &mut f64, energy: &mut f64) {
