@@ -41,3 +41,32 @@ fn a_cut_before_the_first_frame_fails_on_every_call() {
     assert_eq!(output[0], sentinel);
     fs::remove_file(path).expect("remove fixture");
 }
+
+#[test]
+fn an_owed_error_waits_for_a_call_that_can_take_frames() {
+    let (mut reader, start, path) = open_then_cut("owed", 1);
+    let sentinel = Iq32 { re: 7.0, im: -7.0 };
+    let mut output = [sentinel; 2];
+
+    assert_eq!(reader.read(2, &mut output).expect("first frame"), 1);
+    let first = Iq32 {
+        re: 1.0 / 32768.0,
+        im: -1.0 / 32768.0,
+    };
+    assert_eq!(output[0], first);
+    assert_eq!(reader.read(0, &mut []).expect("zero count"), 0);
+    match reader.read(2, &mut output[1..]) {
+        Err(WavError::BufferTooSmall { required, provided }) => {
+            assert_eq!((required, provided), (2, 1));
+        }
+        other => panic!("expected short output, got {other:?}"),
+    }
+    for call in 4..=5 {
+        match reader.read(1, &mut output[1..]) {
+            Err(WavError::TruncatedChunk { offset }) => assert_eq!(offset, start + 4),
+            other => panic!("call {call}: expected truncated chunk, got {other:?}"),
+        }
+    }
+    assert_eq!(output[1], sentinel);
+    fs::remove_file(path).expect("remove fixture");
+}
