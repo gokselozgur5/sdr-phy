@@ -177,6 +177,9 @@ impl WavReader {
     /// Only `Ok(0)` for a non-zero `count` is the end of the data chunk, and a
     /// count below `count` is not.
     /// A short output leaves the file position and decoder state unchanged.
+    /// A half-read frame is kept, and a later call continues it.
+    /// An I/O error is returned once, and a truncated chunk is returned by
+    /// every later call while the file stays short.
     pub fn read(&mut self, count: usize, output: &mut [Iq32]) -> Result<usize, WavError> {
         if count == 0 {
             return Ok(0);
