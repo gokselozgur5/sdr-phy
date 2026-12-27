@@ -292,6 +292,7 @@ fn finish_keeps_an_observation_that_does_not_fit() {
     assert_eq!(decoder.finish(&mut []), small);
     assert_eq!(decoder.finish(&mut []), small);
     assert_eq!(decoder.finish(&mut output), Ok(Some(1)));
+    assert_eq!(output[0].downlink_format, 11);
     assert_eq!(output[0].icao, 0x0048_40d6);
     assert_eq!(decoder.finish(&mut output), Ok(None));
 
@@ -300,6 +301,7 @@ fn finish_keeps_an_observation_that_does_not_fit() {
     let mut output = [decode_frame(&FRAME).unwrap()];
     assert_eq!(decoder.feed(&input, &mut []), (input.len(), small));
     assert_eq!(decoder.finish(&mut output), Ok(Some(1)));
+    assert_eq!(output[0].downlink_format, 11);
     assert_eq!(output[0].icao, 0x0048_40d6);
     assert_eq!(decoder.finish(&mut output), Ok(None));
 }
