@@ -39,6 +39,7 @@ Quantitative signal-processing acceptance thresholds and continuous verification
 | CI Gate | Enforcement Command / Mechanism | Blocking Threshold |
 | :--- | :--- | :--- |
 | Formatting & Lints | `cargo fmt --all -- --check` & `cargo clippy --workspace --all-targets -- -D warnings` | Zero formatting diffs and zero compiler or Clippy warnings. |
+| API Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` & `RUSTDOCFLAGS="-D warnings" cargo doc --locked -p sdr-viz --features webgpu --no-deps` | Zero rustdoc warnings with default features and in the `webgpu` items of `sdr-viz`. |
 | Safe Rust Invariant | `#![forbid(unsafe_code)]` crate-root attribute scan + build check | `100%` of workspace crates compile without `unsafe` blocks. |
 | Zero-Alloc Hot Path | Custom `GlobalAlloc` counter wrapping steady-state `process` / `step` loops | Exactly `0` heap allocations and `0` deallocations after initialization. |
 | DSP & BER Suite | `cargo test --workspace --release` seeded loopback, lock, and Monte Carlo gates | `100%` pass across EVM, CFO/SFO pull-in, and `Eb/N0` implementation-loss bounds. |
