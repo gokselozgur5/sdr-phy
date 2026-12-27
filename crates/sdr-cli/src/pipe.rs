@@ -5,6 +5,8 @@
 
 use sdr_dsp::Iq32;
 use std::io::{self, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// Offset-binary center used by unsigned RTL-SDR captures.
 const CU8_CENTER: f32 = 127.5;
@@ -95,6 +97,7 @@ pub struct PipeReader<R> {
     offset: u64,
     eof: bool,
     cancelled: bool,
+    cancel_flag: Arc<AtomicBool>,
     closed: Option<StopReason>,
     deferred: Option<PipeError>,
 }
@@ -115,6 +118,7 @@ impl<R: Read> PipeReader<R> {
             offset: 0,
             eof: false,
             cancelled: false,
+            cancel_flag: Arc::default(),
             closed: None,
             deferred: None,
         }
@@ -149,6 +153,20 @@ impl<R: Read> PipeReader<R> {
         }
     }
 
+    /// Returns a shared flag that requests the same stop as `cancel`.
+    ///
+    /// Another thread can set it while `read` runs. `read` checks it between
+    /// records, so it does not interrupt a blocked source call.
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel_flag)
+    }
+
+    fn latch_cancel_flag(&mut self) {
+        if self.cancel_flag.load(Ordering::SeqCst) {
+            self.cancel();
+        }
+    }
+
     /// Writes complete records into `output`. A short slice is backpressure.
     ///
     /// An `Err` means that this call wrote no record. A source failure after
@@ -156,6 +174,7 @@ impl<R: Read> PipeReader<R> {
     /// or `close` returns the error. A source I/O error is returned once;
     /// a truncated record is returned by every later `read`.
     pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
+        self.latch_cancel_flag();
         if self.cancelled || self.closed.is_some() {
             return Ok(0);
         }
@@ -164,7 +183,8 @@ impl<R: Read> PipeReader<R> {
         }
         let mut written = 0;
         while written < output.len() {
-            if self.limit.is_some_and(|limit| self.accepted >= limit) {
+            self.latch_cancel_flag();
+            if self.cancelled || self.limit.is_some_and(|limit| self.accepted >= limit) {
                 break;
             }
             match self.next_record() {
@@ -250,6 +270,7 @@ impl<R: Read> PipeReader<R> {
         if let Some(reason) = self.closed {
             return Ok(reason);
         }
+        self.latch_cancel_flag();
         if let Some(error) = self.deferred.take() {
             return Err(error);
         }

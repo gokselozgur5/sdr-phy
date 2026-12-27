@@ -1,6 +1,8 @@
 use sdr_cli::pipe::{PipeError, PipeFormat, PipeReader, StopReason};
 use sdr_dsp::Iq32;
 use std::io::{self, Cursor, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 fn cu8_records(pairs: &[(u8, u8)]) -> Vec<u8> {
     pairs.iter().flat_map(|&(i, q)| [i, q]).collect()
@@ -100,4 +102,44 @@ fn distinguishes_cancel_from_truncated_recording_and_releases_once() {
         StopReason::Cancelled { accepted: 1 }
     );
     assert_eq!(cancelled.offset(), 5);
+}
+
+/// Raises the flag from inside a source call, as another thread could.
+struct RaisesFlag(Arc<OnceLock<Arc<AtomicBool>>>);
+
+impl Read for RaisesFlag {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(flag) = self.0.get() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        buf.fill(0);
+        Ok(buf.len())
+    }
+}
+
+#[test]
+fn a_set_cancel_flag_makes_the_next_read_return_zero() {
+    let mut reader = PipeReader::new(Endless { calls: 0 }, PipeFormat::Cu8);
+    reader.cancel_flag().store(true, Ordering::SeqCst);
+    let mut output = [Iq32::default(); 2];
+    assert_eq!(reader.read(&mut output).expect("flagged read"), 0);
+    assert_eq!(
+        reader.close().expect("close reads nothing"),
+        StopReason::Cancelled { accepted: 0 }
+    );
+    assert_eq!(reader.offset(), 0);
+}
+
+#[test]
+fn a_flag_set_during_a_read_keeps_the_records_already_written() {
+    let slot = Arc::new(OnceLock::new());
+    let mut reader = PipeReader::new(RaisesFlag(slot.clone()), PipeFormat::Cu8);
+    slot.set(reader.cancel_flag()).expect("empty slot");
+    let mut output = [Iq32::default(); 4];
+    assert_eq!(reader.read(&mut output).expect("interrupted read"), 1);
+    assert_eq!(
+        reader.close().expect("close reads nothing"),
+        StopReason::Cancelled { accepted: 1 }
+    );
+    assert_eq!(reader.offset(), 2);
 }
