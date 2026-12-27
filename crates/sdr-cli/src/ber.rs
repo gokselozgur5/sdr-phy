@@ -190,7 +190,7 @@ fn check_limits(modulation: Modulation, max_bits: u64, max_errors: u64) -> Resul
     Ok(())
 }
 
-/// Expands an inclusive Eb/N0 grid. An empty result is rejected.
+/// Expands an inclusive Eb/N0 grid. A valid range always holds its start.
 pub fn expand_sweep(spec: SweepSpec) -> Result<Vec<f64>, BerError> {
     validate_sweep(spec)?;
     let mut points = Vec::new();
@@ -201,9 +201,6 @@ pub fn expand_sweep(spec: SweepSpec) -> Result<Vec<f64>, BerError> {
         if points.len() > 10_000 {
             return Err(BerError::ImpossibleRange);
         }
-    }
-    if points.is_empty() {
-        return Err(BerError::EmptySweep);
     }
     Ok(points)
 }
@@ -279,7 +276,7 @@ pub fn decide_payload(
     noise_var: f32,
     bits: &mut [u8],
 ) -> Result<usize, BerError> {
-    let mut llrs = [0.0_f32; 128];
+    let mut llrs = [0.0_f32; CHUNK_SYMBOLS * 4];
     let count = demap_chunk(modulation, symbols, noise_var, &mut llrs)?;
     decide(&llrs[..count], bits)?;
     Ok(count)
@@ -361,12 +358,6 @@ pub fn measure_point(
             chunk_bits,
         )?;
         bits += chunk_bits as u64;
-    }
-    if bits == 0 {
-        return Err(BerError::MissingSamples {
-            expected: 1,
-            provided: 0,
-        });
     }
     Ok(PointReport {
         seed,
