@@ -1,4 +1,14 @@
+use crate::ResourceMap;
 use sdr_dsp::{Iq32, PhyError};
+
+/// How [`equalize`] inverts the channel gain `h` of a data bin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Equalizer {
+    /// `r / h`. A bin whose gain is zero becomes zero.
+    ZeroForcing,
+    /// `conj(h) * r / (|h|^2 + noise_variance)`, for unit-power data.
+    Mmse { noise_variance: f32 },
+}
 
 /// `value * conj(gain) / (|gain|^2 + noise)`, or `None` if that is not finite.
 fn divide(value: Iq32, gain: Iq32, noise: f32) -> Option<Iq32> {
@@ -33,4 +43,27 @@ pub fn estimate_pilots(
         *estimate = divide(y, p, 0.0).unwrap_or(Iq32 { re: 0.0, im: 0.0 });
     }
     Ok(sent.len())
+}
+
+/// Gain at `bin`: linear in bin index between pilots, nearest pilot outside them.
+fn gain_at(bin: usize, pilots: &[usize], estimates: &[Iq32]) -> Iq32 {
+    let known = || pilots.iter().copied().zip(estimates.iter().copied());
+    let below = known()
+        .filter(|&(at, _)| at <= bin)
+        .max_by_key(|&(at, _)| at);
+    let above = known()
+        .filter(|&(at, _)| at >= bin)
+        .min_by_key(|&(at, _)| at);
+    match (below, above) {
+        (Some((i, a)), Some((j, b))) if i < j => {
+            let t = (bin - i) as f64 / (j - i) as f64;
+            let mix = |a: f32, b: f32| (f64::from(a) * (1.0 - t) + f64::from(b) * t) as f32;
+            Iq32 {
+                re: mix(a.re, b.re),
+                im: mix(a.im, b.im),
+            }
+        }
+        (Some((_, gain)), _) | (_, Some((_, gain))) => gain,
+        (None, None) => Iq32 { re: 0.0, im: 0.0 },
+    }
 }
