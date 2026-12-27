@@ -529,7 +529,20 @@ pub fn run_cli(args: &[&str]) -> Result<Vec<u8>, BerError> {
 
 #[cfg(test)]
 mod tests {
-    use super::chunk_len;
+    use super::{chunk_len, noise_seed};
+    use sdr_channel::random::RandomSource;
+
+    #[test]
+    fn noise_stream_differs_from_the_next_payload_stream() {
+        let word = |seed| RandomSource::new(seed).next_u64();
+        for seed in [0, 1, u64::MAX, 0x5344_525F_5048_5931] {
+            let noise = noise_seed(seed);
+            for payload in [seed, seed.wrapping_add(1)] {
+                assert_ne!(noise, payload, "seed {seed}");
+                assert_ne!(word(noise), word(payload), "seed {seed}");
+            }
+        }
+    }
 
     #[test]
     fn chunk_bits_survive_large_remaining_counts() {
