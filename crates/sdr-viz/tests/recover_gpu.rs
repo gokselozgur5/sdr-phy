@@ -58,3 +58,15 @@ fn rebuild_after_loss_matches_uninterrupted_replay() {
         chronological(&replay, &replayed)
     );
 }
+
+#[test]
+fn rebuild_after_shrink_keeps_newest_rows_only() {
+    let (lost, mut store) = recorded();
+    drop(lost);
+    let mut texture = rebuild(&mut store, 2);
+    assert_eq!(texture.len(), 2);
+    assert_eq!(store.len(), 2);
+    assert_eq!(chronological(&texture, &store), [3.0, 4.0]);
+    push(&mut texture, &mut store, 5.0);
+    assert_eq!(chronological(&texture, &store), [4.0, 5.0]);
+}
