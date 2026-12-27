@@ -246,3 +246,40 @@ impl WavReader {
         Ok(Some(byte))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WAV: [u8; 56] = *b"RIFF\x30\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x80\xbb\0\0\0\xee\x02\0\x04\0\x10\0data\x0c\0\0\0\x01\0\xff\xff\x02\0\xfe\xff\x03\0\xfd\xff";
+
+    #[test]
+    fn empty_calls_keep_an_owed_io_error() {
+        let name = format!("sdr-cli-wav-owed-io-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::write(&path, WAV).expect("write fixture");
+        let mut reader = WavReader::open(&path, 8).expect("open fixture");
+        let sentinel = Iq32 { re: 9.0, im: 9.0 };
+        let mut output = [sentinel; 3];
+
+        assert_eq!(reader.read(1, &mut output).expect("first frame"), 1);
+        let write_only = std::fs::OpenOptions::new().write(true).open(&path);
+        reader.file = write_only.expect("write-only handle");
+        assert_eq!(reader.read(2, &mut output[1..]).expect("buffered"), 1);
+        assert_eq!(reader.read(0, &mut []).expect("empty read"), 0);
+        match reader.read(2, &mut output[2..]) {
+            Err(WavError::BufferTooSmall {
+                required: 2,
+                provided: 1,
+            }) => {}
+            other => panic!("expected short buffer, got {other:?}"),
+        }
+        reader.file = File::open(&path).expect("readable handle");
+        match reader.read(1, &mut output[2..]) {
+            Err(WavError::Io(_)) => {}
+            other => panic!("expected owed I/O error, got {other:?}"),
+        }
+        assert_eq!(output[2], sentinel);
+        let _ = std::fs::remove_file(path);
+    }
+}
