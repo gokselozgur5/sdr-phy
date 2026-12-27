@@ -1,4 +1,4 @@
-use sdr_dsp::Iq32;
+use sdr_dsp::{Iq32, PhyError};
 use sdr_ofdm::{equalize, estimate_pilots, Equalizer, ResourceMap};
 
 const fn iq(re: f32, im: f32) -> Iq32 {
@@ -140,4 +140,20 @@ fn frequency_order_interpolates_across_dc() {
     assert!((held - 0.581).abs() < 1e-3 && (interpolated - 0.286).abs() < 1e-3);
     assert!((delay_error(0) - held).abs() < 1e-3);
     assert!((delay_error(32) - interpolated).abs() < 1e-3);
+}
+
+#[test]
+fn equalize_takes_exactly_one_symbol() {
+    let map = ResourceMap::new(4, &[1, 3], &[0, 2]).unwrap();
+    let (bins, mut work, mut data) = ([H; 8], [0; 24], [iq(9.0, 9.0); 4]);
+    let zf = Equalizer::ZeroForcing;
+    for len in [8, 3, 0] {
+        let result = equalize(&map, zf, &[H; 2], &bins[..len], &mut work, &mut data);
+        assert_eq!(
+            result,
+            Err(PhyError::InvalidParameter("one symbol")),
+            "{len}"
+        );
+    }
+    assert_eq!(data, [iq(9.0, 9.0); 4]);
 }
