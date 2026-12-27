@@ -27,6 +27,10 @@ jobs:
         run: cargo +stable fmt --all -- --check
       - name: Lint workspace
         run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+      - name: Build API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo +stable doc --locked --workspace --no-deps
       - name: Test workspace
         run: cargo +stable test --locked --workspace
       - name: Test release workspace
