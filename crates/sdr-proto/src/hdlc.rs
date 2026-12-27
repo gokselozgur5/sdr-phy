@@ -134,7 +134,16 @@ impl HdlcDecoder {
             return self.hunt_bit(bit);
         }
         if self.nbits == MAX_BITS {
+            // A flag may be part way into the buffer, so carry the search state over.
+            let shift = self.bits[MAX_BITS - 7..]
+                .iter()
+                .fold(0u8, |s, &b| (s << 1) | b);
+            let ones = self.ones;
             self.hunt();
+            self.shift = shift;
+            self.ones = ones;
+            // The limit is what gets reported, also when this bit is a seventh one.
+            let _ = self.hunt_bit(bit);
             return Err(PhyError::InvalidParameter("frame length"));
         }
         self.bits[self.nbits] = bit;
@@ -176,6 +185,8 @@ impl HdlcDecoder {
     }
 
     /// Consumes bits and writes at most one verified frame, including the FCS.
+    ///
+    /// An oversize frame is reported once, and the search for the next flag includes the bits already seen.
     pub fn feed(
         &mut self,
         input: &[u8],
