@@ -175,3 +175,35 @@ fn reports_frames_before_truncated_chunk() {
     }
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn resumes_a_frame_cut_in_the_middle() {
+    let bytes = stereo_pcm(&[(1, -1), (2, -2), (3, -3), (4, -4)]);
+    let path = write_fixture("resume", &bytes);
+    let mut reader = WavReader::open(&path, 8).expect("open fixture");
+    let start = reader.offset();
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("reopen");
+    file.set_len(start + 6).expect("cut fixture");
+    let frame = |k: u8| Iq32 {
+        re: f32::from(k) / 32768.0,
+        im: -f32::from(k) / 32768.0,
+    };
+    let mut output = [Iq32 { re: 9.0, im: 9.0 }; 4];
+
+    assert_eq!(reader.read(4, &mut output).expect("partial read"), 1);
+    assert_eq!(output[0], frame(1));
+    match reader.read(4, &mut output) {
+        Err(WavError::TruncatedChunk { offset }) => assert_eq!(offset, start + 6),
+        other => panic!("expected truncated chunk, got {other:?}"),
+    }
+    fs::write(&path, &bytes).expect("restore fixture");
+    for k in 2..=4 {
+        assert_eq!(reader.read(1, &mut output).expect("resumed read"), 1);
+        assert_eq!(output[0], frame(k));
+    }
+    assert_eq!(reader.read(1, &mut output).expect("eof"), 0);
+    let _ = fs::remove_file(path);
+}
