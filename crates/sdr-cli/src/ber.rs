@@ -287,6 +287,10 @@ fn measure_chunk(
     noise_var: f32,
     chunk_bits: usize,
 ) -> Result<u64, BerError> {
+    let width = modulation.bits_per_symbol();
+    if chunk_bits > CHUNK_SYMBOLS * width || !chunk_bits.is_multiple_of(width) {
+        return Err(BerError::InvalidParameter("chunk_bits"));
+    }
     let mut tx = [0_u8; CHUNK_SYMBOLS * 4];
     let mut decided = [0_u8; CHUNK_SYMBOLS * 4];
     let mut symbols = [Iq32::default(); CHUNK_SYMBOLS];
