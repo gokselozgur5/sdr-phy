@@ -81,6 +81,9 @@ impl IqRing {
     ///
     /// When fewer than `count` slots are free, `rejected` grows by `count`.
     /// The other errors leave it unchanged.
+    ///
+    /// A leaked guard, for example through `mem::forget`, stays live: `push`
+    /// and `grant` accept nothing until `clear_grant` is called.
     pub fn grant(&self, count: usize) -> Result<IqGrant<'_>, PhyError> {
         if self.grant_is_live() {
             return Err(PhyError::InvalidParameter("grant"));
@@ -103,5 +106,13 @@ impl IqRing {
             len: count,
             spent: false,
         })
+    }
+
+    /// Releases the reservation of a leaked grant.
+    ///
+    /// The exclusive borrow proves that no `IqGrant` is alive. A leaked
+    /// grant has published nothing, so its writes stay invisible.
+    pub fn clear_grant(&mut self) {
+        self.set_grant_live(false);
     }
 }
