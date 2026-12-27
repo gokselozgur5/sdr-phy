@@ -105,3 +105,39 @@ fn interpolation_covers_the_imaginary_part() {
     // The gain at bin 3 is (1, 1).
     assert_eq!((count, data), (Ok(1), [iq(2.0, 0.0)]));
 }
+
+/// Error of subcarrier 1 sent as one through `h[k] = exp(-j*2*pi*k/64)`,
+/// with subcarrier `k` stored in bin `(k + shift) mod 64`.
+fn delay_error(shift: i32) -> f32 {
+    let bin = |k: i32| (k + shift).rem_euclid(64) as usize;
+    let h = |k: i32| {
+        let (im, re) = (-std::f32::consts::TAU * k as f32 / 64.0).sin_cos();
+        iq(re, im)
+    };
+    let subcarriers = [-21, -7, 7, 21];
+    let (data_bins, pilot_bins) = ([bin(1)], subcarriers.map(bin));
+    let map = ResourceMap::new(64, &data_bins, &pilot_bins).unwrap();
+    let mut bins = [iq(0.0, 0.0); 64];
+    bins[bin(1)] = h(1);
+    let (mut work, mut data) = ([0; 192], [iq(0.0, 0.0)]);
+    let (zf, pilots) = (Equalizer::ZeroForcing, subcarriers.map(h));
+    let count = equalize(&map, zf, &pilots, &bins, &mut work, &mut data);
+    assert_eq!(count, Ok(1));
+    (data[0].re - 1.0).hypot(data[0].im)
+}
+
+#[test]
+fn frequency_order_interpolates_across_dc() {
+    use std::f32::consts::PI;
+    // Natural order holds h[7], so the output is exp(j*2*pi*6/64).
+    let held = 2.0 * (PI * 6.0 / 64.0).sin();
+    // Interpolating h[-7] and h[7] at 1 gives cos(14pi/64) - j*sin(14pi/64)/7.
+    let (sin, re) = (14.0 * PI / 64.0).sin_cos();
+    let (im, power) = (-sin / 7.0, re * re + sin * sin / 49.0);
+    let (b, a) = (-PI / 32.0).sin_cos();
+    let (x, y) = ((a * re + b * im) / power, (b * re - a * im) / power);
+    let interpolated = (x - 1.0).hypot(y);
+    assert!((held - 0.581).abs() < 1e-3 && (interpolated - 0.286).abs() < 1e-3);
+    assert!((delay_error(0) - held).abs() < 1e-3);
+    assert!((delay_error(32) - interpolated).abs() < 1e-3);
+}
