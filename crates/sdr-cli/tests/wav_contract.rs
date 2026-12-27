@@ -70,3 +70,16 @@ fn an_owed_error_waits_for_a_call_that_can_take_frames() {
     assert_eq!(output[1], sentinel);
     fs::remove_file(path).expect("remove fixture");
 }
+
+#[test]
+fn zero_chunk_size_is_refused() {
+    let path = fixture_path("chunk");
+    fs::write(&path, WAV).expect("write fixture");
+    let opened = WavReader::open(&path, 0);
+    fs::remove_file(path).expect("remove fixture");
+
+    match opened {
+        Err(WavError::InvalidParameter("chunk_bytes")) => {}
+        other => panic!("expected invalid chunk size, got {other:?}"),
+    }
+}
