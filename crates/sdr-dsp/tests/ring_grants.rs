@@ -226,3 +226,18 @@ fn grant_error_rows_leave_fifo_unchanged() {
         Err(PhyError::InvalidParameter("grant"))
     );
 }
+
+#[test]
+fn full_ring_grant_is_counted() {
+    let ring = IqRing::new(4).expect("capacity");
+    let incoming = [sample(1), sample(2), sample(3), sample(4)];
+    assert_eq!(ring.push(&incoming), 4);
+    assert_eq!(
+        ring.grant(1).err(),
+        Some(PhyError::BufferTooSmall {
+            required: 1,
+            provided: 0
+        })
+    );
+    assert_eq!(ring.rejected(), 1);
+}
