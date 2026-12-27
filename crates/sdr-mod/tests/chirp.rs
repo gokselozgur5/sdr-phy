@@ -84,3 +84,10 @@ fn rejects_bad_symbols_and_bandwidth_before_filling() {
         Err(PhyError::InvalidParameter("spreading factor"))
     );
 }
+
+#[test]
+fn bandwidth_is_kept() {
+    let narrow = Chirp::new(7, 125e3).unwrap();
+    let wide = Chirp::new(7, 500e3).unwrap();
+    assert_ne!(narrow, wide);
+}
