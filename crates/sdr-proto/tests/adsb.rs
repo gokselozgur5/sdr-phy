@@ -170,6 +170,21 @@ fn accepts_df11_all_call_reply() {
 }
 
 #[test]
+fn accepts_df18_extended_squitter() {
+    let mut frame = [0u8; 14];
+    frame[..4].copy_from_slice(&[0x90, 0x48, 0x40, 0xd6]);
+    let parity = crc24(&frame[..11]).to_be_bytes();
+    frame[11..].copy_from_slice(&parity[1..]);
+    assert_eq!(frame[11..], [0xd0, 0x23, 0x72]);
+    let parsed = decode_frame(&frame).unwrap();
+    assert_eq!(parsed.downlink_format, 18);
+    assert_eq!(parsed.capability, 0);
+    assert_eq!(parsed.icao, 0x0048_40d6);
+    assert_eq!(parsed.type_code, 0);
+    assert_eq!(parsed.len, 14);
+}
+
+#[test]
 fn rejects_the_all_zero_frame() {
     let rejected = PhyError::InvalidParameter("downlink format");
     assert_eq!(decode_frame(&[0u8; 7]), Err(rejected));
