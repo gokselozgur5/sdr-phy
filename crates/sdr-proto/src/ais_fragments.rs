@@ -136,6 +136,9 @@ impl AisReassembler {
     }
 
     /// Accepts one stored fragment and writes assembled payload bytes when complete.
+    ///
+    /// A part whose total differs from its group, or that differs from the stored
+    /// part of the same number, drops the group and starts a new one.
     pub fn push(
         &mut self,
         fragment: &AisFragment,
@@ -172,7 +175,13 @@ impl AisReassembler {
         output: &mut [u8],
     ) -> Result<Option<usize>, PhyError> {
         let index = group_index(fragment);
+        let part_index = usize::from(fragment.number - 1);
         let slot = &mut self.groups[index];
+        let contradicts = slot.total != fragment.total
+            || slot.parts[part_index].is_some_and(|stored| !same_part(&stored, fragment));
+        if slot.occupied && contradicts {
+            *slot = GroupSlot::EMPTY;
+        }
         if !slot.occupied {
             store_part(slot, fragment);
             slot.occupied = true;
@@ -180,15 +189,8 @@ impl AisReassembler {
             slot.last_tick = fragment.tick;
             return Ok(None);
         }
-        if slot.total != fragment.total {
-            return Err(PhyError::InvalidParameter("fragment conflict"));
-        }
-        let part_index = usize::from(fragment.number - 1);
-        if let Some(stored) = slot.parts[part_index] {
-            if same_part(&stored, fragment) {
-                return Ok(None);
-            }
-            return Err(PhyError::InvalidParameter("fragment conflict"));
+        if slot.parts[part_index].is_some() {
+            return Ok(None);
         }
         store_part(slot, fragment);
         slot.last_tick = fragment.tick;
