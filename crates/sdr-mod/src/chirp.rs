@@ -74,25 +74,6 @@ impl Chirp {
         Ok(required)
     }
 
-    /// Runs [`ChirpDemodulator::demodulate`] with a plan built for this call.
-    pub fn demodulate(
-        &self,
-        samples: &[Iq32],
-        scratch: &mut [Iq32],
-        output: &mut [u16],
-    ) -> Result<usize, PhyError> {
-        ChirpDemodulator::new(*self)?.demodulate(samples, scratch, output)
-    }
-
-    /// Runs [`ChirpDemodulator::demodulate_peak`] with a plan built for this call.
-    pub fn demodulate_peak(
-        &self,
-        window: &[Iq32],
-        scratch: &mut [Iq32],
-    ) -> Result<ChirpPeak, PhyError> {
-        ChirpDemodulator::new(*self)?.demodulate_peak(window, scratch)
-    }
-
     fn dechirp(&self, window: &[Iq32], mixed: &mut [Iq32]) {
         self.write_symbol(0, mixed);
         let scale = peak_component(window);
