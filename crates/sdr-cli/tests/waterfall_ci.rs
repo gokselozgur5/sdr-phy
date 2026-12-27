@@ -21,7 +21,12 @@ fn reports_nominal_limits_for_known_and_zero_error_counts() {
     assert_eq!(lines.len(), 2);
     // Reference limits from the 0.975 standard normal quantile and 64 trials.
     let expected = [
-        ("8", 0.064_722_426_633_304, 0.227_745_618_211, "unresolved"),
+        (
+            "5",
+            0.033_831_176_908_550,
+            0.170_195_373_541_629,
+            "unresolved",
+        ),
         ("0", 0.0, 0.056_624_059_793, "below"),
     ];
     for (line, (errors, lower, upper, status)) in lines.iter().zip(expected) {

@@ -6,7 +6,7 @@ use sdr_mod::Psk;
 use std::process::Command;
 
 const SEED: u64 = 0x5344_525F_5048_5931;
-const GOLDEN_BPSK: &[u8] = b"6000011172886632753 bpsk 8 64\n6000011172886632753 bpsk 2 64\n";
+const GOLDEN_BPSK: &[u8] = b"6000011172886632753 bpsk 5 64\n6000011172886632753 bpsk 4 64\n";
 
 fn cli_curve(modulation: &str, start: &str, stop: &str, step: &str) -> Vec<u8> {
     let seed = SEED.to_string();
@@ -67,7 +67,7 @@ fn fixed_seed_error_counts_and_curve_bytes_match_across_targets() {
     let points = parse_curve(&first);
     assert_eq!(
         (points[0].2, points[1].2, points[0].3, points[1].3),
-        (8, 2, 64, 64)
+        (5, 4, 64, 64)
     );
 }
 
@@ -100,6 +100,13 @@ fn independent_payload_fill_and_noise_power_are_deterministic() {
     assert_eq!(noise_power(1, 0.0), 1.0);
 }
 
+fn reference_noise_seed(seed: u64) -> u64 {
+    let mut z = seed ^ 0x6E6F_6973_6500_0001;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
 fn reference_bpsk_point(
     ebn0_db: f64,
     fill_symbols: usize,
@@ -108,7 +115,7 @@ fn reference_bpsk_point(
     let power = noise_power(1, ebn0_db);
     let variance = (0.5 * f64::from(power)).max(f64::from(f32::MIN_POSITIVE)) as f32;
     let mut bits_rng = RandomSource::new(SEED);
-    let mut channel = AwgnChannel::new(SEED.wrapping_add(1), power).expect("awgn");
+    let mut channel = AwgnChannel::new(reference_noise_seed(SEED), power).expect("awgn");
     let mut payload = Vec::new();
     while payload.len() < 64 {
         let start = payload.len();
