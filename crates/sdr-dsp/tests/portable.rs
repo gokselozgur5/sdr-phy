@@ -79,9 +79,35 @@ fn tokens(source: &str) -> Vec<(usize, &str)> {
     out
 }
 
+/// Whether the `[` that encloses token `at` opens a `cfg_attr` attribute.
+fn in_cfg_attr(code: &[(usize, &str)], at: usize) -> bool {
+    let mut closed = 0;
+    for i in (0..at).rev() {
+        match code[i].1 {
+            "]" => closed += 1,
+            "[" if closed == 0 => return code.get(i + 1).is_some_and(|t| t.1 == "cfg_attr"),
+            "[" => closed -= 1,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Drops `r` and `#` from raw identifiers, so that every rule sees the bare name.
+fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
+    let name = |c: char| c.is_alphabetic() || c == '_';
+    let raw = |i: usize| {
+        code[i].1 == "r"
+            && code.get(i + 1).is_some_and(|t| t.1 == "#")
+            && code.get(i + 2).is_some_and(|t| t.1.starts_with(name))
+    };
+    let kept = |i: &usize| !raw(*i) && !i.checked_sub(1).is_some_and(raw);
+    (0..code.len()).filter(kept).map(|i| code[i]).collect()
+}
+
 /// Returns the line and name of every host or GPU import, `include!` and `#[path]` in `source`.
 fn violations(source: &str) -> Vec<(usize, &str)> {
-    let code = tokens(source);
+    let code = without_raw(&tokens(source));
     let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
     let mut found = Vec::new();
     for (i, &(line, name)) in code.iter().enumerate() {
@@ -91,10 +117,14 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         // `include!` and `#[path]` bring in code from files that the walk does not read.
         let after = |n: usize| code.get(i + n).map(|t| t.1);
         let invoked = after(1) == Some("!") && matches!(after(2), Some("(" | "[" | "{"));
-        let attribute = i.checked_sub(1).is_some_and(|p| code[p].1 == "[")
+        let mut before = code[..i].iter().rev().map(|t| t.1);
+        let renamed =
+            after(1) == Some("as") && before.find(|t| matches!(*t, "use" | ";")) == Some("use");
+        let previous = i.checked_sub(1).map(|p| code[p].1);
+        let attribute = (previous == Some("[") || (previous == Some(",") && in_cfg_attr(&code, i)))
             && after(1) == Some("=")
             && !matches!(after(2), Some("=" | ">"));
-        if (name == "include" && invoked) || (name == "path" && attribute) {
+        if (name == "include" && (invoked || renamed)) || (name == "path" && attribute) {
             found.push((line, name));
         }
         if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
