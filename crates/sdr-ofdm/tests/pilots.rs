@@ -1,5 +1,5 @@
 use sdr_dsp::Iq32;
-use sdr_ofdm::estimate_pilots;
+use sdr_ofdm::{equalize, estimate_pilots, Equalizer, ResourceMap};
 
 const fn iq(re: f32, im: f32) -> Iq32 {
     Iq32 { re, im }
@@ -22,4 +22,30 @@ fn estimate_leaves_the_output_unchanged_on_error() {
     assert!(estimate_pilots(&sent[..1], &sent, &mut estimates).is_err());
     assert!(estimate_pilots(&sent, &sent, &mut estimates[..1]).is_err());
     assert_eq!(estimates, [iq(7.0, 7.0); 2]);
+}
+
+/// Equalize data bin 1 of a two-bin symbol whose pilot sits in bin 0.
+fn one_bin(equalizer: Equalizer, gain: Iq32, received: Iq32) -> Iq32 {
+    let map = ResourceMap::new(2, &[1], &[0]).unwrap();
+    let (mut work, mut data) = ([0; 6], [iq(9.0, 9.0)]);
+    let bins = [iq(0.0, 0.0), received];
+    let count = equalize(&map, equalizer, &[gain], &bins, &mut work, &mut data);
+    assert_eq!(count, Ok(1));
+    data[0]
+}
+
+#[test]
+fn zero_forcing_and_mmse_match_the_scalar_reference() {
+    let zero_forced = one_bin(Equalizer::ZeroForcing, H, H);
+    assert_eq!(zero_forced, iq(1.0, 0.0));
+    let mmse = one_bin(
+        Equalizer::Mmse {
+            noise_variance: 0.25,
+        },
+        H,
+        H,
+    );
+    let power = H.re * H.re + H.im * H.im;
+    let expected = power / (power + 0.25);
+    assert!((mmse.re - expected).abs() < 1e-6 && mmse.im.abs() < 1e-6);
 }
