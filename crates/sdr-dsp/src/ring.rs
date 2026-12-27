@@ -68,9 +68,14 @@ impl IqRing {
         self.slots.len()
     }
 
-    /// Returns the published sample count currently queued.
+    /// Returns the published sample count.
     ///
     /// Unpublished grant writes are excluded. The value is in `0..=capacity`.
+    /// It is exact when neither side moves during the call. During transfer,
+    /// a thread other than the producer and the consumer gets an upper
+    /// estimate that can exceed the real count, so one high reading is not
+    /// proof of a full ring. `high_water` is not affected, because only the
+    /// producer updates it.
     pub fn occupancy(&self) -> usize {
         // `read` goes first: the consumer releases it only after seeing `write`,
         // so the later `write` load cannot be behind it.
