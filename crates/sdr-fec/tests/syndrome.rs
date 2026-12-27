@@ -50,7 +50,7 @@ fn positions_are_byte_indices_at_both_ends() {
 fn too_many_errors_are_rejected() {
     let errors: [(usize, u8); 17] = core::array::from_fn(|i| (i, 0x01));
     let word = corrupted(&errors);
-    let expected = Err(PhyError::InvalidParameter("error locator"));
+    let expected = Err(PhyError::UncorrectableFrame);
     let (mut locator, mut positions) = ([0xA5; 33], [usize::MAX; 32]);
     assert_eq!(rs_error_locator(&word, &mut locator), expected);
     assert_eq!(rs_error_positions(&word, &mut positions), expected);
