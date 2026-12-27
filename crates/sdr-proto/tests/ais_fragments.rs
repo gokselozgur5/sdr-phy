@@ -208,6 +208,25 @@ fn new_first_part_replaces_a_stale_group() {
 }
 
 #[test]
+fn stale_first_part_is_not_joined_after_the_ttl() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let x1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let y2 = fragment(
+        2,
+        2,
+        Some(1),
+        Some(AisChannel::A),
+        0,
+        "bE`FepT@3n00Sb",
+        1000,
+    );
+    assert_eq!(reasm.push(&x1, &mut out), Ok(None));
+    assert_eq!(reasm.push(&y2, &mut out), Ok(None));
+    assert_eq!(out, [0u8; 21]);
+}
+
+#[test]
 fn expire_drops_incomplete_groups_after_ttl() {
     let mut reasm = AisReassembler::new();
     let mut out = [0u8; 21];
