@@ -45,7 +45,7 @@ fn run<R: Read>(
     let mut reader = PipeReader::new(source, PipeFormat::Cs16Le);
     let mut seen = Vec::new();
     let mut held = Vec::new();
-    for step in 0.. {
+    for step in 0..4 * total {
         if held.is_empty() {
             held.resize(offers[step % offers.len()], sample(0));
             let read = reader.read(&mut held).unwrap();
