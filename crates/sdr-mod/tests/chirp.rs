@@ -90,4 +90,9 @@ fn bandwidth_is_kept() {
     let narrow = Chirp::new(7, 125e3).unwrap();
     let wide = Chirp::new(7, 500e3).unwrap();
     assert_ne!(narrow, wide);
+    for (chirp, bandwidth, duration) in [(narrow, 125e3, 1.024e-3), (wide, 500e3, 0.256e-3)] {
+        assert_eq!(chirp.bandwidth(), bandwidth);
+        assert_eq!(chirp.sample_rate(), bandwidth);
+        assert!((chirp.symbol_duration() - duration).abs() < 1e-15);
+    }
 }
