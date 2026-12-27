@@ -186,4 +186,12 @@ fn isolated_fixtures_are_classified() {
         violations("let q = '\"'; std::process::abort();"),
         [(1, "process")]
     );
+    assert_eq!(violations("include!(\"host.inc\");"), [(1, "include")]);
+    let attribute = "#[path = \"host.txt\"]\nmod host;";
+    assert_eq!(violations(attribute), [(1, "path")]);
+    assert_eq!(violations("let text = include_str!(\"notes.txt\");"), []);
+    assert_eq!(violations("let path = 1;"), []);
+    assert_eq!(violations("// include!(\"x\");"), []);
+    assert_eq!(violations("let keep = include != 0;"), []);
+    assert_eq!(violations("let same = [path == 1];"), []);
 }
