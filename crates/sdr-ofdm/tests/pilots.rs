@@ -74,3 +74,22 @@ fn deep_fades_give_finite_output() {
         assert_eq!(one_bin(equalizer, iq(0.0, 0.0), H), iq(0.0, 0.0));
     }
 }
+
+#[test]
+fn equalize_leaves_the_output_unchanged_on_error() {
+    let map = ResourceMap::new(4, &[1, 2], &[0]).unwrap();
+    let (gains, bins) = ([H], [H; 8]);
+    let (mut work, mut data) = ([0; 24], [iq(9.0, 9.0); 2]);
+    let zf = Equalizer::ZeroForcing;
+    let negative = Equalizer::Mmse {
+        noise_variance: -1.0,
+    };
+    let (one, two) = (&bins[..4], &bins[..]);
+    assert!(equalize(&map, negative, &gains, one, &mut work, &mut data).is_err());
+    assert!(equalize(&map, zf, &[], one, &mut work, &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, two, &mut work, &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, &bins[..3], &mut work, &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, one, &mut work[..11], &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, one, &mut work, &mut data[..1]).is_err());
+    assert_eq!(data, [iq(9.0, 9.0); 2]);
+}
