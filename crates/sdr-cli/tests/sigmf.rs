@@ -42,8 +42,11 @@ fn selection_keeps_sample_rate_and_clipped_annotations() {
         sample_count,
     };
     let mut recording = meta(&[0]);
-    recording.annotations = vec![annotation(2, 4), annotation(0, 4)];
+    recording.annotations = vec![annotation(2, 4), annotation(0, 4), annotation(6, 4)];
     let selected = select_interval(&recording, &SAMPLES, 4, 4).expect("select");
     assert_eq!(selected.sample_rate_hz, 48_000.0);
-    assert_eq!(selected.annotations, vec![annotation(4, 2)]);
+    assert_eq!(
+        selected.annotations,
+        vec![annotation(4, 2), annotation(6, 2)]
+    );
 }
