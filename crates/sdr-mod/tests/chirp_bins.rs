@@ -1,6 +1,6 @@
 use core::f64::consts::TAU;
 use sdr_dsp::{Iq32, PhyError};
-use sdr_mod::{Chirp, ChirpPeak};
+use sdr_mod::{Chirp, ChirpDemodulator, ChirpPeak};
 
 const CHIPS: usize = 128;
 
@@ -22,8 +22,9 @@ fn tone(position: f64) -> Vec<Iq32> {
 
 fn report(window: &[Iq32]) -> ChirpPeak {
     let chirp = Chirp::new(7, 125_000.0).unwrap();
+    let mut demodulator = ChirpDemodulator::new(chirp).unwrap();
     let mut scratch = [Iq32::default(); 2 * CHIPS];
-    chirp.demodulate_peak(window, &mut scratch).unwrap()
+    demodulator.demodulate_peak(window, &mut scratch).unwrap()
 }
 
 #[test]
@@ -68,21 +69,22 @@ fn displacement_wraps_around_bin_zero() {
 #[test]
 fn rejects_bad_windows_and_short_scratch() {
     let chirp = Chirp::new(7, 125_000.0).unwrap();
+    let mut demodulator = ChirpDemodulator::new(chirp).unwrap();
     let mut scratch = [Iq32::default(); 2 * CHIPS];
     let window = tone(0.0);
     assert_eq!(
-        chirp.demodulate_peak(&window[1..], &mut scratch),
+        demodulator.demodulate_peak(&window[1..], &mut scratch),
         Err(PhyError::InvalidParameter("sample count"))
     );
     assert_eq!(
-        chirp.demodulate_peak(&window, &mut scratch[1..]),
+        demodulator.demodulate_peak(&window, &mut scratch[1..]),
         Err(PhyError::BufferTooSmall {
             required: 2 * CHIPS,
             provided: 2 * CHIPS - 1,
         })
     );
     assert_eq!(
-        chirp.demodulate_peak(&[Iq32::default(); CHIPS], &mut scratch),
+        demodulator.demodulate_peak(&[Iq32::default(); CHIPS], &mut scratch),
         Err(PhyError::InvalidParameter("silent window"))
     );
 }
