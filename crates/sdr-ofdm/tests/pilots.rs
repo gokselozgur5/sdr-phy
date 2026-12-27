@@ -27,9 +27,9 @@ fn estimate_leaves_the_output_unchanged_on_error() {
 /// Equalize data bin 1 of a two-bin symbol whose pilot sits in bin 0.
 fn one_bin(equalizer: Equalizer, gain: Iq32, received: Iq32) -> Iq32 {
     let map = ResourceMap::new(2, &[1], &[0]).unwrap();
-    let (mut work, mut data) = ([0; 6], [iq(9.0, 9.0)]);
+    let mut data = [iq(9.0, 9.0)];
     let bins = [iq(0.0, 0.0), received];
-    let count = equalize(&map, equalizer, &[gain], &bins, &mut work, &mut data);
+    let count = equalize(&map, equalizer, &[gain], &bins, &mut data);
     assert_eq!(count, Ok(1));
     data[0]
 }
@@ -55,9 +55,9 @@ fn data_bins_interpolate_between_pilots_and_hold_outside_them() {
     let map = ResourceMap::new(8, &[1, 4, 7], &[6, 2]).unwrap();
     let pilots = [iq(3.0, 0.0), iq(1.0, 0.0)];
     let bins = [iq(6.0, 0.0); 8];
-    let (mut work, mut data) = ([0; 24], [iq(0.0, 0.0); 3]);
+    let mut data = [iq(0.0, 0.0); 3];
     let zf = Equalizer::ZeroForcing;
-    let count = equalize(&map, zf, &pilots, &bins, &mut work, &mut data);
+    let count = equalize(&map, zf, &pilots, &bins, &mut data);
     // Gains 1, 2 and 3; extrapolating would give 0.5 and 3.5 at the ends.
     let expected = [iq(6.0, 0.0), iq(3.0, 0.0), iq(2.0, 0.0)];
     assert_eq!((count, data), (Ok(3), expected));
@@ -79,17 +79,17 @@ fn deep_fades_give_finite_output() {
 fn equalize_leaves_the_output_unchanged_on_error() {
     let map = ResourceMap::new(4, &[1, 2], &[0]).unwrap();
     let (gains, bins) = ([H], [H; 8]);
-    let (mut work, mut data) = ([0; 24], [iq(9.0, 9.0); 2]);
+    let mut data = [iq(9.0, 9.0); 2];
     let zf = Equalizer::ZeroForcing;
     let negative = Equalizer::Mmse {
         noise_variance: -1.0,
     };
     let (one, two) = (&bins[..4], &bins[..]);
-    assert!(equalize(&map, negative, &gains, one, &mut work, &mut data).is_err());
-    assert!(equalize(&map, zf, &[], one, &mut work, &mut data).is_err());
-    assert!(equalize(&map, zf, &gains, two, &mut work, &mut data).is_err());
-    assert!(equalize(&map, zf, &gains, &bins[..3], &mut work, &mut data).is_err());
-    assert!(equalize(&map, zf, &gains, one, &mut work, &mut data[..1]).is_err());
+    assert!(equalize(&map, negative, &gains, one, &mut data).is_err());
+    assert!(equalize(&map, zf, &[], one, &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, two, &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, &bins[..3], &mut data).is_err());
+    assert!(equalize(&map, zf, &gains, one, &mut data[..1]).is_err());
     assert_eq!(data, [iq(9.0, 9.0); 2]);
 }
 
@@ -98,9 +98,9 @@ fn interpolation_covers_the_imaginary_part() {
     let map = ResourceMap::new(8, &[3], &[2, 6]).unwrap();
     let pilots = [iq(1.0, 0.0), iq(1.0, 4.0)];
     let bins = [iq(2.0, 2.0); 8];
-    let (mut work, mut data) = ([0; 24], [iq(0.0, 0.0)]);
+    let mut data = [iq(0.0, 0.0)];
     let zf = Equalizer::ZeroForcing;
-    let count = equalize(&map, zf, &pilots, &bins, &mut work, &mut data);
+    let count = equalize(&map, zf, &pilots, &bins, &mut data);
     // The gain at bin 3 is (1, 1).
     assert_eq!((count, data), (Ok(1), [iq(2.0, 0.0)]));
 }
@@ -118,9 +118,9 @@ fn delay_error(shift: i32) -> f32 {
     let map = ResourceMap::new(64, &data_bins, &pilot_bins).unwrap();
     let mut bins = [iq(0.0, 0.0); 64];
     bins[bin(1)] = h(1);
-    let (mut work, mut data) = ([0; 192], [iq(0.0, 0.0)]);
+    let mut data = [iq(0.0, 0.0)];
     let (zf, pilots) = (Equalizer::ZeroForcing, subcarriers.map(h));
-    let count = equalize(&map, zf, &pilots, &bins, &mut work, &mut data);
+    let count = equalize(&map, zf, &pilots, &bins, &mut data);
     assert_eq!(count, Ok(1));
     (data[0].re - 1.0).hypot(data[0].im)
 }
@@ -144,10 +144,10 @@ fn frequency_order_interpolates_across_dc() {
 #[test]
 fn equalize_takes_exactly_one_symbol() {
     let map = ResourceMap::new(4, &[1, 3], &[0, 2]).unwrap();
-    let (bins, mut work, mut data) = ([H; 8], [0; 24], [iq(9.0, 9.0); 4]);
+    let (bins, mut data) = ([H; 8], [iq(9.0, 9.0); 4]);
     let zf = Equalizer::ZeroForcing;
     for len in [8, 3, 0] {
-        let result = equalize(&map, zf, &[H; 2], &bins[..len], &mut work, &mut data);
+        let result = equalize(&map, zf, &[H; 2], &bins[..len], &mut data);
         assert_eq!(
             result,
             Err(PhyError::InvalidParameter("one symbol")),
