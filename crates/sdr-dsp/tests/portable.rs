@@ -1,4 +1,5 @@
 //! Portability policy: the headless DSP crate stays free of unsafe code and host imports.
+//! It also uses no `include!` or `#[path]`, so the walk over `*.rs` names covers all its code.
 
 use std::{
     fs,
@@ -78,7 +79,7 @@ fn tokens(source: &str) -> Vec<(usize, &str)> {
     out
 }
 
-/// Returns the line and name of every host or GPU import in `source`.
+/// Returns the line and name of every host or GPU import, `include!` and `#[path]` in `source`.
 fn violations(source: &str) -> Vec<(usize, &str)> {
     let code = tokens(source);
     let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
