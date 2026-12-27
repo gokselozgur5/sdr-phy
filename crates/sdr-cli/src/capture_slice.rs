@@ -1,6 +1,6 @@
 //! Exact sample-interval reads from a long interleaved IQ recording.
 
-use crate::iqfile::decode_cu8_pairs;
+use crate::iqfile::{decode_cu8_pairs, IqFileError};
 use sdr_dsp::Iq32;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -26,6 +26,8 @@ pub enum CaptureSliceError {
     },
     /// The source ended with a lone in-phase byte at `offset`.
     IncompletePair { offset: u64 },
+    /// The block that was read could not be decoded.
+    Decode(IqFileError),
 }
 
 impl From<io::Error> for CaptureSliceError {
@@ -111,7 +113,7 @@ pub fn read_interval(
         let bytes = &mut block[..take * CU8_PAIR_BYTES as usize];
         file.read_exact(bytes)?;
         decode_cu8_pairs(bytes, &mut output[written..written + take])
-            .map_err(|_| CaptureSliceError::InvalidParameter("decode"))?;
+            .map_err(CaptureSliceError::Decode)?;
         written += take;
     }
     Ok(output)
