@@ -26,3 +26,17 @@ fn convolutional_short_output_consumes_nothing() {
     assert_eq!(retried, fresh);
     assert_eq!(retried, first_pair());
 }
+
+#[test]
+fn convolutional_oversized_output_and_reset() {
+    let mut encoder = ConvolutionalEncoder::new();
+    let mut wide = [0xAA; 4];
+    assert_eq!(encoder.encode(&[1], &mut wide), Ok(2));
+    assert_eq!(wide[..2], first_pair());
+    assert_eq!(wide[2..], [0xAA; 2]);
+
+    encoder.reset();
+    let mut again = [0xAA; 2];
+    assert_eq!(encoder.encode(&[1], &mut again), Ok(2));
+    assert_eq!(again, first_pair());
+}
