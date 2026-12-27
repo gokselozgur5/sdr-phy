@@ -138,8 +138,9 @@ impl AisReassembler {
     /// Accepts one stored fragment and writes assembled payload bytes when complete.
     ///
     /// A part whose total differs from its group, or that differs from the stored
-    /// part of the same number, drops the group and starts a new one. So does a part whose tick is more than
-    /// `AIS_FRAGMENT_TTL` after the last stored part of the group.
+    /// part of the same number, drops the group and starts a new one. So does a
+    /// part whose tick is more than `AIS_FRAGMENT_TTL` after the last accepted
+    /// part of the group. An identical repeat of a stored part counts as accepted.
     ///
     /// While a completed payload is pending, returns `InvalidParameter("payload pending")`
     /// and ignores `fragment`; read the payload with `take_pending` and push again.
@@ -194,9 +195,6 @@ impl AisReassembler {
             slot.occupied = true;
             slot.total = fragment.total;
             slot.last_tick = fragment.tick;
-            return Ok(None);
-        }
-        if slot.parts[part_index].is_some() {
             return Ok(None);
         }
         store_part(slot, fragment);
