@@ -107,7 +107,8 @@ fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
 
 /// Returns the line and name of every host or GPU import, `include!` and `#[path]` in `source`.
 /// A renamed import of `include` and a `path` inside `cfg_attr` are reported too,
-/// as is a local macro variable that is invoked or starts an attribute, under its own name.
+/// as is a local macro variable that is invoked, renamed or starts an attribute, repeated or not,
+/// under its own name. A variable that names a module below `std` is reported as `std::$`.
 /// A glob of `std` is reported as `*`, an alias of `std` as `std`, or `self` inside a group,
 /// and a raw identifier under its bare name.
 fn violations(source: &str) -> Vec<(usize, &str)> {
@@ -130,9 +131,12 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
             && (previous == Some("[") || (previous == Some(",") && in_cfg_attr(&code, i)))
             && assigned;
         // A macro argument can be `include` or `path`, so judge how the variable is used.
-        let opens = i.checked_sub(2).map(|p| code[p].1) == Some("[");
+        let back = |n: usize| i.checked_sub(n).map(|p| code[p].1);
+        let repeated = [back(4), back(3), back(2)] == [Some("["), Some("$"), Some("(")];
+        let opens = back(2) == Some("[") || (repeated && previous == Some("$"));
         let named = name.starts_with(|c: char| c.is_alphabetic() || c == '_');
-        let variable = named && previous == Some("$") && (invoked || (opens && assigned));
+        let used = invoked || (renamed && name != "crate") || (opens && assigned);
+        let variable = named && previous == Some("$") && used;
         if (name == "include" && (invoked || renamed)) || attribute || variable {
             found.push((line, name));
         }
@@ -151,9 +155,10 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
             let head = previous == "::" && depth == 0;
             // A glob brings every module in, and `self as` renames `std` itself.
             let aliased = next == "self" && code.get(j + 1).is_some_and(|t| t.1 == "as");
-            let refused = banned(next) || next == "*" || aliased;
+            // A macro variable after `std ::` can name any module.
+            let refused = banned(next) || next == "*" || aliased || next == "$";
             if (head || (depth == 1 && matches!(previous, "{" | ","))) && refused {
-                found.push((line, next));
+                found.push((line, if next == "$" { "std::$" } else { next }));
             }
             depth += i32::from(next == "{") - i32::from(next == "}");
             if depth == 0 {
