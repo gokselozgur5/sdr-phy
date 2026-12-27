@@ -27,6 +27,10 @@ impl Slot {
     }
 }
 
+fn published_len(write: usize, read: usize, _capacity: usize) -> usize {
+    write.wrapping_sub(read)
+}
+
 /// Fixed-capacity FIFO of IQ samples for one producer and one consumer.
 pub struct IqRing {
     slots: Box<[Slot]>,
@@ -70,7 +74,7 @@ impl IqRing {
     pub fn occupancy(&self) -> usize {
         let write = self.write.load(Ordering::Acquire);
         let read = self.read.load(Ordering::Acquire);
-        write.wrapping_sub(read)
+        published_len(write, read, self.capacity())
     }
 
     /// Returns the peak published occupancy observed since construction.
