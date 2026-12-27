@@ -39,10 +39,19 @@ impl PhaseTracker {
         Ok(self.phase)
     }
 
-    /// Correct `data` in place by `exp(-j * phase)` using the last accepted angle.
-    pub fn derotate(&self, data: &mut [Iq32]) {
-        let (sin, cos) = self.phase.sin_cos();
+    /// Update from one pilot set, then correct `data` in place by `exp(-j * phase)`.
+    ///
+    /// On error the previous angle and `data` remain unchanged.
+    pub fn correct(
+        &mut self,
+        sent: &[Iq32],
+        received: &[Iq32],
+        data: &mut [Iq32],
+    ) -> Result<f32, PhyError> {
+        let phase = self.update(sent, received)?;
+        let (sin, cos) = phase.sin_cos();
         let turn = Iq32 { re: cos, im: -sin };
         data.iter_mut().for_each(|value| *value = *value * turn);
+        Ok(phase)
     }
 }
