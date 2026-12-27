@@ -122,10 +122,11 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         let renamed =
             after(1) == Some("as") && before.find(|t| matches!(*t, "use" | ";")) == Some("use");
         let previous = i.checked_sub(1).map(|p| code[p].1);
-        let attribute = (previous == Some("[") || (previous == Some(",") && in_cfg_attr(&code, i)))
+        let attribute = name == "path"
+            && (previous == Some("[") || (previous == Some(",") && in_cfg_attr(&code, i)))
             && after(1) == Some("=")
             && !matches!(after(2), Some("=" | ">"));
-        if (name == "include" && (invoked || renamed)) || (name == "path" && attribute) {
+        if (name == "include" && (invoked || renamed)) || attribute {
             found.push((line, name));
         }
         if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
