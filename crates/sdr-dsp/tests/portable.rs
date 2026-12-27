@@ -156,7 +156,10 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
             // A glob brings every module in, and `self as` renames `std` itself.
             let aliased = next == "self" && code.get(j + 1).is_some_and(|t| t.1 == "as");
             // A macro variable after `std ::` can name any module.
-            let refused = banned(next) || next == "*" || aliased || next == "$";
+            // In `$($m),*` the `*` is a repetition operator, not a glob.
+            let repeats = previous == "," && code[j - 2].1 == ")";
+            let glob = next == "*" && !repeats;
+            let refused = banned(next) || glob || aliased || next == "$";
             if (head || (depth == 1 && matches!(previous, "{" | ","))) && refused {
                 found.push((line, if next == "$" { "std::$" } else { next }));
             }
