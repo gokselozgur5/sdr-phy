@@ -25,7 +25,7 @@ pub struct Annotation {
 pub struct RecordingMeta {
     /// Explicit sample rate in hertz. Selection never infers this value.
     pub sample_rate_hz: f64,
-    /// Capture segments ordered by nondecreasing `sample_start`.
+    /// Capture segments ordered by strictly increasing `sample_start`.
     pub captures: Vec<CaptureSegment>,
     /// Annotations that must lie inside the dataset.
     pub annotations: Vec<Annotation>,
@@ -58,6 +58,8 @@ pub enum SigmfError {
     InvalidParameter(&'static str),
     /// Capture `index` starts before the previous capture offset.
     DecreasingCaptureOffset { index: usize },
+    /// Capture `index` repeats the previous capture offset.
+    DuplicateCaptureOffset { index: usize },
     /// Annotation `index` extends past the dataset.
     AnnotationBeyondDataset { index: usize },
     /// The requested interval is not contained in the dataset.
@@ -68,7 +70,7 @@ pub enum SigmfError {
     },
 }
 
-/// Rejects missing sample rates, decreasing captures and overrun annotations.
+/// Rejects missing sample rates, unordered or repeated captures and overrun annotations.
 pub fn validate_meta(meta: &RecordingMeta, sample_count: u64) -> Result<(), SigmfError> {
     if !meta.sample_rate_hz.is_finite() || meta.sample_rate_hz <= 0.0 {
         return Err(SigmfError::InvalidParameter("sample_rate"));
@@ -86,6 +88,9 @@ pub fn validate_meta(meta: &RecordingMeta, sample_count: u64) -> Result<(), Sigm
         }
         if previous.is_some_and(|offset| capture.sample_start < offset) {
             return Err(SigmfError::DecreasingCaptureOffset { index });
+        }
+        if previous == Some(capture.sample_start) {
+            return Err(SigmfError::DuplicateCaptureOffset { index });
         }
         previous = Some(capture.sample_start);
     }
