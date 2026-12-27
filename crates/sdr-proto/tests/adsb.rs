@@ -221,3 +221,27 @@ fn cut_frame_does_not_hide_the_next_one() {
         assert_eq!(drain(&input), [decode_frame(&FRAME).unwrap()], "gap {gap}");
     }
 }
+
+#[test]
+fn cut_frame_does_not_hide_a_short_reply() {
+    let reply = [0x5d, 0x48, 0x40, 0xd6, 0xf8, 0x74, 0x0f];
+    let mut input = ppm_fixture(&FRAME[..2]);
+    input.extend(ppm_fixture(&reply));
+    input.resize(input.len() + 64, 0.0);
+    assert_eq!(input.len(), 240);
+    let mut decoder = AdsbDecoder::new();
+    let mut output = [decode_frame(&FRAME).unwrap()];
+    assert_eq!(
+        decoder.feed(&input, &mut output),
+        (240, Err(PhyError::InvalidParameter("pulse window")))
+    );
+    assert_eq!(decoder.feed(&[], &mut output), (0, Ok(Some(1))));
+    assert_eq!(output[0].downlink_format, 11);
+    assert_eq!(output[0].icao, 0x0048_40d6);
+}
+
+#[test]
+fn repeated_false_preambles_are_consumed() {
+    let input = ppm_fixture(&[]).repeat(64);
+    assert!(drain(&input).is_empty());
+}
