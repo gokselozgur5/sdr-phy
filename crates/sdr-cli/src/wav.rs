@@ -98,6 +98,9 @@ fn walk_chunks(file: &mut File, container_end: u64) -> Result<(u64, u32), WavErr
             return Err(WavError::TruncatedChunk { offset: cursor });
         }
         if &chunk[0..4] == b"fmt " {
+            if fmt_seen {
+                return Err(WavError::UnsupportedFormat("fmt"));
+            }
             parse_fmt(file, payload, size)?;
             fmt_seen = true;
         } else if &chunk[0..4] == b"data" {
@@ -148,7 +151,8 @@ pub struct WavReader {
 impl WavReader {
     /// Opens `path` and reads at most `chunk_bytes` per file operation.
     ///
-    /// The file needs a valid `fmt ` chunk and exactly one `data` chunk.
+    /// The file needs exactly one valid `fmt ` chunk and exactly one `data`
+    /// chunk.
     /// The RIFF size must fit the file, so the `0` or `u32::MAX` size that an
     /// unfinished recorder output carries is refused.
     pub fn open(path: impl AsRef<Path>, chunk_bytes: usize) -> Result<Self, WavError> {
