@@ -170,28 +170,41 @@ fn identical_duplicate_is_ignored_until_completion() {
 }
 
 #[test]
-fn conflicting_duplicate_keeps_the_first_part() {
+fn conflicting_part_restarts_the_group() {
     let mut reasm = AisReassembler::new();
     let mut out = [0u8; 21];
     let a1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
     let conflict = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?ug", 2);
     let a2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 3);
     assert_eq!(reasm.push(&a1, &mut out), Ok(None));
-    assert_eq!(
-        reasm.push(&conflict, &mut out),
-        Err(PhyError::InvalidParameter("fragment conflict"))
-    );
+    assert_eq!(reasm.push(&conflict, &mut out), Ok(None));
     assert_eq!(reasm.pending_groups(), 1);
     assert_eq!(reasm.push(&a2, &mut out), Ok(Some(21)));
-    assert_eq!(out, BYTES_A);
+    assert_eq!(
+        out.as_slice(),
+        pack_armor("15M67FC000G?ugbE`FepT@3n00Sa", 0)
+    );
     let mut other = AisReassembler::new();
     assert_eq!(other.push(&a1, &mut out), Ok(None));
     let longer = fragment(3, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sa", 4);
-    assert_eq!(
-        other.push(&longer, &mut out),
-        Err(PhyError::InvalidParameter("fragment conflict"))
-    );
+    assert_eq!(other.push(&longer, &mut out), Ok(None));
     assert_eq!(other.pending_groups(), 1);
+}
+
+#[test]
+fn new_first_part_replaces_a_stale_group() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let x1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let y1 = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?ug", 10);
+    let y2 = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sb", 11);
+    assert_eq!(reasm.push(&x1, &mut out), Ok(None));
+    assert_eq!(reasm.push(&y1, &mut out), Ok(None));
+    assert_eq!(reasm.push(&y2, &mut out), Ok(Some(21)));
+    assert_eq!(
+        out.as_slice(),
+        pack_armor("15M67FC000G?ugbE`FepT@3n00Sb", 0)
+    );
 }
 
 #[test]
