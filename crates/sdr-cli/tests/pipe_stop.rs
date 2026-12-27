@@ -181,3 +181,21 @@ fn a_failed_drain_never_yields_misaligned_samples() {
         StopReason::EndOfStream { accepted: 0 }
     );
 }
+
+#[test]
+fn close_finishes_a_failed_drain() {
+    let source = FailsOnce {
+        calls: 0,
+        rest: Cursor::new([255, 0, 255]),
+    };
+    let mut reader = PipeReader::new(source, PipeFormat::Cu8);
+    match reader.drain() {
+        Err(PipeError::Io(error)) => assert_eq!(error.kind(), io::ErrorKind::Interrupted),
+        other => panic!("expected the interrupted error, got {other:?}"),
+    }
+    assert_eq!(
+        reader.close().expect("close finishes the raw drain"),
+        StopReason::EndOfStream { accepted: 0 }
+    );
+    assert_eq!(reader.offset(), 4);
+}
