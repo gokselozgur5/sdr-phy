@@ -57,9 +57,11 @@ impl From<io::Error> for PipeError {
 pub enum StopReason {
     /// The caller cancelled after `accepted` full records.
     Cancelled { accepted: usize },
-    /// The source ended on a record boundary after `accepted` records, or the
-    /// record limit was reached and the rest was left unread.
+    /// The source ended on a record boundary after `accepted` records.
     EndOfStream { accepted: usize },
+    /// The record limit was reached after `accepted` records and the rest was
+    /// left unread.
+    RecordLimit { accepted: usize },
 }
 
 fn decode_cu8(component: u8) -> f32 {
@@ -175,7 +177,10 @@ impl<R: Read> PipeReader<R> {
     /// An `Err` means that this call wrote no record. A source failure after
     /// at least one record returns `Ok` with the count, and the next `read`
     /// or `close` returns the error. A source I/O error is returned once;
-    /// a truncated record is returned by every later `read`.
+    /// a truncated record is returned by every later `read` until `close`
+    /// reports it.
+    ///
+    /// `Ok(0)` for an empty `output` slice is not an end state.
     pub fn read(&mut self, output: &mut [Iq32]) -> Result<usize, PipeError> {
         self.latch_cancel_flag();
         if self.cancelled || self.draining || self.closed.is_some() {
@@ -282,7 +287,7 @@ impl<R: Read> PipeReader<R> {
                 accepted: self.accepted,
             }
         } else if self.limit.is_some_and(|limit| self.accepted >= limit) {
-            StopReason::EndOfStream {
+            StopReason::RecordLimit {
                 accepted: self.accepted,
             }
         } else {
