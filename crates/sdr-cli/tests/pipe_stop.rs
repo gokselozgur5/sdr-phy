@@ -220,3 +220,41 @@ fn limit_is_reported_as_the_stop_reason() {
         }
     }
 }
+
+#[test]
+fn close_reports_a_truncation_once_then_stores_the_reason() {
+    // `read_first` leaves the error either deferred by `read` or unseen.
+    for read_first in [false, true] {
+        let mut reader = PipeReader::new(Cursor::new([0, 255, 128]), PipeFormat::Cu8);
+        if read_first {
+            let mut output = [Iq32::default(); 4];
+            assert_eq!(reader.read(&mut output).expect("complete pair"), 1);
+        }
+        assert!(matches!(
+            reader.close(),
+            Err(PipeError::TruncatedRecord {
+                offset: 2,
+                pending: 1
+            })
+        ));
+        assert_eq!(
+            reader.close().expect("stored reason"),
+            StopReason::Truncated {
+                accepted: usize::from(read_first)
+            }
+        );
+    }
+}
+
+#[test]
+fn close_stores_a_truncated_header_as_truncated() {
+    let mut reader = PipeReader::rtl_tcp(Cursor::new(*b"RTL0"));
+    assert!(matches!(
+        reader.close(),
+        Err(PipeError::TruncatedHeader { pending: 4 })
+    ));
+    assert_eq!(
+        reader.close().expect("stored reason"),
+        StopReason::Truncated { accepted: 0 }
+    );
+}
