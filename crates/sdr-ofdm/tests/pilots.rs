@@ -1,5 +1,5 @@
 use sdr_dsp::{Iq32, PhyError};
-use sdr_ofdm::{equalize, estimate_pilots, Equalizer, ResourceMap};
+use sdr_ofdm::{equalize, estimate_pilots, CyclicPrefix, Equalizer, ResourceMap};
 
 const fn iq(re: f32, im: f32) -> Iq32 {
     Iq32 { re, im }
@@ -155,4 +155,52 @@ fn equalize_takes_exactly_one_symbol() {
         );
     }
     assert_eq!(data, [iq(9.0, 9.0); 4]);
+}
+
+/// Relative error of a flat channel seen `advance` samples early, bin `k + shift`.
+fn advanced_error(shift: i32, advance: usize) -> f32 {
+    let bin = |k: i32| (k + shift).rem_euclid(64) as usize;
+    let ramp = |k: i32| {
+        let turns = k as f32 * advance as f32 / 64.0;
+        let (im, re) = (-std::f32::consts::TAU * turns).sin_cos();
+        iq(re, im)
+    };
+    let pilot_k = [-21, -7, 7, 21];
+    let data_k: Vec<i32> = (-26..=26)
+        .filter(|k| *k != 0 && !pilot_k.contains(k))
+        .collect();
+    let symbol = |k: i32| {
+        let axis = |bit: i32| if k & bit == 0 { 0.5_f32 } else { -0.5 };
+        iq(axis(1), axis(2))
+    };
+    let mut bins = [iq(0.0, 0.0); 64];
+    for &k in &data_k {
+        let (s, h) = (symbol(k), ramp(k));
+        bins[bin(k)] = iq(s.re * h.re - s.im * h.im, s.re * h.im + s.im * h.re);
+    }
+    for k in pilot_k {
+        bins[bin(k)] = ramp(k);
+    }
+    let framing = CyclicPrefix::new(64, 16).unwrap();
+    framing.remove_early_ramp(advance, &mut bins).unwrap();
+    let data_bins: Vec<usize> = data_k.iter().map(|&k| bin(k)).collect();
+    let pilot_bins = pilot_k.map(bin);
+    let map = ResourceMap::new(64, &data_bins, &pilot_bins).unwrap();
+    let mut gains = [iq(0.0, 0.0); 4];
+    estimate_pilots(&[iq(1.0, 0.0); 4], &pilot_bins.map(|b| bins[b]), &mut gains).unwrap();
+    let mut out = vec![iq(0.0, 0.0); data_k.len()];
+    equalize(&map, Equalizer::ZeroForcing, &gains, &bins, &mut out).unwrap();
+    let miss = |(v, &k): (&Iq32, &i32)| (v.re - symbol(k).re).hypot(v.im - symbol(k).im);
+    let error: f32 = out.iter().zip(&data_k).map(|p| miss(p).powi(2)).sum();
+    error / (0.5 * data_k.len() as f32) // every symbol has power 0.5
+}
+
+#[test]
+fn advanced_window_is_equalized() {
+    for advance in [1, 2, 8] {
+        for shift in [0, 32] {
+            let error = advanced_error(shift, advance);
+            assert!(error < 1e-4, "advance {advance} shift {shift}: {error}");
+        }
+    }
 }
