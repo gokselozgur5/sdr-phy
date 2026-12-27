@@ -1,7 +1,8 @@
 use std::f64::consts::TAU;
 
 use sdr_dsp::Iq32;
-use sdr_sync::coarse::{estimate_coarse_frequency, CoarseFrequencyError};
+use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
+use sdr_sync::coarse::{estimate_coarse_frequency, radians_per_symbol, CoarseFrequencyError};
 
 fn iq(re: f32, im: f32) -> Iq32 {
     Iq32 { re, im }
@@ -189,4 +190,20 @@ fn rejects_exact_cancellation_across_sample_magnitudes() {
         estimate_coarse_frequency(&first, &second, 0.1, f64::from_bits(1)),
         Err(CoarseFrequencyError::InsufficientCorrelation)
     );
+}
+
+#[test]
+fn estimate_converts_to_loop_units() {
+    let one = radians_per_symbol(0.01, 1).unwrap();
+    assert!((one - 0.062_831_9).abs() < 1e-7);
+    let four = radians_per_symbol(0.01, 4).unwrap();
+    assert!((four - 0.251_327_4).abs() < 1e-7);
+    assert_eq!(radians_per_symbol(0.01, 0), None);
+    assert_eq!(radians_per_symbol(f64::NAN, 1), None);
+    assert_eq!(radians_per_symbol(f64::MAX, 2), None);
+
+    let gains = CostasGains::new(0.22, 0.018, 0.2).unwrap();
+    let mut costas = CostasLoop::new(Psk::Qpsk, gains);
+    costas.seed_frequency(one).unwrap();
+    assert_eq!(costas.frequency(), one);
 }
