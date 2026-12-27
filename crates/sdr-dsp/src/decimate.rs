@@ -34,6 +34,20 @@ impl Decimator {
             None => 0,
         }
     }
+
+    /// Convolves the history with the taps, newest sample first.
+    fn convolve(&mut self) -> Iq32 {
+        let (older, newer) = self.history.split_at(self.newest);
+        let (newer_taps, older_taps) = self.taps.split_at(newer.len());
+        let mut sum = Iq32::default();
+        for (taps, samples) in [(newer_taps, newer), (older_taps, older)] {
+            for (&tap, delayed) in taps.iter().zip(samples) {
+                sum.re += tap * delayed.re;
+                sum.im += tap * delayed.im;
+            }
+        }
+        sum
+    }
 }
 
 impl DspBlock for Decimator {
@@ -54,15 +68,7 @@ impl DspBlock for Decimator {
             self.newest = self.newest.checked_sub(1).unwrap_or(self.history.len() - 1);
             self.history[self.newest] = sample;
             if self.until_output == 0 {
-                let (older, newer) = self.history.split_at(self.newest);
-                let (newer_taps, older_taps) = self.taps.split_at(newer.len());
-                let mut sum = Iq32::default();
-                for (taps, samples) in [(newer_taps, newer), (older_taps, older)] {
-                    for (&tap, delayed) in taps.iter().zip(samples) {
-                        sum.re += tap * delayed.re;
-                        sum.im += tap * delayed.im;
-                    }
-                }
+                let sum = self.convolve();
                 *retained.next().expect("output count matches stream phase") = sum;
                 self.until_output = self.factor - 1;
             } else {
