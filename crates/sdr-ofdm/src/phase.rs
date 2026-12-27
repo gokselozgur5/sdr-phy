@@ -16,23 +16,26 @@ impl PhaseTracker {
     /// omitting pairs with a value that is not finite. It lies within `+-pi`
     /// and is not unwrapped.
     ///
-    /// A length mismatch or a zero sum, which leaves no angle to measure, is
-    /// [`PhyError::InvalidParameter`] and keeps the previous angle.
+    /// A length mismatch, or a sum no larger than `4 * f32::EPSILON` times the
+    /// summed `|sent| * |received|`, which is rounding error with no angle to
+    /// measure, is [`PhyError::InvalidParameter`] and keeps the previous angle.
     pub fn update(&mut self, sent: &[Iq32], received: &[Iq32]) -> Result<f32, PhyError> {
         if sent.len() != received.len() {
             return Err(PhyError::InvalidParameter("pilot count"));
         }
         let finite = |v: &Iq32| v.re.is_finite() && v.im.is_finite();
         let (mut re, mut im) = (0.0_f64, 0.0_f64);
+        let mut power = 0.0_f64;
         for (p, y) in sent.iter().zip(received) {
             if finite(p) && finite(y) {
                 let (a, b) = (f64::from(y.re), f64::from(y.im));
                 let (c, d) = (f64::from(p.re), f64::from(p.im));
                 re += a * c + b * d;
                 im += b * c - a * d;
+                power += a.hypot(b) * c.hypot(d);
             }
         }
-        if re == 0.0 && im == 0.0 {
+        if re.hypot(im) <= 4.0 * f64::from(f32::EPSILON) * power {
             return Err(PhyError::InvalidParameter("pilot support"));
         }
         self.phase = im.atan2(re) as f32;
