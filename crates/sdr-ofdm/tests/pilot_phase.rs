@@ -40,3 +40,19 @@ fn insufficient_support_keeps_phase_and_data() {
     assert_eq!(tracker.phase(), FRAC_PI_2);
     assert_eq!(data, [ONE, J]);
 }
+
+#[test]
+fn derotation_recovers_a_phase_sequence() {
+    let sent = [ONE, J, Iq32 { re: -0.6, im: -0.8 }];
+    let mut tracker = PhaseTracker::default();
+    for angle in [0.1_f32, 0.2, 0.3] {
+        let (sin, cos) = angle.sin_cos();
+        let mut symbol = sent.map(|v| v * Iq32 { re: cos, im: sin });
+        let estimate = tracker.update(&sent, &symbol).unwrap();
+        assert!((estimate - angle).abs() < 1e-5);
+        tracker.derotate(&mut symbol);
+        for (got, want) in symbol.iter().zip(&sent) {
+            assert!((got.re - want.re).abs() < 1e-5 && (got.im - want.im).abs() < 1e-5);
+        }
+    }
+}
