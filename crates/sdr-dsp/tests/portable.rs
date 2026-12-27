@@ -258,7 +258,7 @@ fn isolated_fixtures_are_classified() {
     assert_eq!(violations(called), [(1, "i")]);
     let keyed = "macro_rules! m { ($p:ident) => { #[$p = \"host.txt\"] mod h; } }\nm!(path);";
     assert_eq!(violations(keyed), [(1, "p")]);
-    for harmless in ["stringify!($i)", "[$i == 1]", "$i != (1)"] {
+    for harmless in ["stringify!($i)", "[$i == 1]", "$i != (1)", "$(!($i))&&*"] {
         let source = format!("macro_rules! m {{ ($i:ident) => {{ {harmless} }} }}");
         assert_eq!(violations(&source), []);
     }
