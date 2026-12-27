@@ -70,8 +70,8 @@ fn gain_at(bin: usize, pilots: &[usize], estimates: &[Iq32]) -> Iq32 {
 
 /// Equalize the data bins of one symbol from the channel estimates of its pilots.
 ///
-/// `estimates` follows the pilot order of `map`, and `work` needs three entries
-/// per bin. Any result that is not finite is written as zero.
+/// `bins` is one symbol and `estimates` follows the pilot order of `map`.
+/// Any result that is not finite is written as zero.
 ///
 /// Interpolation follows the stored bin index. In natural FFT order the bins
 /// next to DC therefore hold the nearest pilot. To interpolate across DC, pass
@@ -86,7 +86,6 @@ pub fn equalize(
     equalizer: Equalizer,
     estimates: &[Iq32],
     bins: &[Iq32],
-    _work: &mut [usize],
     output: &mut [Iq32],
 ) -> Result<usize, PhyError> {
     let noise = match equalizer {
