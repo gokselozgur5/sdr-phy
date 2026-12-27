@@ -32,3 +32,23 @@ fn completed_points_are_not_measured_again() {
     let resumed = resume(SPEC, &[kept]).expect("resume");
     assert_eq!(resumed, [kept, full[1], full[2]]);
 }
+
+#[test]
+fn mixed_or_oversized_runs_are_refused() {
+    let full = full();
+    let mut other_seed = full[0];
+    other_seed.seed += 1;
+    let mut other_modulation = full[0];
+    other_modulation.modulation = Modulation::Bpsk;
+    let mut too_long = full.clone();
+    too_long.push(full[2]);
+    let cases = [
+        (vec![other_seed], "seed"),
+        (vec![full[0], other_modulation], "modulation"),
+        (too_long, "completed"),
+    ];
+    for (completed, name) in cases {
+        let refused = Err(BerError::InvalidParameter(name));
+        assert_eq!(resume(SPEC, &completed), refused);
+    }
+}
