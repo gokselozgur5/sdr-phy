@@ -319,4 +319,7 @@ fn isolated_fixtures_are_classified() {
     ] {
         assert_eq!(violations(source), [], "{source}");
     }
+    let repeated = macros("($($m:ident),*) => { use std::{$($m),*}; }");
+    assert_eq!(violations(&repeated), [(1, "std::$")]);
+    assert_eq!(violations("use std::{io::{self}, *};"), [(1, "*")]);
 }
