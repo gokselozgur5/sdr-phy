@@ -109,25 +109,29 @@ impl HdlcDecoder {
         Ok(Some(len))
     }
 
+    fn hunt_bit(&mut self, bit: u8) -> Result<Option<usize>, PhyError> {
+        self.shift = (self.shift << 1) | bit;
+        if bit == 1 {
+            self.ones = self.ones.saturating_add(1);
+            if self.ones >= 7 {
+                self.hunt();
+                return Err(PhyError::InvalidParameter("abort"));
+            }
+        } else {
+            self.ones = 0;
+        }
+        if self.shift == FLAG {
+            self.open_frame();
+        }
+        Ok(None)
+    }
+
     fn take_bit(&mut self, bit: u8) -> Result<Option<usize>, PhyError> {
         if bit > 1 {
             return Err(PhyError::InvalidParameter("bit"));
         }
         if !self.in_frame {
-            self.shift = (self.shift << 1) | bit;
-            if bit == 1 {
-                self.ones = self.ones.saturating_add(1);
-                if self.ones >= 7 {
-                    self.hunt();
-                    return Err(PhyError::InvalidParameter("abort"));
-                }
-            } else {
-                self.ones = 0;
-            }
-            if self.shift == FLAG {
-                self.open_frame();
-            }
-            return Ok(None);
+            return self.hunt_bit(bit);
         }
         if self.nbits == MAX_BITS {
             self.hunt();
