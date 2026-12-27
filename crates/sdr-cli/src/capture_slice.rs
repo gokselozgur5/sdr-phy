@@ -104,12 +104,13 @@ pub fn read_interval(
         return Ok(output);
     }
     file.seek(SeekFrom::Start(byte_offset))?;
+    let mut block = vec![0u8; want.min(block_samples) * CU8_PAIR_BYTES as usize];
     let mut written = 0;
     while written < want {
         let take = (want - written).min(block_samples);
-        let mut bytes = vec![0u8; take * CU8_PAIR_BYTES as usize];
-        file.read_exact(&mut bytes)?;
-        decode_cu8_pairs(&bytes, &mut output[written..written + take])
+        let bytes = &mut block[..take * CU8_PAIR_BYTES as usize];
+        file.read_exact(bytes)?;
+        decode_cu8_pairs(bytes, &mut output[written..written + take])
             .map_err(|_| CaptureSliceError::InvalidParameter("decode"))?;
         written += take;
     }
