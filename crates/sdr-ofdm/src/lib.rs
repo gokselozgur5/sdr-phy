@@ -5,7 +5,9 @@
 use sdr_dsp::PhyError;
 
 mod bins;
+mod pilots;
 pub use bins::ResourceMap;
+pub use pilots::estimate_pilots;
 
 const BAD_LENGTH: PhyError = PhyError::InvalidParameter("cyclic prefix length");
 
