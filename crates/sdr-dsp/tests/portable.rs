@@ -87,6 +87,15 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         if name == "wgpu" {
             found.push((line, name));
         }
+        // `include!` and `#[path]` bring in code from files that the walk does not read.
+        let after = |n: usize| code.get(i + n).map(|t| t.1);
+        let invoked = after(1) == Some("!") && matches!(after(2), Some("(" | "[" | "{"));
+        let attribute = i.checked_sub(1).is_some_and(|p| code[p].1 == "[")
+            && after(1) == Some("=")
+            && !matches!(after(2), Some("=" | ">"));
+        if (name == "include" && invoked) || (name == "path" && attribute) {
+            found.push((line, name));
+        }
         if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
             continue;
         }
