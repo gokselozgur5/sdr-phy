@@ -227,6 +227,19 @@ fn stale_first_part_is_not_joined_after_the_ttl() {
 }
 
 #[test]
+fn repeated_part_refreshes_the_group_age() {
+    let mut reasm = AisReassembler::new();
+    let mut out = [0u8; 21];
+    let first = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 1);
+    let repeat = fragment(2, 1, Some(1), Some(AisChannel::A), 0, "15M67FC000G?uf", 30);
+    let last = fragment(2, 2, Some(1), Some(AisChannel::A), 0, "bE`FepT@3n00Sb", 35);
+    assert_eq!(reasm.push(&first, &mut out), Ok(None));
+    assert_eq!(reasm.push(&repeat, &mut out), Ok(None));
+    assert_eq!(reasm.push(&last, &mut out), Ok(Some(21)));
+    assert_eq!(out, BYTES_B);
+}
+
+#[test]
 fn expire_drops_incomplete_groups_after_ttl() {
     let mut reasm = AisReassembler::new();
     let mut out = [0u8; 21];
