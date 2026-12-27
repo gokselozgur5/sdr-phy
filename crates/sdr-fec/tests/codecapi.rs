@@ -1,7 +1,7 @@
 //! Public codec contracts for reset and caller-provided output buffers.
 
 use sdr_dsp::PhyError;
-use sdr_fec::ConvolutionalEncoder;
+use sdr_fec::{encode_rs, ConvolutionalEncoder};
 
 /// Coded pair for a lone one bit: each generator contributes its delay-zero tap.
 fn first_pair() -> [u8; 2] {
@@ -39,4 +39,50 @@ fn convolutional_oversized_output_and_reset() {
     let mut again = [0xAA; 2];
     assert_eq!(encoder.encode(&[1], &mut again), Ok(2));
     assert_eq!(again, first_pair());
+}
+
+/// Multiplication in GF(256) reduced by x^8 + x^7 + x^2 + x + 1.
+fn mul(a: u8, b: u8) -> u8 {
+    (0..8).rev().fold(0, |product, bit| {
+        let carry = if product & 0x80 != 0 { 0x87 } else { 0 };
+        (product << 1) ^ carry ^ if (b >> bit) & 1 != 0 { a } else { 0 }
+    })
+}
+
+/// Remainder of info(x) * x^32 divided by the product of (x - alpha^(11 j)).
+fn reference_parity(info: &[u8]) -> Vec<u8> {
+    let mut generator = vec![1u8];
+    for j in 112..144 {
+        let root = (0..11 * j % 255).fold(1, |power, _| mul(power, 2));
+        generator.push(0);
+        for i in (1..generator.len()).rev() {
+            generator[i] ^= mul(generator[i - 1], root);
+        }
+    }
+    let mut dividend = [info, &[0; 32]].concat();
+    for i in 0..info.len() {
+        let factor = dividend[i];
+        for (slot, &coefficient) in dividend[i..].iter_mut().zip(&generator) {
+            *slot ^= mul(factor, coefficient);
+        }
+    }
+    dividend.split_off(info.len())
+}
+
+#[test]
+fn reed_solomon_short_and_oversized_outputs() {
+    let info: [u8; 223] = std::array::from_fn(|i| (i * 7 + 1) as u8);
+    let parity = reference_parity(&info);
+
+    let mut small = [0xAA; 254];
+    assert_eq!(encode_rs(&info, &mut small), short(255, 254));
+    assert_eq!(small, [0xAA; 254]);
+
+    for length in [255, 256] {
+        let mut output = vec![0xAA; length];
+        assert_eq!(encode_rs(&info, &mut output), Ok(255));
+        assert_eq!(output[..223], info);
+        assert_eq!(output[223..255], parity[..]);
+        assert!(output[255..].iter().all(|&byte| byte == 0xAA));
+    }
 }
