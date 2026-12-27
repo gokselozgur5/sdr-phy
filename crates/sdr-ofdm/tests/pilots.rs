@@ -49,3 +49,28 @@ fn zero_forcing_and_mmse_match_the_scalar_reference() {
     let expected = power / (power + 0.25);
     assert!((mmse.re - expected).abs() < 1e-6 && mmse.im.abs() < 1e-6);
 }
+
+#[test]
+fn data_bins_interpolate_between_pilots_and_hold_outside_them() {
+    let map = ResourceMap::new(8, &[1, 4, 7], &[6, 2]).unwrap();
+    let pilots = [iq(3.0, 0.0), iq(1.0, 0.0)];
+    let bins = [iq(6.0, 0.0); 8];
+    let (mut work, mut data) = ([0; 24], [iq(0.0, 0.0); 3]);
+    let zf = Equalizer::ZeroForcing;
+    let count = equalize(&map, zf, &pilots, &bins, &mut work, &mut data);
+    // Gains 1, 2 and 3; extrapolating would give 0.5 and 3.5 at the ends.
+    let expected = [iq(6.0, 0.0), iq(3.0, 0.0), iq(2.0, 0.0)];
+    assert_eq!((count, data), (Ok(3), expected));
+}
+
+#[test]
+fn deep_fades_give_finite_output() {
+    let mmse = |noise_variance| Equalizer::Mmse { noise_variance };
+    for equalizer in [Equalizer::ZeroForcing, mmse(0.0), mmse(0.25)] {
+        for gain in [iq(0.0, 0.0), iq(1e-44, 0.0)] {
+            let data = one_bin(equalizer, gain, iq(f32::MAX, 1.0));
+            assert!(data.re.is_finite() && data.im.is_finite());
+        }
+        assert_eq!(one_bin(equalizer, iq(0.0, 0.0), H), iq(0.0, 0.0));
+    }
+}
