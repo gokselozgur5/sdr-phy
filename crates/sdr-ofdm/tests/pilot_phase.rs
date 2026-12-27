@@ -1,6 +1,6 @@
 use sdr_dsp::{Iq32, PhyError};
 use sdr_ofdm::PhaseTracker;
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 const ONE: Iq32 = Iq32 { re: 1.0, im: 0.0 };
 const J: Iq32 = Iq32 { re: 0.0, im: 1.0 };
@@ -85,8 +85,16 @@ fn pilot_at(angle: f32) -> [Iq32; 1] {
 #[test]
 fn phase_is_unwrapped() {
     let mut tracker = PhaseTracker::default();
-    for angle in [3.0_f32, 3.2, 3.4] {
-        let got = tracker.update(&[ONE], &pilot_at(angle)).unwrap();
-        assert!((got - angle).abs() < 1e-3, "{angle} read as {got}");
+    for sign in [1.0_f32, -1.0] {
+        for angle in [3.0, 3.2, 3.4].map(|a| sign * a) {
+            let mut data = pilot_at(angle);
+            let got = tracker.correct(&[ONE], &pilot_at(angle), &mut data);
+            assert!((got.unwrap() - angle).abs() < 1e-3, "{angle}: {got:?}");
+            assert!((data[0].re - 1.0).abs() < 1e-5 && data[0].im.abs() < 1e-5);
+        }
+        tracker.reset();
+        assert_eq!(tracker.phase(), 0.0);
     }
+    let got = tracker.update(&[ONE], &pilot_at(3.4)).unwrap();
+    assert!((got - (3.4 - TAU)).abs() < 1e-3, "after reset: {got}");
 }
