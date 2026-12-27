@@ -8,7 +8,11 @@ use sdr_mod::{Psk, Qam16};
 const CHUNK_SYMBOLS: usize = 32;
 
 fn noise_seed(seed: u64) -> u64 {
-    seed.wrapping_add(1)
+    // SplitMix64 finalizer, a bijection: distinct seeds keep distinct noise seeds.
+    let mut z = seed ^ 0x6E6F_6973_6500_0001;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
 }
 
 fn complex_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
@@ -135,7 +139,7 @@ impl Modulation {
 /// Inclusive Eb/N0 sweep with a shared seed and stop limits.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SweepSpec {
-    /// Seed for payload bits. Noise uses the following stream word.
+    /// Seed for payload bits. The noise generator seed is a mix of this value.
     pub seed: u64,
     /// Constellation measured at every point.
     pub modulation: Modulation,
