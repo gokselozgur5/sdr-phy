@@ -137,7 +137,11 @@ fn walk_returns_only_rust_sources() {
     fs::create_dir_all(dir.join("sub")).unwrap();
     fs::write(dir.join("a.rs"), "").unwrap();
     fs::write(dir.join("sub/b.rs"), "use std::fs::File;").unwrap();
-    fs::write(dir.join(".DS_Store"), b"\x00\x00\x00\x01Bud1\xff\xfe").unwrap();
+    fs::create_dir_all(dir.join(".hidden")).unwrap();
+    for name in [".DS_Store", "._a.rs", ".#b.rs"] {
+        fs::write(dir.join(name), b"\x00\x00\x00\x01Bud1\xff\xfe").unwrap();
+    }
+    fs::write(dir.join(".hidden/c.rs"), "use std::fs::File;").unwrap();
     let mut found = rust_sources(&dir);
     found.sort();
     let nested = fs::read_to_string(dir.join("sub/b.rs")).unwrap();
