@@ -30,12 +30,11 @@ fn draw_gain(rng: &mut RandomSource, k_factor: f32, power: f32) -> Iq32 {
     }
 }
 
-fn draw_gains(rng: &mut RandomSource, k_factor: f32, paths: &[FractionalPath]) -> Box<[Iq32]> {
-    paths
-        .iter()
-        .enumerate()
-        .map(|(i, p)| draw_gain(rng, if i == 0 { k_factor } else { 0.0 }, p.power))
-        .collect()
+fn draw_gains(seed: u64, k_factor: f32, paths: &[FractionalPath], gains: &mut [Iq32]) {
+    let mut rng = RandomSource::new(seed);
+    for (i, (path, gain)) in paths.iter().zip(gains).enumerate() {
+        *gain = draw_gain(&mut rng, if i == 0 { k_factor } else { 0.0 }, path.power);
+    }
 }
 
 /// One integer-delay multipath component with configured average power.
@@ -75,7 +74,6 @@ pub struct RicianChannel {
     gains: Box<[Iq32]>,
     history: Box<[Iq32]>,
     newest: usize,
-    rng: RandomSource,
 }
 
 impl RicianChannel {
@@ -133,8 +131,8 @@ impl RicianChannel {
                 .ok_or(PhyError::InvalidParameter("path delay"))?;
             history_len = history_len.max(samples);
         }
-        let mut rng = RandomSource::new(seed);
-        let gains = draw_gains(&mut rng, k_factor, paths);
+        let mut gains = vec![Iq32::default(); paths.len()].into_boxed_slice();
+        draw_gains(seed, k_factor, paths, &mut gains);
         Ok(Self {
             seed,
             k_factor,
@@ -142,7 +140,6 @@ impl RicianChannel {
             gains,
             history: vec![Iq32::default(); history_len].into_boxed_slice(),
             newest: 0,
-            rng,
         })
     }
 
@@ -179,8 +176,7 @@ impl RicianChannel {
 
     /// Restarts the seed, redraws the same gains and clears delayed samples.
     pub fn reset(&mut self) {
-        self.rng = RandomSource::new(self.seed);
-        self.gains = draw_gains(&mut self.rng, self.k_factor, &self.paths);
+        draw_gains(self.seed, self.k_factor, &self.paths, &mut self.gains);
         self.history.fill(Iq32::default());
         self.newest = 0;
     }
