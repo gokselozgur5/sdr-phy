@@ -28,6 +28,8 @@ pub struct ChirpPeak {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chirp {
     chips: usize,
+    /// `f64::to_bits` of the bandwidth, so that `Eq` stays derivable.
+    bandwidth_bits: u64,
 }
 
 impl Chirp {
@@ -43,12 +45,30 @@ impl Chirp {
         }
         Ok(Self {
             chips: 1 << spreading_factor,
+            bandwidth_bits: bandwidth.to_bits(),
         })
     }
 
     /// Returns the number of chips written for each symbol.
     pub fn chips_per_symbol(&self) -> usize {
         self.chips
+    }
+
+    /// Returns the bandwidth passed to [`Self::new`], in hertz.
+    pub fn bandwidth(&self) -> f64 {
+        f64::from_bits(self.bandwidth_bits)
+    }
+
+    /// Returns the sample rate in hertz, which equals the bandwidth.
+    pub fn sample_rate(&self) -> f64 {
+        self.bandwidth()
+    }
+
+    /// Returns the duration of one symbol in seconds: chips over bandwidth.
+    ///
+    /// It is infinite when the bandwidth is too small to divide by.
+    pub fn symbol_duration(&self) -> f64 {
+        self.chips as f64 / self.bandwidth()
     }
 
     /// Writes cyclic chirp samples for `symbols` into `output`.
