@@ -88,9 +88,10 @@ pub fn read_interval(
     let bytes = fs::metadata(path.as_ref())?.len();
     let samples = bytes / CU8_PAIR_BYTES;
     if let Err(error) = require_interval_in_file(start, count, samples) {
-        if matches!(error, CaptureSliceError::IntervalBeyondEof { .. })
-            && !bytes.is_multiple_of(CU8_PAIR_BYTES)
+        // Only the lone trailing byte stops a request ending one sample past EOF.
+        if !bytes.is_multiple_of(CU8_PAIR_BYTES)
             && start <= samples
+            && interval_end(start, count)? == samples + 1
         {
             return Err(CaptureSliceError::IncompletePair { offset: bytes - 1 });
         }
