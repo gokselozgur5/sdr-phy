@@ -123,3 +123,14 @@ fn empty_calls_keep_the_owed_error() {
     assert_eq!(output, [Iq32 { re: -1.0, im: 1.0 }, sentinel]);
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn zero_chunk_size_is_refused() {
+    let path = write_fixture("chunk", &[0, 255]);
+    let result = IqFileReader::open(&path, 0);
+    let _ = fs::remove_file(path);
+    assert!(matches!(
+        result,
+        Err(IqFileError::InvalidParameter("chunk_bytes"))
+    ));
+}
