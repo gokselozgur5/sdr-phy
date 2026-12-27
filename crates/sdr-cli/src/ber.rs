@@ -315,6 +315,10 @@ fn measure_chunk(
 }
 
 /// Measures one seeded AWGN chunk and returns the error count.
+///
+/// `chunk_bits` must be a multiple of the bits per symbol and at most 32 symbols
+/// wide. Any other value returns `BerError::InvalidParameter("chunk_bits")`
+/// without drawing from the payload or noise stream.
 pub fn measure_awgn_chunk(
     modulation: Modulation,
     bits_rng: &mut RandomSource,
