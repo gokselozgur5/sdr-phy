@@ -1,0 +1,47 @@
+//! Chirp packet error rate at the SF7 and SF12 sensitivity endpoints.
+//!
+//! SNR is signal power over noise power in the full 125 kHz sample bandwidth.
+//! Chips have unit amplitude, so the complex noise variance is `10^(-SNR/10)`.
+
+use core::f64::consts::TAU;
+use sdr_dsp::Iq32;
+
+/// SplitMix64: a small fixed-seed generator for reproducible noise.
+struct Noise(u64);
+
+impl Noise {
+    /// Uniform value in `(0, 1]`, so its logarithm is finite.
+    fn uniform(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (((z ^ (z >> 31)) >> 11) + 1) as f64 / (1u64 << 53) as f64
+    }
+
+    /// Box-Muller circular Gaussian with `E[|n|^2] = variance`.
+    fn sample(&mut self, variance: f64) -> Iq32 {
+        let radius = (-variance * self.uniform().ln()).sqrt();
+        let (sin, cos) = (TAU * self.uniform()).sin_cos();
+        Iq32 {
+            re: (radius * cos) as f32,
+            im: (radius * sin) as f32,
+        }
+    }
+}
+
+fn noise_variance(snr_db: f64) -> f64 {
+    10f64.powf(-snr_db / 10.0)
+}
+
+#[test]
+fn noise_power_is_referred_to_the_full_sample_bandwidth() {
+    let mut noise = Noise(54);
+    let variance = noise_variance(-7.5);
+    let count = 1 << 16;
+    let power: f64 = (0..count)
+        .map(|_| f64::from(noise.sample(variance).norm_sqr()))
+        .sum::<f64>()
+        / f64::from(count);
+    assert!((power / 5.62 - 1.0).abs() < 0.05, "noise power {power}");
+}
