@@ -226,8 +226,22 @@ impl AdsbDecoder {
     }
 
     /// Reports the frames still retained once the input has ended.
-    pub fn finish(&mut self, _output: &mut [AdsbObservation]) -> Result<Option<usize>, PhyError> {
-        Ok(None)
+    ///
+    /// Call this after the last `feed`, and again after every result, errors
+    /// included, until it returns `Ok(None)`; the decoder is then empty. A cut
+    /// frame stops waiting for more samples, so a complete frame behind it is
+    /// still found. An observation that does not fit in `output` is kept.
+    pub fn finish(&mut self, output: &mut [AdsbObservation]) -> Result<Option<usize>, PhyError> {
+        if let Some(obs) = self.pending {
+            return self.publish(obs, output, 0).1;
+        }
+        loop {
+            match self.try_frame()? {
+                Some(obs) => return self.publish(obs, output, 0).1,
+                None if self.filled == 0 => return Ok(None),
+                None => self.drop_prefix(1),
+            }
+        }
     }
 
     fn publish(
