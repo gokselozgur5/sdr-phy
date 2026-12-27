@@ -311,3 +311,33 @@ fn repeated_false_preambles_are_consumed() {
     let input = ppm_fixture(&[]).repeat(64);
     assert!(drain(&input).is_empty());
 }
+
+#[test]
+fn weak_pulses_decode() {
+    let parsed = decode_frame(&FRAME).unwrap();
+    let scaled = |k: f32| {
+        ppm_fixture(&FRAME)
+            .iter()
+            .map(|s| s * k)
+            .collect::<Vec<_>>()
+    };
+    for (scale, threshold) in [(0.3, 0.15), (3.0, 1.5)] {
+        let mut decoder = AdsbDecoder::with_threshold(threshold).unwrap();
+        let mut output = [parsed];
+        // The second pass shows that reset keeps the threshold.
+        for _ in 0..2 {
+            let input = scaled(scale);
+            let result = decoder.feed(&input, &mut output);
+            assert_eq!(result, (input.len(), Ok(Some(1))), "scale {scale}");
+            assert_eq!(output[0], parsed);
+            decoder.reset();
+        }
+    }
+    assert!(drain(&scaled(0.3)).is_empty());
+    for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        assert!(matches!(
+            AdsbDecoder::with_threshold(bad),
+            Err(PhyError::InvalidParameter("threshold"))
+        ));
+    }
+}
