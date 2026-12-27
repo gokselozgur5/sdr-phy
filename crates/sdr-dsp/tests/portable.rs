@@ -106,7 +106,8 @@ fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
 }
 
 /// Returns the line and name of every host or GPU import, `include!` and `#[path]` in `source`.
-/// A renamed import of `include` and a `path` inside `cfg_attr` are reported too.
+/// A renamed import of `include` and a `path` inside `cfg_attr` are reported too,
+/// as is a local macro variable that is invoked or starts an attribute, under its own name.
 fn violations(source: &str) -> Vec<(usize, &str)> {
     let code = without_raw(&tokens(source));
     let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
@@ -122,11 +123,14 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
         let renamed =
             after(1) == Some("as") && before.find(|t| matches!(*t, "use" | ";")) == Some("use");
         let previous = i.checked_sub(1).map(|p| code[p].1);
+        let assigned = after(1) == Some("=") && !matches!(after(2), Some("=" | ">"));
         let attribute = name == "path"
             && (previous == Some("[") || (previous == Some(",") && in_cfg_attr(&code, i)))
-            && after(1) == Some("=")
-            && !matches!(after(2), Some("=" | ">"));
-        if (name == "include" && (invoked || renamed)) || attribute {
+            && assigned;
+        // A macro argument can be `include` or `path`, so judge how the variable is used.
+        let opens = i.checked_sub(2).map(|p| code[p].1) == Some("[");
+        let variable = previous == Some("$") && (invoked || (opens && assigned));
+        if (name == "include" && (invoked || renamed)) || attribute || variable {
             found.push((line, name));
         }
         if name != "std" || code.get(i + 1).map(|t| t.1) != Some("::") {
