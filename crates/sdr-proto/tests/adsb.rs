@@ -155,3 +155,41 @@ fn rejects_formats_without_an_address_field() {
         })
     );
 }
+
+#[test]
+fn accepts_df11_all_call_reply() {
+    let mut frame = [0x5d, 0x48, 0x40, 0xd6, 0, 0, 0];
+    let parity = crc24(&frame[..4]).to_be_bytes();
+    frame[4..].copy_from_slice(&parity[1..]);
+    assert_eq!(frame[4..], [0xf8, 0x74, 0x0f]);
+    let parsed = decode_frame(&frame).unwrap();
+    assert_eq!(parsed.downlink_format, 11);
+    assert_eq!(parsed.capability, 5);
+    assert_eq!(parsed.icao, 0x0048_40d6);
+    assert_eq!(parsed.len, 7);
+}
+
+#[test]
+fn rejects_the_all_zero_frame() {
+    let rejected = PhyError::InvalidParameter("downlink format");
+    assert_eq!(decode_frame(&[0u8; 7]), Err(rejected));
+
+    let samples = ppm_fixture(&[0u8; 7]);
+    let mut decoder = AdsbDecoder::new();
+    let mut output = [AdsbObservation {
+        downlink_format: 0,
+        capability: 0,
+        icao: 0,
+        type_code: 0,
+        parity: 0,
+        len: 0,
+        bytes: [0xa5; 14],
+    }];
+    let sentinel = output[0];
+    assert_eq!(
+        decoder.feed(&samples, &mut output),
+        (samples.len(), Err(rejected))
+    );
+    assert_eq!(samples.len(), 128);
+    assert_eq!(output[0], sentinel);
+}
