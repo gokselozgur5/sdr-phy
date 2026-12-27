@@ -1,7 +1,7 @@
 //! Public codec contracts for reset and caller-provided output buffers.
 
 use sdr_dsp::PhyError;
-use sdr_fec::{encode_rs, ConvolutionalEncoder};
+use sdr_fec::{decode_terminated, encode_rs, ConvolutionalEncoder};
 
 /// Coded pair for a lone one bit: each generator contributes its delay-zero tap.
 fn first_pair() -> [u8; 2] {
@@ -84,5 +84,30 @@ fn reed_solomon_short_and_oversized_outputs() {
         assert_eq!(output[..223], info);
         assert_eq!(output[223..255], parity[..]);
         assert!(output[255..].iter().all(|&byte| byte == 0xAA));
+    }
+}
+
+/// Zero-terminated frame for one payload bit: the generator taps, delay by delay.
+fn one_bit_frame() -> [i8; 14] {
+    std::array::from_fn(|i| {
+        let generator = [0o171u8, 0o133][i % 2];
+        if (generator >> (6 - i / 2)) & 1 == 1 {
+            i8::MAX
+        } else {
+            i8::MIN
+        }
+    })
+}
+
+#[test]
+fn soft_decode_respects_output_bounds_between_calls() {
+    let frame = one_bit_frame();
+    assert_eq!(decode_terminated(&frame, 7, &mut []), short(1, 0));
+
+    for length in [1, 4, 1] {
+        let mut output = vec![0xAA; length];
+        assert_eq!(decode_terminated(&frame, 7, &mut output), Ok(1));
+        assert_eq!(output[0], 1);
+        assert!(output[1..].iter().all(|&byte| byte == 0xAA));
     }
 }
