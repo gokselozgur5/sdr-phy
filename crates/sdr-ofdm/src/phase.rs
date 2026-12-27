@@ -1,20 +1,30 @@
 use sdr_dsp::{Iq32, PhyError};
+use std::f64::consts::{PI, TAU};
 
-/// Common phase error of OFDM symbols, holding the last accepted angle.
+/// Common phase error of OFDM symbols, unwrapped across symbols.
+///
+/// Each accepted angle is taken within `pi` of the previous one, so a true
+/// change above `pi` between symbols aliases. Under a constant offset the angle
+/// grows without bound, and the resolution of its `f32` readout falls.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PhaseTracker {
-    phase: f32,
+    phase: f64,
 }
 
 impl PhaseTracker {
     /// Last accepted angle in radians, zero before the first one.
     pub fn phase(&self) -> f32 {
-        self.phase
+        self.phase as f32
+    }
+
+    /// Forget the angle, so the next accepted one lies within `+-pi`.
+    pub fn reset(&mut self) {
+        self.phase = 0.0;
     }
 
     /// Estimate the angle of `sum(received * conj(sent))` over one pilot set,
-    /// omitting pairs with a value that is not finite. It lies within `+-pi`
-    /// and is not unwrapped.
+    /// omitting pairs with a value that is not finite, and unwrap it against the
+    /// previous angle. The first one lies within `+-pi`.
     ///
     /// A length mismatch, or a sum no larger than `4 * f32::EPSILON` times the
     /// summed `|sent| * |received|`, which is rounding error with no angle to
@@ -38,8 +48,13 @@ impl PhaseTracker {
         if re.hypot(im) <= 4.0 * f64::from(f32::EPSILON) * power {
             return Err(PhyError::InvalidParameter("pilot support"));
         }
-        self.phase = im.atan2(re) as f32;
-        Ok(self.phase)
+        let mut raw = im.atan2(re);
+        let step = raw - self.phase;
+        if step.abs() > PI {
+            raw -= TAU * (step / TAU).round();
+        }
+        self.phase = raw;
+        Ok(self.phase())
     }
 
     /// Update from one pilot set, then correct `data` in place by `exp(-j * phase)`.
@@ -52,8 +67,11 @@ impl PhaseTracker {
         data: &mut [Iq32],
     ) -> Result<f32, PhyError> {
         let phase = self.update(sent, received)?;
-        let (sin, cos) = phase.sin_cos();
-        let turn = Iq32 { re: cos, im: -sin };
+        let (sin, cos) = self.phase.sin_cos();
+        let turn = Iq32 {
+            re: cos as f32,
+            im: -sin as f32,
+        };
         data.iter_mut().for_each(|value| *value = *value * turn);
         Ok(phase)
     }
