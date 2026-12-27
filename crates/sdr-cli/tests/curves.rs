@@ -187,3 +187,17 @@ fn oversize_chunk_is_an_error() {
     assert_eq!(next, RandomSource::new(SEED).next_u64());
     assert!(run(Modulation::Qam16, 128).0.is_ok());
 }
+
+#[test]
+fn partial_symbol_chunk_is_an_error() {
+    let run = |modulation, chunk_bits| {
+        let (mut bits, mut channel, variance) = open_point(SEED, modulation, 6.0).expect("point");
+        let result = measure_awgn_chunk(modulation, &mut bits, &mut channel, variance, chunk_bits);
+        (result, bits.next_u64())
+    };
+    for (modulation, chunk_bits) in [(Modulation::Qam16, 6), (Modulation::Qpsk, 3)] {
+        let (result, next) = run(modulation, chunk_bits);
+        assert_eq!(result, Err(BerError::InvalidParameter("chunk_bits")));
+        assert_eq!(next, RandomSource::new(SEED).next_u64());
+    }
+}
