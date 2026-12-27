@@ -250,4 +250,12 @@ fn isolated_fixtures_are_classified() {
     assert_eq!(violations(closed), []);
     let both = "#[cfg_attr(all(), r#path = \"host.txt\")]\nmod host;";
     assert_eq!(violations(both), [(1, "path")]);
+    let called = "macro_rules! m { ($i:ident) => { $i!(\"host.txt\"); } }\nm!(include);";
+    assert_eq!(violations(called), [(1, "i")]);
+    let keyed = "macro_rules! m { ($p:ident) => { #[$p = \"host.txt\"] mod h; } }\nm!(path);";
+    assert_eq!(violations(keyed), [(1, "p")]);
+    for harmless in ["stringify!($i)", "[$i == 1]", "$i != (1)"] {
+        let source = format!("macro_rules! m {{ ($i:ident) => {{ {harmless} }} }}");
+        assert_eq!(violations(&source), []);
+    }
 }
