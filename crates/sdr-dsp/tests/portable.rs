@@ -295,4 +295,23 @@ fn isolated_fixtures_are_classified() {
     ] {
         assert_eq!(violations(source), [], "{source}");
     }
+    let macros = |body: &str| format!("macro_rules! m {{ {body} }}");
+    for (body, name) in [
+        (
+            r#"($($p:ident)*) => { #[$($p = "host.txt")*] mod h; }"#,
+            "p",
+        ),
+        ("($i:ident) => { use core::$i as pull; }", "i"),
+        ("($i:ident) => { use std::$i::File; }", "std::$"),
+        ("($i:ident) => { use std::{io, $i}; }", "std::$"),
+    ] {
+        assert_eq!(violations(&macros(body)), [(1, name)], "{body}");
+    }
+    for source in [
+        "macro_rules! m { () => { use $crate as own; } }",
+        "use core::mem; macro_rules! m { ($x:expr) => { $x as f32 } }",
+        "macro_rules! m { ($($p:expr),*) => { [$($p == 1),*] } }",
+    ] {
+        assert_eq!(violations(source), [], "{source}");
+    }
 }
