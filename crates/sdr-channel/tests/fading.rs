@@ -81,3 +81,35 @@ fn chunks_keep_delayed_samples_and_direct_path_limit_is_identity() {
     assert_eq!(live.process(&input, &mut held).unwrap(), 5);
     assert_eq!(held, expected);
 }
+
+/// Component means and variances of both path gains over 4096 seeds.
+fn gain_moments(k_factor: f32) -> [[(f64, f64); 2]; 2] {
+    let paths = [(0, 1.0), (1, 0.25)].map(|(delay, power)| DelayedPath { delay, power });
+    let mut sums = [[(0.0, 0.0); 2]; 2];
+    for seed in 0..4096 {
+        let drawn = RicianChannel::new(seed, k_factor, &paths).unwrap();
+        for (path, gain) in sums.iter_mut().zip(drawn.gains()) {
+            for (sum, value) in path.iter_mut().zip([gain.re, gain.im]) {
+                sum.0 += f64::from(value);
+                sum.1 += f64::from(value) * f64::from(value);
+            }
+        }
+    }
+    sums.map(|path| {
+        path.map(|(sum, squares)| {
+            let mean = sum / 4096.0;
+            (mean, squares / 4096.0 - mean * mean)
+        })
+    })
+}
+
+#[test]
+fn rician_gains_match_the_line_of_sight_and_scatter_model() {
+    let [[re, im], [later_re, later_im]] = gain_moments(3.0);
+    assert!((re.0 - 0.75_f64.sqrt()).abs() < 0.02, "mean re {}", re.0);
+    assert!(im.0.abs() < 0.02, "mean im {}", im.0);
+    assert!((re.1 - 0.125).abs() < 0.02, "variance re {}", re.1);
+    assert!((im.1 - 0.125).abs() < 0.02, "variance im {}", im.1);
+    assert!(later_re.0.abs() < 0.02, "later mean re {}", later_re.0);
+    assert!(later_im.0.abs() < 0.02, "later mean im {}", later_im.0);
+}
