@@ -50,6 +50,7 @@ impl Spectrum {
     /// Ignores a partial tail and rejects input shorter than one frame.
     /// A non-finite `re` or `im` anywhere in the input, the ignored tail
     /// included, returns `PhyError::InvalidParameter("sample")`.
+    /// Finite samples large enough to overflow the transform return the same error.
     pub fn rows(&mut self, samples: &[Iq32]) -> Result<Vec<Vec<f32>>, PhyError> {
         if samples.len() < self.frame_len {
             return Err(PhyError::InvalidParameter("length"));
@@ -67,13 +68,15 @@ impl Spectrum {
             .step_by(self.hop)
             .map(|frame| {
                 self.fft.process(frame, &mut bins)?;
-                Ok(bins
-                    .iter()
+                bins.iter()
                     .map(|bin| {
                         let amplitude = (bin.re * scale).hypot(bin.im * scale);
-                        (20.0 * amplitude.log10()).max(DISPLAY_FLOOR_DB)
+                        if !amplitude.is_finite() {
+                            return Err(PhyError::InvalidParameter("sample"));
+                        }
+                        Ok((20.0 * amplitude.log10()).max(DISPLAY_FLOOR_DB))
                     })
-                    .collect())
+                    .collect::<Result<Vec<f32>, PhyError>>()
             })
             .collect()
     }
