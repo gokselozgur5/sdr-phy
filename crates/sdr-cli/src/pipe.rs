@@ -62,6 +62,9 @@ pub enum StopReason {
     /// The record limit was reached after `accepted` records and the rest was
     /// left unread.
     RecordLimit { accepted: usize },
+    /// The source ended inside a record or the stream header after `accepted`
+    /// records.
+    Truncated { accepted: usize },
 }
 
 fn decode_cu8(component: u8) -> f32 {
@@ -273,14 +276,16 @@ impl<R: Read> PipeReader<R> {
     ///
     /// After a cancel or a reached record limit nothing is read from the
     /// source. Otherwise the remaining records are read to the end of stream.
-    /// An error still owed by `read` is returned first.
+    /// An error still owed by `read` is returned first. A truncation error is
+    /// returned once and later calls return `Truncated`; other errors store no
+    /// reason.
     pub fn close(&mut self) -> Result<StopReason, PipeError> {
         if let Some(reason) = self.closed {
             return Ok(reason);
         }
         self.latch_cancel_flag();
         if let Some(error) = self.deferred.take() {
-            return Err(error);
+            return Err(self.record_truncation(error));
         }
         let reason = if self.cancelled {
             StopReason::Cancelled {
@@ -294,7 +299,8 @@ impl<R: Read> PipeReader<R> {
             if self.draining {
                 self.drain()?;
             } else {
-                self.drain_records()?;
+                self.drain_records()
+                    .map_err(|error| self.record_truncation(error))?;
             }
             StopReason::EndOfStream {
                 accepted: self.accepted,
@@ -303,6 +309,20 @@ impl<R: Read> PipeReader<R> {
         self.pending_len = 0;
         self.closed = Some(reason);
         Ok(reason)
+    }
+
+    /// Makes a truncation the final stop reason and hands the error back.
+    fn record_truncation(&mut self, error: PipeError) -> PipeError {
+        if matches!(
+            error,
+            PipeError::TruncatedRecord { .. } | PipeError::TruncatedHeader { .. }
+        ) {
+            self.pending_len = 0;
+            self.closed = Some(StopReason::Truncated {
+                accepted: self.accepted,
+            });
+        }
+        error
     }
 
     /// Discards source bytes until the source returns zero.
