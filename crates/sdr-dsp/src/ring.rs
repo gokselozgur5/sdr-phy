@@ -99,7 +99,7 @@ impl IqRing {
         self.rejected.load(Ordering::Relaxed)
     }
 
-    fn note_flow(&self, accepted: usize, offered: usize) {
+    pub(crate) fn note_flow(&self, accepted: usize, offered: usize) {
         self.accepted.fetch_add(accepted, Ordering::Relaxed);
         self.rejected
             .fetch_add(offered.saturating_sub(accepted), Ordering::Relaxed);
