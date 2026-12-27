@@ -193,3 +193,14 @@ impl IqRing {
         self.note_flow(count, count);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::published_len;
+
+    #[test]
+    fn occupancy_is_clamped() {
+        assert_eq!(published_len(8, 0, 4), 4);
+        assert_eq!(published_len(2, usize::MAX - 1, 8), 4);
+    }
+}
