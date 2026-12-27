@@ -225,6 +225,11 @@ impl AdsbDecoder {
         }
     }
 
+    /// Reports the frames still retained once the input has ended.
+    pub fn finish(&mut self, _output: &mut [AdsbObservation]) -> Result<Option<usize>, PhyError> {
+        Ok(None)
+    }
+
     fn publish(
         &mut self,
         obs: AdsbObservation,
