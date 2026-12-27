@@ -45,6 +45,32 @@ pub fn estimate_pilots(
     Ok(sent.len())
 }
 
+/// Data and pilot bins of `map`, read by demapping a symbol of bin indices.
+fn positions<'w>(
+    map: &ResourceMap,
+    len: usize,
+    work: &'w mut [usize],
+) -> Result<(&'w [usize], &'w [usize]), PhyError> {
+    let required = len.saturating_mul(3);
+    if work.len() < required {
+        return Err(PhyError::BufferTooSmall {
+            required,
+            provided: work.len(),
+        });
+    }
+    let (ramp, rest) = work[..required].split_at_mut(len);
+    let (data, pilots) = rest.split_at_mut(len);
+    ramp.iter_mut().enumerate().for_each(|(i, bin)| *bin = i);
+    data.fill(usize::MAX);
+    pilots.fill(usize::MAX);
+    if map.demap(ramp, data, pilots)? != 1 {
+        return Err(PhyError::InvalidParameter("one symbol"));
+    }
+    let used = |list: &[usize]| list.iter().take_while(|&&bin| bin != usize::MAX).count();
+    let (data_len, pilot_len) = (used(data), used(pilots));
+    Ok((&data[..data_len], &pilots[..pilot_len]))
+}
+
 /// Gain at `bin`: linear in bin index between pilots, nearest pilot outside them.
 fn gain_at(bin: usize, pilots: &[usize], estimates: &[Iq32]) -> Iq32 {
     let known = || pilots.iter().copied().zip(estimates.iter().copied());
