@@ -182,3 +182,37 @@ impl IqFileReader {
         Ok(Some(byte))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_calls_keep_an_owed_io_error() {
+        let name = format!("sdr-cli-owed-io-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::write(&path, [0, 255, 0, 255]).expect("write fixture");
+        let mut reader = IqFileReader::open(&path, 4).expect("open fixture");
+        let sentinel = Iq32 { re: 9.0, im: 9.0 };
+        let mut output = [sentinel; 3];
+
+        assert_eq!(reader.read(1, &mut output).expect("first sample"), 1);
+        reader.file = File::create(&path).expect("write-only handle");
+        assert_eq!(reader.read(2, &mut output[1..]).expect("buffered"), 1);
+        assert_eq!(reader.read(0, &mut []).expect("empty read"), 0);
+        match reader.read(2, &mut output[2..]) {
+            Err(IqFileError::BufferTooSmall {
+                required: 2,
+                provided: 1,
+            }) => {}
+            other => panic!("expected short buffer, got {other:?}"),
+        }
+        reader.file = File::open(&path).expect("readable handle");
+        match reader.read(1, &mut output[2..]) {
+            Err(IqFileError::Io(_)) => {}
+            other => panic!("expected owed I/O error, got {other:?}"),
+        }
+        assert_eq!(output[2], sentinel);
+        let _ = std::fs::remove_file(path);
+    }
+}
