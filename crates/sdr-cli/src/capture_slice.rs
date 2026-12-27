@@ -85,7 +85,8 @@ pub fn read_interval(
     interval_end(start, count)?
         .checked_mul(CU8_PAIR_BYTES)
         .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })?;
-    let bytes = fs::metadata(path.as_ref())?.len();
+    let mut file = File::open(path)?;
+    let bytes = file.metadata()?.len();
     let samples = bytes / CU8_PAIR_BYTES;
     if let Err(error) = require_interval_in_file(start, count, samples) {
         // Only the lone trailing byte stops a request ending one sample past EOF.
@@ -102,7 +103,6 @@ pub fn read_interval(
     if want == 0 {
         return Ok(output);
     }
-    let mut file = File::open(path)?;
     file.seek(SeekFrom::Start(byte_offset))?;
     let mut written = 0;
     while written < want {
