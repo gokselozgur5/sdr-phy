@@ -26,8 +26,12 @@ fn declared_edges(crates: &Path) -> BTreeSet<(String, String)> {
     let mut edges = BTreeSet::new();
     for entry in fs::read_dir(crates).unwrap() {
         let directory = entry.unwrap().path();
+        let path = directory.join("Cargo.toml");
+        if !path.is_file() {
+            continue;
+        }
         let from = directory.file_name().unwrap().to_str().unwrap().to_string();
-        let manifest = fs::read_to_string(directory.join("Cargo.toml")).unwrap();
+        let manifest = fs::read_to_string(path).unwrap();
         let dependencies = manifest
             .lines()
             .skip_while(|line| line.trim() != "[dependencies]")
