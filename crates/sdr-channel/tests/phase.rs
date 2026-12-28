@@ -88,3 +88,20 @@ fn chunks_keep_phase_and_reset_replays() {
     assert_eq!(live.process(&input, &mut replay).unwrap(), 5);
     assert_eq!(replay, expected);
 }
+
+#[test]
+fn phase_increment_variance_matches_phase_std() {
+    let input = vec![ONE; 100_001];
+    let mut output = vec![Iq32::default(); input.len()];
+    let mut channel = PhaseNoise::new(SEED, 8.0, 0.0, 0.01).unwrap();
+    assert_eq!(channel.process(&input, &mut output).unwrap(), input.len());
+    let sum: f64 = output
+        .windows(2)
+        .map(|pair| {
+            let step = pair[1] * pair[0].conj();
+            f64::from(step.im).atan2(f64::from(step.re)).powi(2)
+        })
+        .sum();
+    let mean_square = sum / (output.len() - 1) as f64;
+    assert!((mean_square - 1e-4).abs() <= 3e-6, "{mean_square}");
+}
