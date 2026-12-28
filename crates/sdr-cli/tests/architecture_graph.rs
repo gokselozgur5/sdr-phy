@@ -64,3 +64,14 @@ fn entries_without_a_manifest_are_not_crates() {
     fs::write(crates.join(".DS_Store"), "").unwrap();
     assert_eq!(declared_edges(&crates), BTreeSet::new());
 }
+
+#[test]
+fn solid_arrows_are_read_in_every_spelling() {
+    let edge = BTreeSet::from([("sdr-proto".to_string(), "sdr-fec".to_string())]);
+    for line in ["PROTO --> FEC", "PROTO-->FEC", "PROTO -->|uses| FEC"] {
+        let document = format!("```mermaid\n    {line}\n```\n");
+        assert_eq!(drawn_edges(&document), edge, "{line}");
+    }
+    let dotted = "```mermaid\n    PROTO -. planned .-> FEC\n```\n";
+    assert_eq!(drawn_edges(dotted), BTreeSet::new());
+}
