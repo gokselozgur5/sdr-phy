@@ -1,3 +1,6 @@
 [workspace]
 members = ["crates/sdr-channel", "crates/sdr-cli", "crates/sdr-dsp", "crates/sdr-fec", "crates/sdr-mod", "crates/sdr-ofdm", "crates/sdr-proto", "crates/sdr-sync", "crates/sdr-viz"]
 resolver = "2"
+
+[profile.test]
+opt-level = 1
