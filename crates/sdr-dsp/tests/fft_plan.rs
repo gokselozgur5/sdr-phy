@@ -131,6 +131,28 @@ fn matches_direct_transform_up_to_4096() -> Result<(), PhyError> {
 }
 
 #[test]
+fn inverse_matches_direct_transform_up_to_4096() -> Result<(), PhyError> {
+    for len in [1024, 2048, 4096] {
+        let input = seeded_input(len);
+        let mut output = vec![Iq32::default(); len];
+        assert_eq!(Fft::inverse(len)?.process(&input, &mut output), Ok(len));
+        let conjugated: Vec<Iq32> = input.iter().map(|x| Iq32 { im: -x.im, ..*x }).collect();
+        let scale = len as f64;
+        let want: Vec<(f64, f64)> = direct_transform(&conjugated)
+            .into_iter()
+            .map(|(re, im)| (re / scale, -im / scale))
+            .collect();
+        let peak = want.iter().fold(0.0_f64, |p, w| p.max(w.0.hypot(w.1)));
+        for (bin, (got, want)) in output.iter().zip(want).enumerate() {
+            let (re, im) = (f64::from(got.re) - want.0, f64::from(got.im) - want.1);
+            let error = re.hypot(im) / peak;
+            assert!(error < 1e-5, "length {len}, bin {bin}: {error}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn planned_transform_uses_no_heap_at_4096() -> Result<(), PhyError> {
     let mut plan = Fft::new(4096)?;
     let input = seeded_input(4096);
