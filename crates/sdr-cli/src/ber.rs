@@ -1,6 +1,7 @@
 //! Seeded uncoded BER sweeps for offline command-line reports.
 
 use sdr_channel::noise::AwgnChannel;
+use sdr_channel::noise_energy::NoiseEnergy;
 use sdr_channel::random::RandomSource;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
 use sdr_mod::{Psk, Qam16};
@@ -16,15 +17,13 @@ fn noise_seed(seed: u64) -> u64 {
 }
 
 fn complex_noise_power(modulation: Modulation, ebn0_db: f64) -> Result<f32, BerError> {
-    if !ebn0_db.is_finite() {
-        return Err(BerError::InvalidParameter("ebn0"));
-    }
-    let snr = 10.0_f64.powf(ebn0_db / 10.0);
-    let power = 1.0 / (modulation.bits_per_symbol() as f64 * snr);
-    if !power.is_finite() || power < 0.0 {
-        return Err(BerError::InvalidParameter("noise power"));
-    }
-    Ok(power as f32)
+    let bits = modulation.bits_per_symbol();
+    NoiseEnergy::new(bits, 1.0, 1)
+        .and_then(|map| map.sample_noise_power(1.0 / bits as f64, ebn0_db))
+        .map_err(|error| match error {
+            PhyError::InvalidParameter(name) => BerError::InvalidParameter(name),
+            other => BerError::Phy(other),
+        })
 }
 
 /// Returns the complex AWGN power for one Eb/N0 point.
