@@ -1,5 +1,8 @@
 use allocation_counter::measure;
 use sdr_dsp::{DspBlock, Iq32};
+use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
+use sdr_sync::farrow::CubicFarrow;
+use sdr_sync::gain::RmsGain;
 use sdr_sync::preamble::{PreambleDetector, PreamblePeak};
 use std::hint::black_box;
 
@@ -29,6 +32,26 @@ fn preamble() {
     assert_eq!(written, Ok(1));
 }
 
+fn steady_process<B: DspBlock<In = Iq32, Out = Iq32>>(name: &str, mut block: B) {
+    let (input, mut output) = ([ONE; 32], [ONE; 32]);
+    let written = steady(name, || block.process(black_box(&input), &mut output));
+    assert!(written.is_ok(), "{name}: {written:?}");
+}
+
+fn carrier_gain_and_farrow() {
+    let gains = CostasGains::new(0.1, 0.01, 0.5).unwrap();
+    let carrier = CostasLoop::new(Psk::Qpsk, gains);
+    steady_process("CostasLoop::process", carrier);
+    let gain = RmsGain::new(1.0, [0.1, 10.0], 0.1).unwrap();
+    steady_process("RmsGain::process", gain);
+    let farrow = || CubicFarrow::new(0.5).unwrap();
+    steady_process("CubicFarrow::process", farrow());
+    let mut pushed = farrow();
+    (0..3).for_each(|_| assert_eq!(pushed.push(ONE), None));
+    let out = steady("CubicFarrow::push", || pushed.push(black_box(ONE)));
+    assert!(out.is_some());
+}
+
 #[test]
 fn steady_state_sync_uses_no_heap() {
     let _ = measure(|| {});
@@ -39,4 +62,5 @@ fn steady_state_sync_uses_no_heap() {
     });
     assert_ne!(control.count_total, 0, "the counter must see a fresh Vec");
     preamble();
+    carrier_gain_and_farrow();
 }
