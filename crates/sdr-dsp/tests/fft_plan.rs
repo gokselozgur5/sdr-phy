@@ -129,3 +129,19 @@ fn matches_direct_transform_up_to_4096() -> Result<(), PhyError> {
     }
     Ok(())
 }
+
+#[test]
+fn planned_transform_uses_no_heap_at_4096() -> Result<(), PhyError> {
+    let mut plan = Fft::new(4096)?;
+    let input = seeded_input(4096);
+    let mut output = vec![Iq32::default(); 4096];
+    let _ = measure(|| {});
+    let mut result = Ok(0);
+    let stats = measure(|| {
+        result = plan.process(black_box(&input), &mut output);
+        black_box(&output);
+    });
+    assert_eq!(result, Ok(4096));
+    assert_eq!(stats.count_total, 0, "{stats:?}");
+    Ok(())
+}
