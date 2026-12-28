@@ -28,11 +28,17 @@ fn drawn_edges(document: &str) -> BTreeSet<(String, String)> {
 }
 
 fn manifest_dependencies(text: &str) -> BTreeSet<String> {
+    let tables = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("[dependencies."))
+        .filter_map(|header| header.split_once(']'))
+        .map(|(name, _)| name);
     text.lines()
         .skip_while(|line| line.trim() != "[dependencies]")
         .skip(1)
         .take_while(|line| !line.starts_with('['))
         .filter_map(|line| line.split(['=', '.']).next())
+        .chain(tables)
         .map(str::trim)
         .filter(|name| name.starts_with("sdr-"))
         .map(str::to_string)
