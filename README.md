@@ -61,11 +61,13 @@ $$|H_{\text{RRC}}(f)| = \begin{cases} \sqrt{T_s}, & |f| \le \frac{1-\alpha}{2T_s
 
 - **Second-Order Costas Carrier Recovery:** Decision-directed QPSK phase error detection drives a proportional-integral (PI) loop filter parameterized by damping factor $\zeta$ (nominally $\frac{1}{\sqrt{2}}$) and normalized natural frequency $\omega_n = \frac{B_L T_{\text{loop}}}{\zeta + \frac{1}{4\zeta}}$:
 
-$$e_\phi[k] = \operatorname{sign}(I[k])\,Q[k] - \operatorname{sign}(Q[k])\,I[k], \qquad K_p = \frac{4\zeta\omega_n}{1 + 2\zeta\omega_n + \omega_n^2}, \qquad K_i = \frac{4\omega_n^2}{1 + 2\zeta\omega_n + \omega_n^2}$$
+$$e_\phi[k] = \text{sign}(I[k]) \cdot Q[k] - \text{sign}(Q[k]) \cdot I[k]$$
 
-- **Forward Error Correction & AWGN Baseline:** Rate-$1/2$, constraint-length $K=7$ convolutional coding with octal generators $(171_8, 133_8)$ minimizes cumulative soft Euclidean branch metrics $\gamma_k^{(m)} = \sum_{j=0}^{1} \left(y_{k,j} - c_{m,j}\right)^2$, benchmarked against uncoded coherent BPSK/QPSK in AWGN:
+$$K_p = \frac{4\zeta\omega_n}{1 + 2\zeta\omega_n + \omega_n^2}, \qquad K_i = \frac{4\omega_n^2}{1 + 2\zeta\omega_n + \omega_n^2}$$
 
-$$\text{BER}_{\text{BPSK/QPSK}} = Q\left(\sqrt{\frac{2 E_b}{N_0}}\right), \qquad Q(x) = \frac{1}{2}\operatorname{erfc}\left(\frac{x}{\sqrt{2}}\right)$$
+- **Forward Error Correction & AWGN Baseline:** Rate-1/2, constraint-length $K=7$ convolutional coding with octal generators $(171_8, 133_8)$ minimizes cumulative soft Euclidean branch metrics $\gamma_k^{(m)} = \sum_{j=0}^{1} \left(y_{k,j} - c_{m,j}\right)^2$, benchmarked against uncoded coherent BPSK/QPSK in AWGN:
+
+$$\text{BER}_{\text{BPSK/QPSK}} = Q\left(\sqrt{\frac{2 E_b}{N_0}}\right), \qquad Q(x) = \frac{1}{2}\text{erfc}\left(\frac{x}{\sqrt{2}}\right)$$
 
 ## Real-Time & Verification Invariants
 
