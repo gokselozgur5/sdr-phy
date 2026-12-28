@@ -1,16 +1,5 @@
 use crate::random::RandomSource;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
-use std::f64::consts::TAU;
-
-fn open_unit(word: u64) -> f64 {
-    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
-}
-
-fn gaussian_pair(rng: &mut RandomSource) -> (f64, f64) {
-    let radius = (-2.0 * open_unit(rng.next_u64()).ln()).sqrt();
-    let (sin, cos) = (TAU * open_unit(rng.next_u64())).sin_cos();
-    (radius * cos, radius * sin)
-}
 
 fn draw_gain(rng: &mut RandomSource, k_factor: f32, power: f32) -> Iq32 {
     let power = f64::from(power);
@@ -23,7 +12,7 @@ fn draw_gain(rng: &mut RandomSource, k_factor: f32, power: f32) -> Iq32 {
     let k = f64::from(k_factor);
     let los = (power * k / (k + 1.0)).sqrt();
     let scale = (0.5 * power / (k + 1.0)).sqrt();
-    let (scatter_i, scatter_q) = gaussian_pair(rng);
+    let (scatter_i, scatter_q) = rng.gaussian_pair();
     Iq32 {
         re: (los + scale * scatter_i) as f32,
         im: (scale * scatter_q) as f32,
