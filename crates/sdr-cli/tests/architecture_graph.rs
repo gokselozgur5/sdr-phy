@@ -80,3 +80,14 @@ fn solid_arrows_are_read_in_every_spelling() {
     let dotted = "```mermaid\n    PROTO -. planned .-> FEC\n```\n";
     assert_eq!(drawn_edges(dotted), BTreeSet::new());
 }
+
+#[test]
+fn dependency_tables_are_read_and_dev_tables_are_not() {
+    let fec = BTreeSet::from(["sdr-fec".to_string()]);
+    let alone = "[dependencies.sdr-fec]\npath = \"../sdr-fec\"\n";
+    assert_eq!(manifest_dependencies(alone), fec);
+    let after = format!("[dependencies]\n\n{alone}");
+    assert_eq!(manifest_dependencies(&after), fec);
+    let dev = "[dev-dependencies]\nsdr-fec.path = \"../sdr-fec\"\n\n[dev-dependencies.sdr-dsp]\n";
+    assert_eq!(manifest_dependencies(dev), BTreeSet::new());
+}
