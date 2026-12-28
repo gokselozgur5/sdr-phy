@@ -58,6 +58,12 @@ impl RandomSource {
         (radius * cos, radius * sin)
     }
 
+    /// One standard normal value; its last bit may differ from the pair's first.
+    pub(crate) fn gaussian(&mut self) -> f64 {
+        let (radius, angle) = self.gaussian_polar();
+        radius * angle.cos()
+    }
+
     /// Restarts the stream at its original seed.
     pub fn reset(&mut self) {
         *self = Self::new(self.seed);
