@@ -62,6 +62,17 @@ fn oversized_capacity_is_an_error() {
 }
 
 #[test]
+fn capacity_above_the_limit_is_an_error() {
+    // Only one past the limit: a ring at the limit would write 2 GiB.
+    let mut refused = None;
+    let allocated = allocation_counter::measure(|| {
+        refused = IqRing::new(IqRing::MAX_CAPACITY + 1).err();
+    });
+    assert_eq!(refused, Some(PhyError::InvalidParameter("capacity")));
+    assert_eq!(allocated.count_total, 0);
+}
+
+#[test]
 fn full_and_empty_rings_keep_defined_bounds() {
     assert_eq!(
         IqRing::new(0).err(),
