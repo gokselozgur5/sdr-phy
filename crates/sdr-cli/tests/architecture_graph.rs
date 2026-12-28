@@ -22,6 +22,18 @@ fn drawn_edges(document: &str) -> BTreeSet<(String, String)> {
         .collect()
 }
 
+fn manifest_dependencies(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .skip_while(|line| line.trim() != "[dependencies]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| line.split(['=', '.']).next())
+        .map(str::trim)
+        .filter(|name| name.starts_with("sdr-"))
+        .map(str::to_string)
+        .collect()
+}
+
 fn declared_edges(crates: &Path) -> BTreeSet<(String, String)> {
     let mut edges = BTreeSet::new();
     for entry in fs::read_dir(crates).unwrap() {
@@ -32,15 +44,8 @@ fn declared_edges(crates: &Path) -> BTreeSet<(String, String)> {
         }
         let from = directory.file_name().unwrap().to_str().unwrap().to_string();
         let manifest = fs::read_to_string(path).unwrap();
-        let dependencies = manifest
-            .lines()
-            .skip_while(|line| line.trim() != "[dependencies]")
-            .skip(1)
-            .take_while(|line| !line.starts_with('['))
-            .filter_map(|line| line.split(['=', '.']).next())
-            .map(str::trim)
-            .filter(|name| name.starts_with("sdr-"));
-        edges.extend(dependencies.map(|to| (from.clone(), to.to_string())));
+        let dependencies = manifest_dependencies(&manifest);
+        edges.extend(dependencies.into_iter().map(|to| (from.clone(), to)));
     }
     edges
 }
