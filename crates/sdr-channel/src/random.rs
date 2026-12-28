@@ -1,6 +1,11 @@
 //! Replayable 64-bit words for offline simulation.
 
 use sdr_dsp::PhyError;
+use std::f64::consts::TAU;
+
+fn open_unit(word: u64) -> f64 {
+    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+}
 
 /// A Xoshiro256StarStar stream for deterministic simulation.
 #[derive(Clone)]
@@ -38,6 +43,19 @@ impl RandomSource {
         state[3] = state[3].rotate_left(45);
 
         result
+    }
+
+    /// Box-Muller radius and angle from two words, radius first.
+    fn gaussian_polar(&mut self) -> (f64, f64) {
+        let radius = (-2.0 * open_unit(self.next_u64()).ln()).sqrt();
+        (radius, TAU * open_unit(self.next_u64()))
+    }
+
+    /// Two independent standard normal values.
+    pub(crate) fn gaussian_pair(&mut self) -> (f64, f64) {
+        let (radius, angle) = self.gaussian_polar();
+        let (sin, cos) = angle.sin_cos();
+        (radius * cos, radius * sin)
     }
 
     /// Restarts the stream at its original seed.

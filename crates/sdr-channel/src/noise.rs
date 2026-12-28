@@ -1,16 +1,5 @@
 use crate::random::RandomSource;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
-use std::f64::consts::TAU;
-
-fn open_unit(word: u64) -> f64 {
-    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
-}
-
-fn gaussian_pair(rng: &mut RandomSource) -> (f64, f64) {
-    let radius = (-2.0 * open_unit(rng.next_u64()).ln()).sqrt();
-    let (sin, cos) = (TAU * open_unit(rng.next_u64())).sin_cos();
-    (radius * cos, radius * sin)
-}
 
 /// Saved position of an [`AwgnChannel`].
 #[derive(Clone)]
@@ -94,7 +83,7 @@ impl DspBlock for AwgnChannel {
         }
         let scale = (0.5 * f64::from(self.power)).sqrt();
         for (sample, noisy) in input.iter().zip(output.iter_mut()) {
-            let (noise_i, noise_q) = gaussian_pair(&mut self.rng);
+            let (noise_i, noise_q) = self.rng.gaussian_pair();
             *noisy = Iq32 {
                 re: (f64::from(sample.re) + scale * noise_i) as f32,
                 im: (f64::from(sample.im) + scale * noise_q) as f32,
