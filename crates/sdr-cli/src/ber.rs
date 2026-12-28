@@ -520,7 +520,7 @@ pub fn run_cli(args: &[&str]) -> Result<Vec<u8>, BerError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chunk_len, measure_point, noise_seed, BerError, Modulation};
+    use super::{chunk_len, measure_point, noise_seed, point_noise_power, BerError, Modulation};
     use sdr_channel::random::RandomSource;
 
     #[test]
@@ -541,6 +541,12 @@ mod tests {
         assert_eq!(point(0, 1), Err(BerError::ImpossibleRange));
         assert_eq!(point(2, 0), Err(BerError::ImpossibleRange));
         assert_eq!(point(3, 1), Err(BerError::InvalidParameter("max_bits")));
+    }
+
+    #[test]
+    fn noise_power_above_f32_range_is_rejected() {
+        let expected = Err(BerError::InvalidParameter("noise power"));
+        assert_eq!(point_noise_power(Modulation::Bpsk, -400.0), expected);
     }
 
     #[test]
