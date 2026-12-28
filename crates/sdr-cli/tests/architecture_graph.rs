@@ -47,3 +47,11 @@ fn solid_edges_equal_manifest_dependencies() {
     let document = fs::read_to_string(package.join("../../docs/ARCHITECTURE.md")).unwrap();
     assert_eq!(drawn_edges(&document), declared_edges(&package.join("..")));
 }
+
+#[test]
+fn entries_without_a_manifest_are_not_crates() {
+    let crates = Path::new(env!("CARGO_TARGET_TMPDIR")).join("graph-stray-entries");
+    fs::create_dir_all(crates.join("empty")).unwrap();
+    fs::write(crates.join(".DS_Store"), "").unwrap();
+    assert_eq!(declared_edges(&crates), BTreeSet::new());
+}
