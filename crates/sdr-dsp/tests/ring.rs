@@ -54,6 +54,14 @@ const SENTINEL: Iq32 = Iq32 {
 };
 
 #[test]
+fn oversized_capacity_is_an_error() {
+    assert_eq!(
+        IqRing::new(usize::MAX).err(),
+        Some(PhyError::InvalidParameter("capacity"))
+    );
+}
+
+#[test]
 fn full_and_empty_rings_keep_defined_bounds() {
     assert_eq!(
         IqRing::new(0).err(),
