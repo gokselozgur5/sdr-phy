@@ -87,3 +87,21 @@ fn odd_length_file_reports_the_matching_error() {
     }
     let _ = fs::remove_file(path);
 }
+
+#[cfg(unix)]
+#[test]
+fn rejects_a_fifo_without_waiting_for_a_writer() {
+    let path = fixture_path("fifo");
+    let _ = fs::remove_file(&path);
+    let made = std::process::Command::new("mkfifo").arg(&path).status();
+    assert!(made.expect("run mkfifo").success());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let fifo = path.clone();
+    std::thread::spawn(move || sender.send(read_interval(fifo, 0, 1, 1)));
+    let result = receiver.recv_timeout(std::time::Duration::from_secs(5));
+    let _ = fs::remove_file(path);
+    match result {
+        Ok(Err(CaptureSliceError::InvalidParameter("path"))) => {}
+        other => panic!("expected invalid path without blocking, got {other:?}"),
+    }
+}
