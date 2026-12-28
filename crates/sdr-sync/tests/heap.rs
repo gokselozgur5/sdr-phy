@@ -1,10 +1,11 @@
 use allocation_counter::measure;
 use sdr_dsp::{DspBlock, Iq32};
-use sdr_sync::acquisition::GardnerAcquisition;
+use sdr_sync::acquisition::{GardnerAcquisition, LinearSymbolClock};
 use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
 use sdr_sync::farrow::CubicFarrow;
 use sdr_sync::gain::RmsGain;
 use sdr_sync::gardner::GardnerTiming;
+use sdr_sync::mueller::{MuellerMullerDetector, MuellerMullerTiming};
 use sdr_sync::preamble::{PreambleDetector, PreamblePeak};
 use std::hint::black_box;
 
@@ -83,6 +84,33 @@ fn gardner_timing_and_acquisition() {
     assert!(centers.iter().any(Option::is_some));
 }
 
+fn mueller_and_symbol_clock() {
+    let mut detector = MuellerMullerDetector::default();
+    let error = steady("MuellerMullerDetector::push", || {
+        detector.push(black_box(ONE), ONE)
+    });
+    assert!(error.is_finite());
+
+    let mut timing = MuellerMullerTiming::new(0.1, 0.01).unwrap();
+    let advance = steady("MuellerMullerTiming::push", || {
+        timing.push(black_box(ONE), ONE)
+    });
+    assert!(advance > 0);
+    let (pairs, mut positions) = ([(ONE, ONE); 32], [(0, 0.0); 32]);
+    let written = steady("MuellerMullerTiming::process", || {
+        timing.process(black_box(&pairs), &mut positions)
+    });
+    assert_eq!(written, Ok(32));
+
+    let mut clock = LinearSymbolClock::default();
+    let mut position = 0.0;
+    let fitted = steady("LinearSymbolClock::push", || {
+        position += 2.0;
+        clock.push(black_box(position))
+    });
+    assert_eq!(fitted, Ok(()));
+}
+
 #[test]
 fn steady_state_sync_uses_no_heap() {
     let _ = measure(|| {});
@@ -95,4 +123,5 @@ fn steady_state_sync_uses_no_heap() {
     preamble();
     carrier_gain_and_farrow();
     gardner_timing_and_acquisition();
+    mueller_and_symbol_clock();
 }
