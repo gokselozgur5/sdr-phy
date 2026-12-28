@@ -18,6 +18,15 @@ fn rejects_overlapping_and_out_of_range_bins() {
 }
 
 #[test]
+fn unusable_length_is_rejected() {
+    let bad = Err(PhyError::InvalidParameter("length"));
+    assert_eq!(ResourceMap::new(usize::MAX, &[1], &[2]), bad);
+    assert_eq!(ResourceMap::new(12, &[1], &[2]), bad);
+    let too_big = 1 << (usize::BITS - 1);
+    assert_eq!(ResourceMap::new(too_big, &[1], &[2]), bad);
+}
+
+#[test]
 fn round_trips_and_clears_unused_bins() {
     let map = ResourceMap::new(8, &DATA, &PILOTS).unwrap();
     let mut bins = [99; 9];

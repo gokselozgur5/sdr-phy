@@ -53,12 +53,16 @@ fn invalid_design_parameters_are_rejected() {
         RrcDesign::new(0.25, 0, 10).unwrap_err(),
         PhyError::InvalidParameter("samples_per_symbol")
     );
-    for (samples_per_symbol, span) in [(8, 0), (3, 3), (usize::MAX, 2)] {
+    for (samples_per_symbol, span) in [(8, 0), (3, 3), (2, usize::MAX)] {
         assert_eq!(
             RrcDesign::new(0.25, samples_per_symbol, span).unwrap_err(),
             PhyError::InvalidParameter("span")
         );
     }
+    assert_eq!(
+        RrcDesign::new(0.25, usize::MAX, 2).unwrap_err(),
+        PhyError::InvalidParameter("samples_per_symbol")
+    );
 }
 
 #[test]
