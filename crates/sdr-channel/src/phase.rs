@@ -2,15 +2,6 @@ use crate::random::RandomSource;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
 use std::f64::consts::TAU;
 
-fn open_unit(word: u64) -> f64 {
-    ((word >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
-}
-
-fn gaussian(rng: &mut RandomSource) -> f64 {
-    let radius = (-2.0 * open_unit(rng.next_u64()).ln()).sqrt();
-    radius * (TAU * open_unit(rng.next_u64())).cos()
-}
-
 /// Saved position of a [`PhaseNoise`] channel.
 #[derive(Clone)]
 pub struct PhaseNoiseState {
@@ -32,6 +23,9 @@ pub struct PhaseNoise {
 
 impl PhaseNoise {
     /// Builds a seeded phase channel starting at phase zero.
+    ///
+    /// `phase_std` is the standard deviation of the random phase increment
+    /// in radians per sample.
     ///
     /// # Errors
     ///
@@ -109,7 +103,7 @@ impl DspBlock for PhaseNoise {
                 };
             let mut next = self.phase + self.step;
             if sigma > 0.0 {
-                next += sigma * gaussian(&mut self.rng) / TAU;
+                next += sigma * self.rng.gaussian() / TAU;
             }
             self.phase = next.rem_euclid(1.0);
         }
