@@ -404,4 +404,29 @@ fn isolated_fixtures_are_classified() {
         let expected: &[(usize, &str)] = &expected;
         assert_eq!(violations(source), expected, "{source}");
     }
+    for (source, expected) in [
+        (
+            "extern crate std; use crate::std as host;",
+            vec![(1, "std")],
+        ),
+        (
+            "extern crate std; use crate::{std as host};",
+            vec![(1, "std")],
+        ),
+        ("extern crate std; use self::std as host;", vec![(1, "std")]),
+        (
+            "extern crate std; use {core::fmt, crate::std as host};",
+            vec![(1, "std")],
+        ),
+        (
+            "extern crate std; mod a { use super::std as host; }",
+            vec![(1, "std")],
+        ),
+        ("use crate::a::std as host;", vec![]),
+        ("use crate::a::{std as host};", vec![]),
+        ("extern crate std; use crate::core::{std as host};", vec![]),
+    ] {
+        let expected: &[(usize, &str)] = &expected;
+        assert_eq!(violations(source), expected, "{source}");
+    }
 }
