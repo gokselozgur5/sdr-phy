@@ -80,3 +80,52 @@ fn planned_transforms_use_no_heap() -> Result<(), PhyError> {
     assert_eq!(stats.count_total, 0, "{stats:?}");
     Ok(())
 }
+
+fn seeded_input(len: usize) -> Vec<Iq32> {
+    let mut state = 0x2545_f491_u32;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        (f64::from(state) / f64::from(u32::MAX) - 0.5) as f32
+    };
+    (0..len)
+        .map(|_| Iq32 {
+            re: next(),
+            im: next(),
+        })
+        .collect()
+}
+
+fn direct_transform(input: &[Iq32]) -> Vec<(f64, f64)> {
+    let len = input.len();
+    let twiddles: Vec<(f64, f64)> = (0..len)
+        .map(|power| (-std::f64::consts::TAU * power as f64 / len as f64).sin_cos())
+        .collect();
+    (0..len)
+        .map(|k| {
+            input.iter().enumerate().fold((0.0, 0.0), |sum, (n, x)| {
+                let (sin, cos) = twiddles[k * n % len];
+                let (re, im) = (f64::from(x.re), f64::from(x.im));
+                (sum.0 + re * cos - im * sin, sum.1 + re * sin + im * cos)
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn matches_direct_transform_up_to_4096() -> Result<(), PhyError> {
+    for len in [1024, 2048, 4096] {
+        let input = seeded_input(len);
+        let mut output = vec![Iq32::default(); len];
+        assert_eq!(Fft::new(len)?.process(&input, &mut output), Ok(len));
+        let want = direct_transform(&input);
+        let peak = want.iter().fold(0.0_f64, |p, w| p.max(w.0.hypot(w.1)));
+        for (bin, (got, want)) in output.iter().zip(want).enumerate() {
+            let (re, im) = (f64::from(got.re) - want.0, f64::from(got.im) - want.1);
+            let error = re.hypot(im) / peak;
+            assert!(error < 1e-5, "length {len}, bin {bin}: {error}");
+        }
+    }
+    Ok(())
+}
