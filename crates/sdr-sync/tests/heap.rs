@@ -1,8 +1,10 @@
 use allocation_counter::measure;
 use sdr_dsp::{DspBlock, Iq32};
+use sdr_sync::acquisition::GardnerAcquisition;
 use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
 use sdr_sync::farrow::CubicFarrow;
 use sdr_sync::gain::RmsGain;
+use sdr_sync::gardner::GardnerTiming;
 use sdr_sync::preamble::{PreambleDetector, PreamblePeak};
 use std::hint::black_box;
 
@@ -52,6 +54,35 @@ fn carrier_gain_and_farrow() {
     assert!(out.is_some());
 }
 
+fn gardner_timing_and_acquisition() {
+    let timing = || GardnerTiming::new(0.25, 0.01).unwrap();
+    steady_process("GardnerTiming::process", timing());
+    let mut pushed = timing();
+    (0..8).for_each(|_| {
+        black_box(pushed.push(ONE));
+    });
+    let symbols = steady("GardnerTiming::push", || {
+        [ONE; 4].map(|sample| pushed.push(black_box(sample)))
+    });
+    assert!(symbols.iter().any(Option::is_some));
+
+    let acquisition = || GardnerAcquisition::new(0.01, 4, 0.01, 0.001).unwrap();
+    let mut block = acquisition();
+    let (input, mut positions) = ([ONE; 32], [0.0; 32]);
+    let written = steady("GardnerAcquisition::process", || {
+        block.process(black_box(&input), &mut positions)
+    });
+    assert!(matches!(written, Ok(1..)), "{written:?}");
+    let mut pushed = acquisition();
+    (0..16).for_each(|_| {
+        black_box(pushed.push(ONE));
+    });
+    let centers = steady("GardnerAcquisition::push", || {
+        [ONE; 4].map(|sample| pushed.push(black_box(sample)))
+    });
+    assert!(centers.iter().any(Option::is_some));
+}
+
 #[test]
 fn steady_state_sync_uses_no_heap() {
     let _ = measure(|| {});
@@ -63,4 +94,5 @@ fn steady_state_sync_uses_no_heap() {
     assert_ne!(control.count_total, 0, "the counter must see a fresh Vec");
     preamble();
     carrier_gain_and_farrow();
+    gardner_timing_and_acquisition();
 }
