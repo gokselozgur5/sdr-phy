@@ -1,0 +1,49 @@
+//! Solid edges in the architecture graph must match the workspace manifests.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+fn crate_name(id: &str) -> String {
+    match id {
+        "CHAN" => "sdr-channel".to_string(),
+        _ => format!("sdr-{}", id.to_lowercase()),
+    }
+}
+
+fn drawn_edges(document: &str) -> BTreeSet<(String, String)> {
+    document
+        .lines()
+        .skip_while(|line| line.trim() != "```mermaid")
+        .skip(1)
+        .take_while(|line| line.trim() != "```")
+        .filter_map(|line| line.trim().split_once(" --> "))
+        .map(|(from, to)| (crate_name(from), crate_name(to)))
+        .collect()
+}
+
+fn declared_edges(crates: &Path) -> BTreeSet<(String, String)> {
+    let mut edges = BTreeSet::new();
+    for entry in fs::read_dir(crates).unwrap() {
+        let directory = entry.unwrap().path();
+        let from = directory.file_name().unwrap().to_str().unwrap().to_string();
+        let manifest = fs::read_to_string(directory.join("Cargo.toml")).unwrap();
+        let dependencies = manifest
+            .lines()
+            .skip_while(|line| line.trim() != "[dependencies]")
+            .skip(1)
+            .take_while(|line| !line.starts_with('['))
+            .filter_map(|line| line.split(['=', '.']).next())
+            .map(str::trim)
+            .filter(|name| name.starts_with("sdr-"));
+        edges.extend(dependencies.map(|to| (from.clone(), to.to_string())));
+    }
+    edges
+}
+
+#[test]
+fn solid_edges_equal_manifest_dependencies() {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let document = fs::read_to_string(package.join("../../docs/ARCHITECTURE.md")).unwrap();
+    assert_eq!(drawn_edges(&document), declared_edges(&package.join("..")));
+}
