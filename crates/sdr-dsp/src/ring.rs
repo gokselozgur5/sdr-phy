@@ -45,10 +45,13 @@ pub struct IqRing {
 }
 
 impl IqRing {
-    /// Reserves `capacity` slots. A capacity of zero, or one
-    /// that cannot be allocated, is rejected.
+    /// Largest accepted slot count, 2 GiB of samples.
+    pub const MAX_CAPACITY: usize = 1 << 28;
+
+    /// Reserves `capacity` slots. A capacity of zero, above
+    /// [`Self::MAX_CAPACITY`], or one that cannot be allocated, is rejected.
     pub fn new(capacity: usize) -> Result<Self, PhyError> {
-        if capacity == 0 {
+        if capacity == 0 || capacity > Self::MAX_CAPACITY {
             return Err(PhyError::InvalidParameter("capacity"));
         }
         let mut slots = Vec::new();
