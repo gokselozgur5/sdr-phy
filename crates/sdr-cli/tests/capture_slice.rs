@@ -105,3 +105,26 @@ fn rejects_a_fifo_without_waiting_for_a_writer() {
         other => panic!("expected invalid path without blocking, got {other:?}"),
     }
 }
+
+#[test]
+fn missing_capture_path_is_an_io_error() {
+    match read_interval(fixture_path("missing"), 0, 1, 1) {
+        Err(CaptureSliceError::Io(error)) => {
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound)
+        }
+        other => panic!("expected io error, got {other:?}"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reads_a_regular_capture_through_a_symlink() {
+    let target = write_ramp("link-target", 4);
+    let link = fixture_path("link");
+    let _ = fs::remove_file(&link);
+    std::os::unix::fs::symlink(&target, &link).expect("symlink");
+    let sliced = read_interval(&link, 1, 2, 2).expect("interval");
+    assert_eq!(sliced, decode_all(&target, 4)[1..3]);
+    let _ = fs::remove_file(link);
+    let _ = fs::remove_file(target);
+}
