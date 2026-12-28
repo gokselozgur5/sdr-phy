@@ -17,8 +17,13 @@ fn drawn_edges(document: &str) -> BTreeSet<(String, String)> {
         .skip_while(|line| line.trim() != "```mermaid")
         .skip(1)
         .take_while(|line| line.trim() != "```")
-        .filter_map(|line| line.trim().split_once(" --> "))
-        .map(|(from, to)| (crate_name(from), crate_name(to)))
+        .filter_map(|line| line.trim().split_once("-->"))
+        .map(|(from, to)| {
+            let to = to.trim();
+            let labelled = to.strip_prefix('|').and_then(|rest| rest.split_once('|'));
+            let to = labelled.map_or(to, |(_, id)| id.trim());
+            (crate_name(from.trim()), crate_name(to))
+        })
         .collect()
 }
 
