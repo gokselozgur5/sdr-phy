@@ -6,10 +6,10 @@ Pre-implementation crate dependency graph, ownership boundaries, and locked stre
 
 ```mermaid
 flowchart TD
-    DSP["sdr-dsp (IQ, NCO, FIR, FFT, RingBuffer)"]
-    MOD["sdr-mod (BPSK/QPSK/16-QAM/CSS, LLR, RRC)"]
+    DSP["sdr-dsp (IQ, NCO, FIR, RRC, FFT, RingBuffer)"]
+    MOD["sdr-mod (BPSK/QPSK/16-QAM/CSS, LLR)"]
     SYNC["sdr-sync (AGC, Costas PLL, Gardner/M&M)"]
-    OFDM["sdr-ofdm (OFDM FFT/IFFT, Schmidl-Cox, Pilots)"]
+    OFDM["sdr-ofdm (Schmidl-Cox, Pilots)"]
     FEC["sdr-fec (Preamble, LFSR, CRC-32, Viterbi, RS, LDPC)"]
     CHAN["sdr-channel (Seeded AWGN, Rician, CFO/SFO)"]
     PROTO["sdr-proto (ADS-B 1090ES, AIS GMSK, AX.25)"]
@@ -19,24 +19,29 @@ flowchart TD
     MOD --> DSP
     SYNC --> DSP
     OFDM --> DSP
-    OFDM --> MOD
+    FEC --> DSP
     CHAN --> DSP
-    PROTO --> MOD
-    PROTO --> SYNC
-    PROTO --> FEC
+    PROTO --> DSP
     VIZ --> DSP
-    CLI --> MOD
-    CLI --> SYNC
-    CLI --> OFDM
-    CLI --> FEC
     CLI --> CHAN
-    CLI --> PROTO
+    CLI --> DSP
+    CLI --> MOD
+    OFDM -. planned .-> MOD
+    PROTO -. planned .-> MOD
+    PROTO -. planned .-> SYNC
+    PROTO -. planned .-> FEC
+    CLI -. planned .-> SYNC
+    CLI -. planned .-> OFDM
+    CLI -. planned .-> FEC
+    CLI -. planned .-> PROTO
 ```
+
+Solid edges are declared dependencies, and dotted edges are planned.
 
 ## Non-Overlapping Module Ownership Rules
 
 - **Strict Upward Acyclicity:** `sdr-dsp` has zero internal workspace dependencies; `sdr-mod`, `sdr-sync`, and `sdr-fec` never depend on `sdr-channel`, `sdr-viz`, or `sdr-cli`.
-- **Single-Owner Math Primitives:** Complex arithmetic, window functions, FIR/polyphase delay lines, Radix-2/4 FFT kernels, and SPSC ring buffers live exclusively in `sdr-dsp`.
+- **Single-Owner Math Primitives:** Complex arithmetic, FIR/polyphase delay lines, Radix-2/4 FFT kernels, and SPSC ring buffers live exclusively in `sdr-dsp`.
 - **Separation of Symbol vs. Bit Domains:** `sdr-mod`, `sdr-sync`, and `sdr-ofdm` operate strictly on `Iq32` samples and soft `f32`/`i8` LLRs; frame headers, scrambling, CRCs, and error-correcting codes belong exclusively to `sdr-fec` and `sdr-proto`.
 - **I/O Isolation:** File descriptors, TCP sockets, CLI argument parsing, and GPU canvas bindings remain confined to `sdr-cli` and `sdr-viz` so core DSP crates compile cleanly for headless and `wasm32` targets.
 
