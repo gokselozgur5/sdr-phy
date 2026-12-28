@@ -1,4 +1,5 @@
 use sdr_channel::noise::AwgnChannel;
+use sdr_channel::noise_energy::NoiseEnergy;
 use sdr_dsp::{DspBlock, Iq32, PhyError};
 
 const SEED: u64 = 0x5344_525F_5048_5931;
@@ -43,6 +44,36 @@ fn corpus_mean_and_component_variances_match_noise_power() {
         assert!(
             (var_q - expected).abs() < 0.05,
             "power {power} var Q {var_q}"
+        );
+    }
+}
+
+#[test]
+fn component_variance_is_half_the_noise_power() {
+    let zeros = vec![Iq32::default(); 200_000];
+    for power in [0.01_f32, 1.0, 100.0] {
+        let mut channel = AwgnChannel::new(SEED, power).unwrap();
+        let mut output = vec![Iq32::default(); zeros.len()];
+        assert_eq!(channel.process(&zeros, &mut output).unwrap(), zeros.len());
+        let (_, _, var_i, var_q) = moments(&output);
+        let expected = 0.5 * f64::from(power);
+        for variance in [var_i, var_q] {
+            assert!(
+                (variance / expected - 1.0).abs() < 0.02,
+                "power {power} variance {variance}"
+            );
+        }
+    }
+}
+
+#[test]
+fn noise_power_map_matches_reference_points() {
+    let map = NoiseEnergy::new(1, 1.0, 1).unwrap();
+    for (ebn0_db, expected) in [(-3.0, 1.995_262_3_f32), (0.0, 1.0), (10.0, 0.1)] {
+        let power = map.sample_noise_power(1.0, ebn0_db).unwrap();
+        assert!(
+            (power / expected - 1.0).abs() < 1e-6,
+            "ebn0 {ebn0_db} power {power}"
         );
     }
 }
