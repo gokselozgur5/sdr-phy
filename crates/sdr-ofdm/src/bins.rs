@@ -16,8 +16,12 @@ pub struct ResourceMap<'a> {
 }
 
 impl<'a> ResourceMap<'a> {
-    /// Every bin must be below `fft_len` and listed once. `data` cannot be empty.
+    /// `fft_len` must be a power of two whose sample buffer fits in `isize::MAX`
+    /// bytes. Every bin must be below it and listed once. `data` cannot be empty.
     pub fn new(fft_len: usize, data: &'a [usize], pilots: &'a [usize]) -> Result<Self, PhyError> {
+        if !fft_len.is_power_of_two() || fft_len > isize::MAX as usize / size_of::<Iq32>() {
+            return Err(PhyError::InvalidParameter("length"));
+        }
         let bins = || data.iter().chain(pilots);
         let invalid = |(i, &bin)| bin >= fft_len || bins().take(i).any(|&seen| seen == bin);
         if data.is_empty() || bins().enumerate().any(invalid) {
