@@ -93,6 +93,20 @@ fn in_cfg_attr(code: &[(usize, &str)], at: usize) -> bool {
     false
 }
 
+/// Index where the path before token `at` starts, stepping over `::`, `crate::`, `self::`
+/// and `super::`. Any other segment before `at` stops the walk.
+fn root_start(code: &[(usize, &str)], at: usize) -> usize {
+    let is = |p: usize, names: &[&str]| names.contains(&code[p].1);
+    let mut start = at;
+    while start >= 2 && is(start - 1, &["::"]) && is(start - 2, &["crate", "self", "super"]) {
+        start -= 2;
+    }
+    if start >= 1 && is(start - 1, &["::"]) {
+        start -= 1;
+    }
+    start
+}
+
 /// Whether token `at` is inside a group at the root of a `use` declaration.
 fn in_root_group(code: &[(usize, &str)], at: usize) -> bool {
     let mut closed = 0;
@@ -100,16 +114,10 @@ fn in_root_group(code: &[(usize, &str)], at: usize) -> bool {
         match code[i].1 {
             "}" => closed += 1,
             "{" if closed == 0 => {
-                let back = |n: usize| i.checked_sub(n).map(|p| code[p].1);
                 // A group nested directly in a group is judged by the enclosing one.
-                let opened = if back(1) == Some("::") {
-                    back(2)
-                } else {
-                    back(1)
-                };
+                let opened = root_start(code, i).checked_sub(1).map(|p| code[p].1);
                 if !matches!(opened, Some("{" | ",")) {
-                    return back(1) == Some("use")
-                        || [back(2), back(1)] == [Some("use"), Some("::")];
+                    return opened == Some("use");
                 }
             }
             "{" => closed -= 1,
@@ -136,8 +144,9 @@ fn without_raw<'a>(code: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
 /// A renamed import of `include` and a `path` inside `cfg_attr` are reported too,
 /// as is a local macro variable that is invoked, renamed or starts an attribute, repeated or not,
 /// under its own name. A variable that names a module below `std` is reported as `std::$`.
-/// A glob of `std` is reported as `*`, an alias of `std` as `std`, also inside a group at the
-/// root of a `use`, or as `self` inside a group of `std`, and a raw identifier under its bare name.
+/// A glob of `std` is reported as `*`, an alias of `std` as `std`, also behind `crate::`,
+/// `self::` or `super::` and inside a group at the root of a `use`, or as `self` inside a group
+/// of `std`, and a raw identifier under its bare name.
 fn violations(source: &str) -> Vec<(usize, &str)> {
     let code = without_raw(&tokens(source));
     let banned = |name: &str| matches!(name, "fs" | "net" | "thread" | "process");
@@ -169,11 +178,10 @@ fn violations(source: &str) -> Vec<(usize, &str)> {
             found.push((line, name));
         }
         // `use std as host` has no `::` after `std`, so it is judged before the path walk.
-        let rooted = matches!(previous, Some("use" | "crate"))
-            || (previous == Some("::") && i.checked_sub(2).map(|p| code[p].1) == Some("use"));
-        // The walk back to a root group runs only here, so the scan stays linear.
-        let start = if previous == Some("::") { i - 1 } else { i };
+        // The walk back over the path runs only here, so the scan stays linear.
+        let start = root_start(&code, i);
         let opened = start.checked_sub(1).map(|p| code[p].1);
+        let rooted = matches!(opened, Some("use" | "crate"));
         let grouped = || matches!(opened, Some("{" | ",")) && in_root_group(&code, start);
         if name == "std" && after(1) == Some("as") && (rooted || grouped()) {
             found.push((line, name));
