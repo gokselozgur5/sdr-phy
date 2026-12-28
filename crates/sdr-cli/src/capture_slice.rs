@@ -74,6 +74,8 @@ pub fn require_interval_in_file(
 }
 
 /// Reads `[start, start + count)` from a cu8 capture after seeking to `start`.
+///
+/// A path that is not a regular file is rejected before it is opened, so a FIFO cannot block.
 pub fn read_interval(
     path: impl AsRef<Path>,
     start: u64,
@@ -87,6 +89,9 @@ pub fn read_interval(
     interval_end(start, count)?
         .checked_mul(CU8_PAIR_BYTES)
         .ok_or(CaptureSliceError::ByteOffsetOverflow { start, count })?;
+    if !fs::metadata(path.as_ref())?.is_file() {
+        return Err(CaptureSliceError::InvalidParameter("path"));
+    }
     let mut file = File::open(path)?;
     let bytes = file.metadata()?.len();
     let samples = bytes / CU8_PAIR_BYTES;
