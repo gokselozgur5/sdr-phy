@@ -2,8 +2,8 @@
 
 use sdr_dsp::{Iq32, PhyError};
 use sdr_sync::carrier::{CostasGains, CostasLoop, Psk};
-use sdr_sync::coarse::{estimate_coarse_frequency, CoarseFrequencyError};
-use std::f64::consts::{FRAC_PI_4, TAU};
+use sdr_sync::coarse::{estimate_coarse_frequency, radians_per_symbol, CoarseFrequencyError};
+use std::f64::consts::FRAC_PI_4;
 
 const PERIOD: usize = 16;
 const PAYLOAD: usize = 64;
@@ -35,7 +35,8 @@ fn hand_off(
     [first, second]: &[Vec<Iq32>; 2],
 ) -> Result<(), CoarseFrequencyError> {
     let cycles_per_sample = estimate_coarse_frequency(first, second, 0.5, 0.9)?;
-    carrier.seed_frequency(cycles_per_sample * TAU).unwrap();
+    let radians = radians_per_symbol(cycles_per_sample, 1).unwrap();
+    carrier.seed_frequency(radians).unwrap();
     Ok(())
 }
 
