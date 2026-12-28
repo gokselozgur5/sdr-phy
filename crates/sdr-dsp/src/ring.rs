@@ -45,13 +45,19 @@ pub struct IqRing {
 }
 
 impl IqRing {
-    /// Reserves `capacity` slots. A capacity of zero is rejected.
+    /// Reserves `capacity` slots. A capacity of zero, or one
+    /// that cannot be allocated, is rejected.
     pub fn new(capacity: usize) -> Result<Self, PhyError> {
         if capacity == 0 {
             return Err(PhyError::InvalidParameter("capacity"));
         }
+        let mut slots = Vec::new();
+        slots
+            .try_reserve_exact(capacity)
+            .map_err(|_| PhyError::InvalidParameter("capacity"))?;
+        slots.resize_with(capacity, Slot::new);
         Ok(Self {
-            slots: (0..capacity).map(|_| Slot::new()).collect(),
+            slots: slots.into_boxed_slice(),
             write: AtomicUsize::new(0),
             read: AtomicUsize::new(0),
             write_pos: AtomicUsize::new(0),

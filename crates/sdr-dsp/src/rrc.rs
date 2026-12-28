@@ -22,8 +22,14 @@ impl RrcDesign {
         }
         let intervals = samples_per_symbol
             .checked_mul(span)
-            .filter(|&n| n != 0 && n % 2 == 0)
-            .ok_or(PhyError::InvalidParameter("span"))?;
+            .ok_or(PhyError::InvalidParameter(if samples_per_symbol > span {
+                "samples_per_symbol"
+            } else {
+                "span"
+            }))?;
+        if intervals == 0 || intervals % 2 != 0 {
+            return Err(PhyError::InvalidParameter("span"));
+        }
         Ok(Self {
             roll_off,
             samples_per_symbol,
