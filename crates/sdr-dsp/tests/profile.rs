@@ -4,7 +4,14 @@
 use std::path::Path;
 
 fn built_for_debug(exe: &Path) -> bool {
-    exe.components().any(|part| part.as_os_str() == "debug")
+    exe.ancestors()
+        .skip(1)
+        .find_map(|dir| match dir.file_name()?.to_str()? {
+            "debug" => Some(true),
+            "release" => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false)
 }
 
 #[test]
